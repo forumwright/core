@@ -5,6 +5,7 @@ namespace Forumwright\Install;
 use Forumwright\Mail\MailSetup;
 use Forumwright\Support\Release;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -90,8 +91,14 @@ final class Installer
         return $out;
     }
 
+    /** How a message starts when the database didn't answer. Any other is about what's in it. */
+    public const NO_ANSWER = 'Couldn’t connect: ';
+
+    /** Which install wrote the owner, until it's finished: that one may come back to it. */
+    private const MARK = 'install.setup';
+
     /**
-     * The database the Docker image set up (FW_DB_PRESET), when it answers: the installer then only confirms it.
+     * The database the Docker image set up (FW_DB_PRESET): when testDatabase() has nothing to say, the installer only confirms it.
      *
      * @return array<string, mixed>|null
      */
@@ -106,19 +113,88 @@ final class Installer
             'database' => (string) ($c['database'] ?? ''), 'username' => (string) ($c['username'] ?? ''), 'password' => (string) ($c['password'] ?? ''),
             'prefix' => (string) ($c['prefix'] ?? '')];
 
-        return array_key_exists($db['driver'], self::DRIVERS) && self::testDatabase($db) === null ? self::rightKind($db) : null;
+        return array_key_exists($db['driver'], self::DRIVERS) ? $db : null;
     }
 
     /** @param array<string, mixed> $db */
     public static function testDatabase(array $db): ?string
     {
         try {
-            self::connect($db)->getPdo()->query('select 1');
+            $conn = self::connect($db);
+            $conn->getPdo()->query('select 1');
 
-            return null;
+            return self::taken($conn);
         } catch (Throwable $e) {
-            return mb_substr(preg_replace('/\(SQL:.*$/s', '', $e->getMessage()) ?? $e->getMessage(), 0, 300);
+            return self::NO_ANSWER.mb_substr(preg_replace('/\(SQL:.*$/s', '', $e->getMessage()) ?? $e->getMessage(), 0, 300);
         }
+    }
+
+    /** Why this database can't be used, though it answers, or null. */
+    private static function taken(Connection $conn): ?string
+    {
+        $prefix = $conn->getTablePrefix();
+        $docker = (bool) config('forumwright.db_preset'); // no form there: nobody picked this database
+
+        return match (true) {
+            self::hasStrangeTables($conn) => match (true) {
+                $docker => 'This database already has tables of another program in it. Forumwright needs an empty one.',
+                $prefix === '' => 'This database already has tables of another program in it. Use an empty one, or type a table prefix, like fw_.',
+                default => 'This database already has tables of another program that start with “'.$prefix.'”. Type another prefix, or use an empty database.',
+            },
+            self::members($conn)?->exists() && ! self::isThisInstall($conn) => 'There’s already a community in this database. '.($docker
+                ? 'With Docker, the storage volume and the .env in it belong together with the database. Did you move or restore it? Then bring its storage volume back too, and there’s nothing to set up.'
+                : 'Use an empty one, or type another table prefix. Did you move it here? Then copy its .env file too, and there’s nothing to set up.'),
+            default => null,
+        };
+    }
+
+    /** This site's own members, without people from other networks and erased accounts. Null: no such table yet. */
+    private static function members(Connection $conn): ?Builder
+    {
+        $schema = $conn->getSchemaBuilder();
+        if (! $schema->hasTable('users')) {
+            return null;
+        }
+
+        return $conn->table('users')->whereNull('anonymized_at')
+            ->when($schema->hasColumn('users', 'fed_remote_actor_id'), fn (Builder $q) => $q->whereNull('fed_remote_actor_id'));
+    }
+
+    private static function isThisInstall(Connection $conn): bool
+    {
+        return $conn->getSchemaBuilder()->hasTable('settings')
+            && $conn->table('settings')->where('key', self::MARK)->value('value') === json_encode(self::mark());
+    }
+
+    /** From the .env's own key: the same for this install when it comes back, another one for any other. */
+    private static function mark(): string
+    {
+        return hash_hmac('sha256', self::MARK, (string) config('app.key'));
+    }
+
+    /**
+     * Are another program's tables where ours would go? Then the install would stop halfway, at the first name both use, or a later
+     * version would. Our own from an install that was cut off are fine: it goes on where it stopped.
+     */
+    private static function hasStrangeTables(Connection $conn): bool
+    {
+        $schema = $conn->getSchemaBuilder();
+        $prefix = $conn->getTablePrefix();
+        $there = array_filter($schema->getTableListing($schema->getCurrentSchemaName(), false), fn (string $table) => str_starts_with($table, $prefix));
+        if ($there === []) {
+            return false;
+        }
+        if (! in_array($prefix.'migrations', $there, true) || ! $schema->hasColumn('migrations', 'migration')) {
+            return true;
+        }
+        $ran = $conn->table('migrations')->pluck('migration')->all();
+        $known = array_filter($ran, fn (string $name) => is_file(__DIR__.'/../../database/migrations/'.basename($name).'.php'));
+        // Laravel's own first ones have the same names in every program made with it. One more of ours proves it's ours, whatever Pro or
+        // an extension noted beside it. Without one, a single name we don't have is another program's,
+        // and so are members that aren't like ours.
+        $proof = array_filter($known, fn (string $name) => ! str_starts_with($name, '0001_01_01_'));
+
+        return $proof === [] && (count($known) < count($ran) || ($schema->hasTable('users') && ! $schema->hasColumn('users', 'anonymized_at')));
     }
 
     /**
@@ -172,20 +248,30 @@ final class Installer
             DB::purge('fw_install');
             Artisan::call('migrate', ['--force' => true, '--database' => 'fw_install']);
             $conn = DB::connection('fw_install');
-            $owner = $conn->table('roles')->where('key', 'owner')->value('id');
-            $uid = $conn->table('users')->insertGetId([
-                'handle' => Str::lower($site['handle']), 'display_name' => $site['display_name'], 'email' => Str::lower($site['email']),
-                'password' => $site['password_hash'], 'email_verified_at' => now(), 'trust_level' => 4, 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            if ($owner) {
-                $conn->table('role_user')->insert(['role_id' => $owner, 'user_id' => $uid, 'created_at' => now()]);
-            }
-            $conn->table('settings')->updateOrInsert(['key' => 'site.name'], ['value' => json_encode($site['name'])]);
-            if ($mail !== null) {
-                foreach ([MailSetup::KEY => $mail, 'mail.tested_at' => now()->toIso8601String()] as $key => $value) {
+            // All of it or nothing. And one install at a time: a second one waits here, and then finds the first one's owner.
+            $conn->transaction(function () use ($conn, $site, $mail) {
+                $owner = $conn->table('roles')->where('key', 'owner')->lockForUpdate()->value('id');
+                if ($taken = self::taken($conn)) {
+                    throw new RuntimeException($taken);
+                }
+                $row = [
+                    'handle' => Str::lower($site['handle']), 'display_name' => $site['display_name'], 'email' => Str::lower($site['email']),
+                    'password' => $site['password_hash'], 'email_verified_at' => now(), 'trust_level' => 4, 'created_at' => now(), 'updated_at' => now(),
+                ];
+                // Cut off after this, this same install comes back: its owner is there, and what was typed last counts.
+                if ($uid = self::members($conn)?->orderBy('id')->value('id')) {
+                    $conn->table('users')->where('id', $uid)->update($row);
+                } else {
+                    $uid = $conn->table('users')->insertGetId($row);
+                }
+                if ($owner) {
+                    $conn->table('role_user')->updateOrInsert(['role_id' => $owner, 'user_id' => $uid], ['created_at' => now()]);
+                }
+                $settings = ['site.name' => $site['name'], self::MARK => self::mark()] + ($mail === null ? [] : [MailSetup::KEY => $mail, 'mail.tested_at' => now()->toIso8601String()]);
+                foreach ($settings as $key => $value) {
                     $conn->table('settings')->updateOrInsert(['key' => $key], ['value' => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
                 }
-            }
+            });
             try {
                 Artisan::call('storage:link');
             } catch (Throwable) {
@@ -193,6 +279,7 @@ final class Installer
             }
             Release::settle(); // the database is this version's
             self::writeEnv(['FW_INSTALLING' => 'false']);
+            $conn->table('settings')->where('key', self::MARK)->delete();
             SetupCode::forget();
             foreach (['config:clear', 'route:clear'] as $command) {
                 try {

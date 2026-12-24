@@ -14,16 +14,19 @@ use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Admin\Concerns\ChangesTheSite;
+use Forumwright\Admin\Concerns\MakesNewKeys;
 use Forumwright\Admin\Hero;
 use Forumwright\Federation\Bluesky;
 use Forumwright\Federation\BlueskyStatus;
 use Forumwright\Federation\Fed;
+use Forumwright\Federation\Keys;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
 use Forumwright\Models\Tag;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
+use Forumwright\Support\Pro;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
@@ -39,6 +42,7 @@ final class Federation extends Page implements HasSchemas
 {
     use ChangesTheSite;
     use InteractsWithSchemas;
+    use MakesNewKeys;
 
     protected string $view = 'forumwright::admin.federation';
 
@@ -200,7 +204,8 @@ final class Federation extends Page implements HasSchemas
         $bridged = $bsky->bridged(null);
 
         return [
-            'hero' => $this->hero($handle, $fed->enabled(), $fedi), 'bskyHero' => $bridged ? $this->bskyHero('@'.$bsky->handleFor(null), $counts, $there) : null,
+            'silent' => $silent = $fed->enabled() && ! app(Keys::class)->readable(),
+            'hero' => $silent ? $this->silentHero() : $this->hero($handle, $fed->enabled(), $fedi), 'bskyHero' => $bridged ? $this->bskyHero('@'.$bsky->handleFor(null), $counts, $there) : null,
             'handle' => $handle,
             'bridged' => $bridged, 'bskyHandle' => $bsky->handleFor(null),
             'pictures' => $there === null ? [] : $this->pictures($there->posts),
@@ -211,8 +216,14 @@ final class Federation extends Page implements HasSchemas
             'membersAsked' => User::query()->active()->whereNotNull('fed_bluesky_at')->count(),
             'members' => User::query()->active()->fromHere()->count(),
             'tags' => $tags = $this->tags(), 'mentionTag' => isset($tags[$tag = (int) app(Settings::class)->get('federation.mention_tag', 0)]) ? $tag : 0, 'holds' => (bool) app(Settings::class)->get('federation.mention_hold', true),
-            'on' => $fed->enabled(), 'fedi' => $fedi,
+            'on' => $fed->enabled(), 'fedi' => $fedi, 'pro' => app(Pro::class)->active(),
         ];
+    }
+
+    /** Every post would leave unsigned, and other servers turn those away: so none leaves. */
+    private function silentHero(): Hero
+    {
+        return new Hero('reach', new HtmlString(self::FEDIVERSE), 'Nothing goes out', 'The old key can’t be read, so other servers couldn’t tell that a post is really yours. What to do is right below.', ['wait', 'Needs you']);
     }
 
     /** @param  array<string, mixed>  $fedi */

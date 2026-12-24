@@ -80,6 +80,18 @@ final class Keys
         $this->memo = [];
     }
 
+    /** Whether this site's APP_KEY reads what it saved. Its own pair answers for all: they were all made with the same one. */
+    public function readable(): bool
+    {
+        try {
+            $this->load('site', 0);
+
+            return true;
+        } catch (UnreadableKey) {
+            return false;
+        }
+    }
+
     /** @return array{public: string, private: string}|null */
     private function load(string $type, int $id): ?array
     {

@@ -23,8 +23,9 @@ final class InstallController
             return redirect()->route('forumwright.install');
         }
         $preset = $step === 'database' ? Installer::presetDatabase() : null;
-        if ($preset !== null) {
-            $request->session()->put('install.db', $preset);
+        $problem = $preset === null ? null : Installer::testDatabase($preset);
+        if ($preset !== null && $problem === null) {
+            $request->session()->put('install.db', Installer::rightKind($preset));
         }
         if (in_array($step, ['site', 'email'], true) && ! $request->session()->has('install.db')) {
             return redirect()->route('forumwright.install', ['step' => 'database']);
@@ -35,7 +36,7 @@ final class InstallController
         $site = (array) $request->session()->get('install.site', []);
 
         return view('forumwright::install.wizard', [
-            'step' => $step, 'requirements' => $req, 'preset' => $preset !== null, 'ready' => ! collect($req)->contains('ok', false),
+            'step' => $step, 'requirements' => $req, 'preset' => $preset !== null && $problem === null, 'problem' => $problem, 'ready' => ! collect($req)->contains('ok', false),
             'db' => (array) $request->session()->get('install.db', ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => 3306, 'database' => '', 'username' => '', 'prefix' => '']),
             'drivers' => array_filter(Installer::DRIVERS, fn ($d) => extension_loaded($d[1])),
             'site' => $site, 'mail' => (array) $request->session()->get('install.mail', []), 'steps' => (array) $request->session()->get('install.mail_steps', []), 'mailWorks' => (bool) $request->session()->get('install.mail_works', false),
@@ -53,7 +54,7 @@ final class InstallController
             'password' => ['nullable', 'string', 'max:255'], 'prefix' => ['nullable', 'string', 'max:20', 'regex:/^[a-z0-9_]*$/i'],
         ]);
         if ($error = Installer::testDatabase($d)) {
-            return back()->withInput($request->except('password'))->withErrors(['database' => 'Couldn’t connect: '.$error]);
+            return back()->withInput($request->except('password'))->withErrors(['database' => $error]);
         }
         $request->session()->put('install.db', Installer::rightKind($d));
 

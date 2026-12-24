@@ -15,6 +15,7 @@
         .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px; margin: -56px auto 24px; max-width: 640px; width: calc(100% - 32px); box-shadow: 0 18px 40px -20px rgb(13 27 61 / .5); }
         h2 { margin: 0 0 6px; font-size: 20px; }
         .muted { color: var(--muted); font-size: 14px; }
+        .muted a { color: var(--accent); font-weight: 600; }
         ul.req { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 8px; }
         ul.req li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; font-size: 15px; }
         .dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 900; margin-top: 2px; }
@@ -29,6 +30,7 @@
         .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--accent); color: #fff; font: inherit; font-weight: 800; cursor: pointer; text-decoration: none; margin-top: 20px; }
         .btn[disabled] { opacity: .5; cursor: default; }
         .error { color: var(--bad); font-weight: 600; font-size: 14px; margin-top: 8px; }
+        .error:focus { outline: none; }
         .note { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 14px; }
         .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
         .tile { display: flex; gap: 12px; align-items: center; min-height: 74px; margin: 0; padding: 12px 14px; border-radius: 16px; border: 2px solid var(--line); cursor: pointer; position: relative; }

@@ -7,19 +7,15 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Access\AccessResolver;
-use Forumwright\Access\AuditLog;
+use Forumwright\Admin\Concerns\MakesNewKeys;
 use Forumwright\Admin\Hero;
 use Forumwright\Backup\Backups;
-use Forumwright\Backup\OldKeyGone;
-use Forumwright\Federation\Keys;
 use Forumwright\Models\Role;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\Pro;
 use Forumwright\Support\TimeLimit;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Throwable;
 
@@ -29,6 +25,8 @@ use Throwable;
  */
 final class BackupsAdmin extends Page
 {
+    use MakesNewKeys;
+
     protected string $view = 'forumwright::admin.backups';
 
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedCircleStack;
@@ -106,47 +104,6 @@ final class BackupsAdmin extends Page
         }
     }
 
-    /** The old APP_KEY isn't coming back: what the site made itself and can't read any more is made anew, and the note goes. */
-    public function oldKeyGone(Backups $backups, Keys $keys, AuditLog $audit): void
-    {
-        $me = auth()->user();
-        abort_unless($me instanceof User && self::isOwner($me), 403);
-        if (! $backups->keyMissing()) {
-            Notification::make()->title('Everything can be read already.')->success()->send();
-
-            return;
-        }
-        try {
-            $reads = filled($me->getAppAuthenticationSecret());
-        } catch (DecryptException) {
-            $reads = false;
-        }
-        if (! $reads) { // a wrong key in .env right now is likelier than a lost one
-            Notification::make()->title('Nothing was changed')->body('Your own authenticator app can’t be checked with this site’s APP_KEY either, so the key in the .env file may be the wrong one. Look at that first.')->danger()->persistent()->send();
-
-            return;
-        }
-        try {
-            DB::transaction(function () use ($keys, $audit, $me): void {
-                $keys->forgetUnreadable();
-                event(new OldKeyGone);
-                $audit->record($me, 'backup.old_key_gone');
-            });
-        } catch (Throwable $e) {
-            report($e);
-            Notification::make()->title('Nothing was changed')->body('Something else went wrong. The log says what.')->danger()->persistent()->send();
-
-            return;
-        }
-        Backups::settled();
-        $pro = app(Pro::class)->active();
-        Notification::make()->title('New keys are made when they’re needed')
-            ->body('Still yours to do: enter the email password again, and the one for the mailbox replies come in to, in Email.'
-                .($pro ? ' The same goes for the Stripe keys in Payments, the password in Search and the bots’ tokens in Networks.' : '')
-                .' Other members with an authenticator app can’t sign in until you run php artisan forumwright:reset-authenticator with their email address.')
-            ->success()->persistent()->send();
-    }
-
     public function saveSettings(Settings $settings): void
     {
         $this->keep = max(1, min(60, $this->keep));
@@ -161,7 +118,7 @@ final class BackupsAdmin extends Page
         $list = app(Backups::class)->list();
         $usable = array_values(array_filter($list, fn ($b) => ! in_array($b['reason'], ['broken', 'renamed'], true)));
         $restored = Backups::finished();
-        $keyMissing = isset($restored['rows']) && app(Backups::class)->keyMissing();
+        $keyMissing = self::oldKeyMissing();
         if (! isset($restored['rows']) || (! $keyMissing && $restored['finished_at'] <= now()->subDays(7)->getTimestamp())) { // news for a week, but the key stays until it's settled
             $restored = null;
         }

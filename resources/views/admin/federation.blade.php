@@ -2,10 +2,16 @@
     @php $reaches = $fedi['followers'] > 0; @endphp
     <div class="fwa fwa-bsky">
         <x-forumwright::admin.hero :hero="$hero">
-            @if ($on)<button type="button" class="fh-do" x-data="{ done: false }" x-on:click="navigator.clipboard?.writeText(@js($handle)).then(() => { done = true; setTimeout(() => done = false, 1800) })"><span x-show="! done">Copy handle</span><span x-show="done" x-cloak role="status">Copied</span></button>@endif
+            @if ($on && ! $silent)<button type="button" class="fh-do" x-data="{ done: false }" x-on:click="navigator.clipboard?.writeText(@js($handle)).then(() => { done = true; setTimeout(() => done = false, 1800) })"><span x-show="! done">Copy handle</span><span x-show="done" x-cloak role="status">Copied</span></button>@endif
         </x-forumwright::admin.hero>
         <div class="fwa-bsky-cols is-mixed">
             <div class="fwa-stack">
+                @if ($silent)
+                    <section class="fwa-card fwa-bsky-pad">
+                        <h3>What was saved can’t be read</h3>
+                        @include('forumwright::admin.old-key', ['restored' => false])
+                    </section>
+                @endif
                 <section class="fwa-card fwa-bsky-pad">
                     <h3>Latest shared</h3>
                     @if ($fedi['shared']->isEmpty())

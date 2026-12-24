@@ -47,8 +47,18 @@
             @if ($preset)
             <ul class="req"><li><span class="dot ok">✓</span><span>Connected to the {{ \Forumwright\Install\Installer::DRIVERS[$db['driver']][0] ?? $db['driver'] }} database Docker set up for you<span class="fix">{{ $db['database'] }} on {{ $db['host'] }}</span></span></li></ul>
             <a class="btn" href="{{ route('forumwright.install', ['step' => 'site']) }}">Next</a>
+            @elseif ($problem !== null && ! str_starts_with($problem, \Forumwright\Install\Installer::NO_ANSWER))
+            {{-- Docker picked this database: a form for another one would only puzzle. --}}
+            <p class="error" tabindex="-1" autofocus>{{ Str::before($problem, '. ') }}.</p>
+            <p>{{ Str::after($problem, '. ') }}</p>
+            <p class="muted">Step by step: <a href="https://community.forumwright.com/kb/92-move-forumwright-to-another-server-or-host">Move Forumwright to another server or host</a> · <a href="https://community.forumwright.com/kb/91-restore-a-backup">Restore a backup</a></p>
+            <a class="btn" href="{{ route('forumwright.install', ['step' => 'database']) }}">Try again</a>
             @else
-            <p class="muted" data-server>Make an empty database in your host’s control panel first (MySQL or MariaDB on most hosts), then enter it here.</p>
+            @if ($problem !== null)
+            <p class="error">{{ $problem }}</p>
+            <p class="muted">Docker’s database may still be starting: wait a few seconds, then reload this page.</p>
+            @endif
+            <p class="muted" data-server>{{ $problem === null ? 'Make an empty database in your host’s control panel first (MySQL or MariaDB on most hosts), then enter it here.' : 'Or enter another database, an empty one:' }}</p>
             <form method="POST" action="{{ route('forumwright.install.database') }}">
                 @csrf
                 <label for="driver">Type</label>
@@ -58,7 +68,7 @@
                 <div data-server><label for="database">Database name</label><input id="database" name="database" value="{{ old('database', $db['database'] ?? '') }}"></div>
                 <div class="grid2" data-server><div><label for="username">User</label><input id="username" name="username" autocomplete="off" value="{{ old('username', $db['username'] ?? '') }}"></div><div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="off"></div></div>
                 <label for="prefix">Table prefix <span class="muted">(optional, e.g. fw_)</span></label><input id="prefix" name="prefix" value="{{ old('prefix', $db['prefix'] ?? '') }}">
-                @foreach ($errors->all() as $e)<p class="error">{{ $e }}</p>@endforeach
+                @foreach ($errors->all() as $e)<p class="error" tabindex="-1">{{ $e }}</p>@endforeach
                 <button class="btn">Connect · Next</button>
             </form>
             <script>
@@ -92,7 +102,7 @@
                     <div><label for="pw">Password</label><input id="pw" name="password" type="password" required minlength="10" autocomplete="new-password"></div>
                     <div><label for="pw2">Again</label><input id="pw2" name="password_confirmation" type="password" required minlength="10" autocomplete="new-password"></div>
                 </div>
-                @foreach ($errors->all() as $e)<p class="error">{{ $e }}</p>@endforeach
+                @foreach ($errors->all() as $e)<p class="error" tabindex="-1">{{ $e }}</p>@endforeach
                 <button class="btn">Next</button>
             </form>
         @else
@@ -125,7 +135,7 @@
                     @foreach ($steps as $s)<li><span class="dot {{ $s['ok'] ? 'ok' : 'bad' }}" aria-hidden="true">{{ $s['ok'] ? '✓' : '!' }}</span><span style="min-width:0;overflow-wrap:anywhere">{{ $s['title'] }}<span class="fix">{{ $s['text'] }}</span></span></li>@endforeach
                 </ul>
             @endif
-            @foreach ($errors->all() as $e)<p class="error" role="alert">{{ $e }}</p>@endforeach
+            @foreach ($errors->all() as $e)<p class="error" tabindex="-1">{{ $e }}</p>@endforeach
             <form id="finish" method="POST" action="{{ route('forumwright.install.finish') }}">@csrf</form>
             <div class="buttons">
                 @if ($mailWorks)<button class="btn" form="finish" data-busy="Installing…">Install Forumwright</button>@endif
@@ -153,6 +163,10 @@
                     sync();
                 })();
             </script>
+        @endif
+        @if ($errors->any())
+            {{-- What went wrong stands at the end of the form: on a phone that's below what you see. The focus on it reads it out. --}}
+            <script>{ const e = document.querySelector('form .error'); e?.focus({ preventScroll: true }); e?.scrollIntoView({ block: 'center' }); }</script>
         @endif
     </main>
 </body>

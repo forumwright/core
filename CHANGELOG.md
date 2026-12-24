@@ -2,6 +2,22 @@
 
 What changed for people who run or use a Forumwright community. Newest first.
 
+## 0.1.0-alpha.311
+
+### Before you update
+
+- **Docker, and you have a version before 0.1.0-alpha.305?** Read “Before you update” there first: it’s about extensions you copied into `extensions/` by hand.
+
+### Changed
+
+- **The install stops before it starts when the database belongs to another program.** The database page says so, and asks for an empty one or a table prefix. Until now it wrote its settings and stopped in the middle, with the database's own words. An install that was cut off still goes on where it stopped.
+- **The install doesn't set up a community that's already there.** Did you move the database to another server and open the install by mistake? It made a second owner and gave the community another name. Now it stops and says what's missing: the `.env` file, or the storage volume with Docker.
+- **The install shows what went wrong on phones too.** The page goes to the message. It stood at the end of the form, where nobody saw it.
+- **An install that's cut off at its very end can go on.** It stopped at the owner's name, which was already there.
+- **Lost your `.env` file, and made a new one?** Then nothing went out to the fediverse anymore, and nobody told you. Admin → Federation and Admin → Backups say so now, with a button that makes new keys. Until now it only showed after a restore.
+- **Docker: the install says why it can't use its database.** It showed an empty form.
+- **Five libraries are updated,** one of them because of a security notice (eloquent-power-joins). It’s about something Forumwright doesn’t use.
+
 ## 0.1.0-alpha.305
 
 ### Before you update
