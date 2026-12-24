@@ -2,6 +2,7 @@
 
 namespace Forumwright\Install;
 
+use Forumwright\Import\ImportedAreas;
 use Forumwright\Mail\MailSetup;
 use Forumwright\Support\Release;
 use Illuminate\Database\Connection;
@@ -266,6 +267,12 @@ final class Installer
                 }
                 if ($owner) {
                     $conn->table('role_user')->updateOrInsert(['role_id' => $owner, 'user_id' => $uid], ['created_at' => now()]);
+                }
+                // Every discussion needs a tag: without one, nobody could post, not even the owner.
+                if ($conn->table('tags')->doesntExist()) {
+                    $first = $conn->table('tags')->insertGetId(['name' => 'General', 'slug' => 'general', 'description' => 'Anything that doesn’t have a tag of its own.',
+                        'color' => '#2b59c3', 'position' => 0, 'created_at' => now(), 'updated_at' => now()]);
+                    $conn->table('settings')->updateOrInsert(['key' => ImportedAreas::FIRST_TAG], ['value' => json_encode($first)]);
                 }
                 $settings = ['site.name' => $site['name'], self::MARK => self::mark()] + ($mail === null ? [] : [MailSetup::KEY => $mail, 'mail.tested_at' => now()->toIso8601String()]);
                 foreach ($settings as $key => $value) {

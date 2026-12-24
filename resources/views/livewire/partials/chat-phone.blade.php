@@ -32,7 +32,15 @@
                 </button>
             </div>
         @endif
-        <button type="button" wire:click="openSheet" x-on:click="fwChatStep('list')" class="fixed end-4 z-40 grid size-[60px] place-items-center rounded-full shadow-[0_14px_30px_-10px_rgba(13,27,61,.65)] ring-4 ring-fw-surface {{ $peekUser ? 'bg-fw-surface' : 'bg-[#14213d] text-white dark:bg-fw-accent dark:text-fw-on-accent' }}" style="bottom: calc(1rem + env(safe-area-inset-bottom) + var(--fw-bottom-bar, 0px))"
+        {{-- It steps aside while it would lie over the button that sends a form: "Post reply" is what somebody wants to press there. --}}
+        <button type="button" wire:click="openSheet" data-fw-chat-head
+                x-data="{ aside: false, look() {
+                    const a = $el.getBoundingClientRect(), near = (b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right > a.left - 8 && r.left < a.right + 8 && r.bottom > a.top - 8 && r.top < a.bottom + 8 };
+                    this.aside = [...document.querySelectorAll('main form button:not([type=button])')].some(near);
+                } }"
+                x-init="look(); new ResizeObserver(() => look()).observe(document.body)" x-on:scroll.window.passive.debounce.80ms="look()"
+                x-bind:class="aside && 'invisible opacity-0'"
+                x-on:click="fwChatStep('list')" class="fixed end-4 z-40 grid transition-[opacity,visibility] duration-150 size-[60px] place-items-center rounded-full shadow-[0_14px_30px_-10px_rgba(13,27,61,.65)] ring-4 ring-fw-surface {{ $peekUser ? 'bg-fw-surface' : 'bg-[#14213d] text-white dark:bg-fw-accent dark:text-fw-on-accent' }}" style="bottom: calc(1rem + env(safe-area-inset-bottom) + var(--fw-bottom-bar, 0px))"
                 x-bind:aria-label="count > 0 ? @js(__('forumwright::chat.open_chats')) + ' · ' + count : @js(__('forumwright::chat.open_chats'))">
             @if ($peekUser)
                 @include('forumwright::partials.avatar', ['user' => $peekUser, 'size' => 60])

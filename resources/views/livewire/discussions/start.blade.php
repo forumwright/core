@@ -14,8 +14,8 @@
         {{-- 1. Where: the main tag decides who sees it and who can reply. --}}
         <fieldset class="mt-5">
             <legend class="text-sm font-bold text-fw-text">{{ __('forumwright::discussions.main_tag') }}</legend>
-            @if ($startable->isEmpty())
-                <p class="mt-2 text-sm text-fw-muted">{{ __('forumwright::discussions.no_tags_yet') }}</p>
+            @if ($startable->isEmpty() && $visible->isEmpty())
+                <div class="mt-2">@include('forumwright::discussions.partials.no-tags')</div>
             @endif
             <div class="mt-2 flex flex-wrap gap-2">
                 @foreach ($startable as $t)

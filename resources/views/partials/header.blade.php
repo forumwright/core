@@ -9,13 +9,19 @@
 @endphp
 <header class="fw-header border-b border-fw-line bg-fw-surface">
     <div class="mx-auto flex max-w-[75rem] items-center gap-2 px-3 py-3 sm:gap-5 sm:px-6">
-        <a href="{{ route('forumwright.home') }}" class="flex min-w-0 items-center text-fw-text no-underline sm:shrink-0">
-            @php $theme = app(\Forumwright\Settings\Theme::class); @endphp
-            <img src="{{ $theme->logo() }}" alt="" @unless ($theme->hasOwnLogo()) width="165" height="28" @endunless class="fw-logo-light h-6 w-auto max-w-[min(11rem,100%)] object-contain sm:h-7 sm:max-w-[14rem] dark:hidden">
-            <img src="{{ $theme->logo(true) }}" alt="" @unless ($theme->hasOwnLogo()) width="165" height="28" @endunless class="fw-logo-dark hidden h-6 w-auto max-w-[min(11rem,100%)] object-contain sm:h-7 sm:max-w-[14rem] dark:block">
-            <span class="sr-only">{{ $siteName }}</span>
+        {{-- A logo keeps its size. A name takes the room there is, and gets shorter before the menu does. --}}
+        @php [$theme, $logo] = [$t = app(\Forumwright\Settings\Theme::class), $t->hasOwnLogo()]; @endphp
+        <a href="{{ route('forumwright.home') }}" class="flex min-w-0 items-center text-fw-text no-underline {{ $logo ? 'sm:shrink-0' : '' }}">
+            @if ($logo)
+                <img src="{{ $theme->logo() }}" alt="" class="fw-logo-light h-6 w-auto max-w-[min(11rem,100%)] object-contain sm:h-7 sm:max-w-[14rem] dark:hidden">
+                <img src="{{ $theme->logo(true) }}" alt="" class="fw-logo-dark hidden h-6 w-auto max-w-[min(11rem,100%)] object-contain sm:h-7 sm:max-w-[14rem] dark:block">
+                <span class="sr-only">{{ $siteName }}</span>
+            @else
+                {{-- Until there's a logo, the community goes by its own name. --}}
+                <span class="fw-site-name" title="{{ $siteName }}"><span aria-hidden="true" class="fw-site-mark">{{ mb_strtoupper(grapheme_substr($siteName, 0, 1) ?: '') }}</span><bdi class="fw-head">{{ $siteName }}</bdi></span>
+            @endif
         </a>
-        <nav aria-label="{{ __('forumwright::ui.main_menu') }}" class="min-w-0 flex-1 items-center {{ $tight ? '' : 'gap-1' }} {{ $wideNav ? 'hidden xl:flex' : 'hidden sm:flex' }}">
+        <nav aria-label="{{ __('forumwright::ui.main_menu') }}" class="{{ $logo ? 'min-w-0 flex-1' : 'flex-[1_0_auto]' }} items-center {{ $tight ? '' : 'gap-1' }} {{ $wideNav ? 'hidden xl:flex' : 'hidden sm:flex' }}">
             @foreach ($nav as $item)
                 <a href="{{ $item['url'] }}"{!! $item['active'] ? ' aria-current="page"' : '' !!}
                    class="whitespace-nowrap rounded-full {{ $tight ? 'px-2' : 'px-2.5 xl:px-3' }} py-2 text-[15px] font-medium no-underline {{ $item['active'] ? 'bg-fw-accent-soft text-fw-accent' : 'text-fw-text hover:bg-fw-bg' }}">{{ $item['label'] }}</a>

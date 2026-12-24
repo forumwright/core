@@ -5,12 +5,16 @@ namespace Forumwright\Import;
 use Forumwright\Access\AuditLog;
 use Forumwright\Federation\RecallPosts;
 use Forumwright\Forum\TagPermissions;
+use Forumwright\Helper\Setup;
+use Forumwright\Mail\Inbound\MailIn;
 use Forumwright\Models\Post;
 use Forumwright\Models\Tag;
 use Forumwright\Models\User;
+use Forumwright\Settings\Settings;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -28,6 +32,9 @@ final class ImportedAreas
 
     /** The owner looked at it here, and it stays as it is. */
     public const CHECKED = 'area_checked';
+
+    /** The setting with the tag a new site starts with. */
+    public const FIRST_TAG = 'install.first_tag';
 
     private const DECISIONS = [self::OPEN, self::CLOSED, self::CHECKED];
 
@@ -63,6 +70,7 @@ final class ImportedAreas
      */
     public function tag(array $tag, bool $closed): int
     {
+        $this->makeRoom();
         $same = Tag::query()->where('slug', $tag['slug'])->first();
         // An open area joins a tag that isn't open here when the owner made it so, not when it's another area of this import.
         if ($same !== null && ($closed ? $this->permissions->onlySeenBy(TagPermissions::ADMINS, $same) : ! DB::table('import_map')->where(['source' => $this->source, 'kind' => self::CLOSED, 'target_id' => $same->id])->exists())) {
@@ -81,6 +89,47 @@ final class ImportedAreas
         }
 
         return $id;
+    }
+
+    /** A forum that comes over brings its own boards. The "General" of a new site goes then, unless somebody has used or changed it. */
+    private function makeRoom(): void
+    {
+        $settings = app(Settings::class);
+        if (! is_int($first = $settings->get(self::FIRST_TAG))) {
+            return;
+        }
+        $settings->forget(self::FIRST_TAG);
+        $tag = Tag::query()->find($first);
+        if ($tag !== null && $tag->updated_at?->equalTo($tag->created_at) && ! $this->picked($first)) {
+            $tag->delete();
+        }
+    }
+
+    /**
+     * Has somebody picked this tag for anything: a discussion, a tag inside it, a follower, a channel, or where mentions, emails and
+     * the helper's answers go? They'd stop without a word. The database names every table that points to a tag, an extension's too.
+     */
+    private function picked(int $tag): bool
+    {
+        $settings = app(Settings::class);
+        [$mail, $helper] = [(array) $settings->get(MailIn::KEY), (array) $settings->get(Setup::KEY)];
+        $named = [$settings->get('federation.mention_tag'), $mail['start_tag'] ?? null, ...(array) ($helper['places'] ?? []), ...DB::table('prefixes')->whereNotNull('tag_ids')->pluck('tag_ids')->flatMap(fn ($ids) => (array) json_decode((string) $ids, true))];
+        if (in_array($tag, array_map(intval(...), array_filter($named, is_numeric(...))), true)) {
+            return true;
+        }
+        $prefix = DB::getTablePrefix();
+        foreach (Schema::getTableListing(Schema::getCurrentSchemaName(), false) as $table) {
+            if (! str_starts_with($table, $prefix)) {
+                continue;
+            }
+            foreach (Schema::getForeignKeys($table = substr($table, strlen($prefix))) as $fk) {
+                if ($fk['foreign_table'] === $prefix.'tags' && DB::table($table)->where($fk['columns'][0], $tag)->exists()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** The tag for discussions without an area: "Imported", or one for admins only when it isn't sure that guests could read them. */

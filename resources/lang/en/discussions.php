@@ -51,7 +51,9 @@ return [
     'body_placeholder' => 'Start a discussion…',
     'post' => 'Post discussion',
     'posted_in' => 'in',
-    'no_tags_yet' => 'No tags yet: an admin adds them under Admin › Tags.',
+    'no_tags_yet' => 'No tags yet. Every discussion needs one, and only the people who run this site can add them.',
+    'no_tags_yours' => 'No tags yet, and every discussion needs one.',
+    'make_first_tag' => 'Make the first tag',
     'replies_short' => 'replies',
     'last_activity' => 'Last activity',
 ];

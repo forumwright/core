@@ -56,7 +56,7 @@
                 @endif
                 <p class="mx-3 mt-3.5 mb-1.5 text-xs font-extrabold tracking-[.08em] text-fw-muted uppercase">{{ __('forumwright::discussions.tags') }}</p>
                 @if ($tags->isEmpty())
-                    <p class="px-3 text-sm text-fw-muted">{{ __('forumwright::discussions.no_tags_yet') }}</p>
+                    <div class="px-3 pb-2">@include('forumwright::discussions.partials.no-tags')</div>
                 @endif
                 <ul class="flex flex-col gap-0.5">
                     @foreach ($topLevel as $t)

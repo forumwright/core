@@ -140,7 +140,7 @@ final class Appearance extends Page implements HasSchemas
                 ])->required()->live(),
             ]),
             Section::make('Logo, icon and share picture')->schema([
-                self::keeps('theme.logo', FileUpload::make('logo'))->label('Logo')->helperText('Shown in the header. A wide PNG, SVG or WebP, about 4 times as wide as tall. Empty: the Forumwright logo.')
+                self::keeps('theme.logo', FileUpload::make('logo'))->label('Logo')->helperText('Shown in the header. A wide PNG, SVG or WebP, about 4 times as wide as tall. Empty: your community’s name.')
                     ->disk('public')->directory('branding/logos')->image()->acceptedFileTypes(['image/png', 'image/svg+xml', 'image/webp', 'image/jpeg'])->maxSize(1024),
                 self::keeps('theme.logo_dark', FileUpload::make('logo_dark'))->label('Logo on dark')->helperText('For dark mode and a dark or colored header. Empty: the same logo.')
                     ->disk('public')->directory('branding/logos')->image()->acceptedFileTypes(['image/png', 'image/svg+xml', 'image/webp', 'image/jpeg'])->maxSize(1024),

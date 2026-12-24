@@ -2,6 +2,24 @@
 
 What changed for people who run or use a Forumwright community. Newest first.
 
+## 0.1.0-alpha.320
+
+### Before you update
+
+- **Your community's name takes the place of Forumwright's logo,** at the top left of every page, if you haven't uploaded a logo of your own. To have a logo there, add yours under Admin → Appearance.
+- **Docker, and you have a version before 0.1.0-alpha.305?** Read “Before you update” there first: it’s about extensions you copied into `extensions/` by hand.
+
+### Changed
+
+- **At the top left stands your community, not ours.** Until you add a logo, it's the name of your community, with its first letter as a small mark in your accent color.
+- **A new community has a tag from the start: General.** Every discussion needs one, so until now nobody could post on a new site, not even its owner. Rename it, or add your own beside it. Where there's no tag, whoever may make one gets a button that leads there. Bringing a forum over? Its own boards take the place of General, unless you've used it.
+
+### Fixed
+
+- **Push notifications (Pro) that can't be sent anymore after a lost `.env` file** show the same note under Admin → Backups, also on a site that never used the fediverse.
+- **On phones the round chat button no longer covers “Post reply” and “Post discussion”.** It steps aside while one of them is under it, and the end of each page can be scrolled above it.
+- **Admin → Updates** no longer calls an older version the newest one, right after a new version came out on Packagist.
+
 ## 0.1.0-alpha.311
 
 ### Before you update

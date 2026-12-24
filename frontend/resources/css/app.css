@@ -129,6 +129,8 @@
     html.fw-sheet-open body > header, html.fw-sheet-open body > main, html.fw-sheet-open body > footer, html.fw-sheet-open body > p[role=note] { visibility: hidden; }
     /* The dock never covers the cookie notice or a page's own sticky bar: it sits above content, below dialogs. */
     .fw-dock { max-width: calc(100vw - 2rem); }
+    /* The end of a page can be scrolled above the round chat button. */
+    @media (width < 64rem) { body:has([data-fw-chat-head]) { padding-bottom: 4.75rem; } }
 
     /* A row that scrolls sideways shows a fade where there's more (set by app.js), and no scrollbar. */
     [data-fw-scroll-hint] { scrollbar-width: none; --fw-fade-start: #000; --fw-fade-end: #000;
@@ -668,6 +670,13 @@
     /* A brand-coloured or dark header: its own colours, everything inside follows. */
     html[data-fw-header='brand'] header.fw-header { --fw-surface: var(--fw-brand-bg); --fw-text: var(--fw-brand-fg); --fw-muted: color-mix(in srgb, var(--fw-brand-fg) 78%, transparent); --fw-line: color-mix(in srgb, var(--fw-brand-fg) 22%, transparent); --fw-bg: color-mix(in srgb, var(--fw-brand-fg) 12%, transparent); --fw-accent-soft: color-mix(in srgb, var(--fw-brand-fg) 16%, transparent); --fw-accent: var(--fw-brand-fg); --fw-on-accent: var(--fw-brand-bg); background: var(--fw-surface); color: var(--fw-text); }
     html[data-fw-header='dark'] header.fw-header { --fw-surface: #111827; --fw-text: #f3f4f6; --fw-muted: #aab2c0; --fw-line: #283244; --fw-bg: #1d2636; --fw-accent-soft: #1f2a40; --fw-accent: var(--fw-header-accent, #7aa2ff); --fw-on-accent: var(--fw-header-on-accent, #0b1220); background: var(--fw-surface); color: var(--fw-text); }
+}
+
+/* A site without a logo of its own: its name, with its first letter as the mark. */
+@layer components {
+    .fw-site-name { display: flex; align-items: center; gap: .6rem; min-width: 0; min-height: 1.75rem; color: var(--fw-text); }
+    .fw-site-name bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.125rem; font-weight: 800; letter-spacing: -.015em; line-height: 1.4; }
+    .fw-site-mark { flex: none; display: grid; place-items: center; inline-size: 1.875rem; block-size: 1.875rem; border-radius: .6rem; background: var(--fw-accent); color: var(--fw-on-accent); font-size: 1rem; font-weight: 800; line-height: 1; }
 }
 
 /* The logo follows the header's tone (outside the layers, so it beats the utility classes that hide one of them):

@@ -7,6 +7,7 @@ use Forumwright\Access\AuditLog;
 use Forumwright\Admin\Pages\BackupsAdmin;
 use Forumwright\Backup\Backups;
 use Forumwright\Backup\OldKeyGone;
+use Forumwright\Backup\ReadingKeys;
 use Forumwright\Federation\Keys;
 use Forumwright\Models\User;
 use Forumwright\Support\Pro;
@@ -17,10 +18,15 @@ use Throwable;
 /** The note about an APP_KEY that this site's data wasn't saved with (admin/old-key.blade.php), and its button. */
 trait MakesNewKeys
 {
-    /** After a restore, or when the .env file was lost and made again: one look at the site's own pair tells. */
+    /** After a restore, or when the .env file was lost and made again: one look at the fediverse's keys tells, or whoever else keeps one. */
     protected static function oldKeyMissing(): bool
     {
-        return app(Backups::class)->keyMissing() || ! app(Keys::class)->readable();
+        if (app(Backups::class)->keyMissing() || ! app(Keys::class)->readable()) {
+            return true;
+        }
+        event($keys = new ReadingKeys);
+
+        return ! $keys->read;
     }
 
     /** The old APP_KEY isn't coming back: what the site made itself and can't read any more is made anew, and the note goes. */

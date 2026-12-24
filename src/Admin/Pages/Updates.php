@@ -145,7 +145,7 @@ final class Updates extends Page
             $available !== null => new Hero($security ? 'needs' : 'site', 'arrow-path', 'Forumwright '.$available['version'].' is ready',
                 ($security ? 'It fixes a security problem.' : 'See what’s new below.').' You have '.$current.'.', $security ? ['wait', 'Security update'] : ['wait', 'Update available'], $rings),
             $latest === null => new Hero('idle', 'arrow-path', 'Is there a newer version?', 'You have '.$current.'. We couldn’t get the newest version’s number yet.', ['off', 'Not known yet'], $rings),
-            default => new Hero('good', 'arrow-path', 'You’re up to date', 'You have '.$current.'. The newest is '.$latest['version'].'.', ['ok', 'Up to date'], $rings),
+            default => new Hero('good', 'arrow-path', 'You’re up to date', 'You have '.$current.'. That’s the newest.', ['ok', 'Up to date'], $rings),
         };
     }
 }

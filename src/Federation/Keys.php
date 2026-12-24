@@ -80,11 +80,13 @@ final class Keys
         $this->memo = [];
     }
 
-    /** Whether this site's APP_KEY reads what it saved. Its own pair answers for all: they were all made with the same one. */
+    /** Whether this site's APP_KEY reads what it saved. One pair answers for all, they were made with the same one: the site's own, or any while it has none yet. */
     public function readable(): bool
     {
         try {
-            $this->load('site', 0);
+            if ($this->load('site', 0) === null && ($any = DB::table('fed_keys')->where('private_key', '!=', '')->first()) !== null) {
+                $this->read($any);
+            }
 
             return true;
         } catch (UnreadableKey) {
