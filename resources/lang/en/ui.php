@@ -2,6 +2,7 @@
 
 return [
     'menu' => 'Menu',
+    'nav_more' => 'More',
     'nav_features' => 'Features',
     'nav_roadmap' => 'Roadmap',
     'nav_founding' => 'Founding',

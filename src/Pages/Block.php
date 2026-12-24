@@ -1,0 +1,121 @@
+<?php
+
+namespace Forumwright\Pages;
+
+/**
+ * A kind of block. An extension adds its own with Extend\Block: say what can be changed (fields), how it looks (view),
+ * and, when it shows what's happening now, for how long a drawing of it is good (keeps) and what it shows (data).
+ */
+abstract class Block
+{
+    public const WORDS = 'words';
+
+    public const LIVE = 'live';
+
+    public const PRO = 'pro';
+
+    /** Its name in stored pages, up to 80 characters, an extension's id first: never change it once a page may have one. */
+    abstract public function type(): string;
+
+    abstract public function name(): string;
+
+    /** A name from Icons::PATHS; one that isn't there shows nothing. */
+    abstract public function icon(): string;
+
+    /** The Blade view. It gets $c (the content), $layout, $d (a Draw: headings, buttons, pictures) and what data() returns. */
+    abstract public function view(): string;
+
+    /** @return list<Field> */
+    abstract public function fields(): array;
+
+    /** Where the picker lists it: Block::WORDS or LIVE (PRO is Pro's own). */
+    public function shelf(): string
+    {
+        return self::WORDS;
+    }
+
+    /** Goes up when the view draws something different: pages made before are drawn again on their next visit. */
+    public function version(): int
+    {
+        return 1;
+    }
+
+    /** @return array<string, string> layout => words; the first is the one a new block gets */
+    public function layouts(): array
+    {
+        return [];
+    }
+
+    /** @return array<string, mixed> what a new block starts with */
+    public function starter(): array
+    {
+        return [];
+    }
+
+    /**
+     * The Design it starts with (Pro), or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function dressed(): ?array
+    {
+        return null;
+    }
+
+    /** Whether it can sit on the page's own, a soft, the accent or a dark background. */
+    public function hasTone(): bool
+    {
+        return true;
+    }
+
+    /** Whether its heading can be the page's main one (an opening). */
+    public function opens(): bool
+    {
+        return false;
+    }
+
+    /** The Pro feature it needs, or null. */
+    public function feature(): ?string
+    {
+        return null;
+    }
+
+    /** A permission besides "Build pages" someone needs to add or change it, or null. */
+    public function permission(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * How many seconds a drawing of it is good for. Null: it never changes by itself, so it's drawn once, at publish.
+     *
+     * @param  array<string, mixed>  $content
+     */
+    public function keeps(array $content): ?int
+    {
+        return null;
+    }
+
+    /**
+     * What the view shows besides the content. Ask $who for posts, groups and people: it only ever gives what they may
+     * see, and the drawing is shared with everyone who may see the same. Never look at who's signed in yourself.
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>
+     */
+    public function data(array $content, Audience $who): array
+    {
+        return [];
+    }
+
+    /**
+     * What it tells search engines (schema.org), or null: an event's date, questions and answers.
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>|null
+     */
+    public function facts(array $content): ?array
+    {
+        return null;
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Activity\Numbers;
 use Forumwright\Activity\Pulse;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Forum\Visible;
@@ -11,8 +12,10 @@ use Forumwright\Members\Mutes;
 use Forumwright\Models\Group;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
+use Forumwright\Pages\Pages;
 use Forumwright\Reactions\Reactions;
 use Forumwright\Settings\Settings;
+use Forumwright\View\Names;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -28,18 +31,25 @@ final class HomeController extends Controller
 {
     private const PER_PAGE = 20;
 
-    /** The front page: the discussions list by default, or the feed when the admin picks it (Site settings). */
+    /** The front page: the discussions list by default, the feed, or a page someone built (Site settings). */
     public function __invoke(Request $request, Settings $settings, GroupAccess $access, TagAccess $tags, DiscussionController $discussions): View
     {
-        return self::front($settings) === 'feed'
+        $front = self::front($settings);
+        $built = $front === 'page' ? app(PageController::class)->home($request->user() instanceof User ? $request->user() : null) : null;
+
+        return $built ?? ($front === 'feed'
             ? $this->feed($request, $settings, $access, $tags)
-            : $discussions->index($request, $tags, $settings);
+            : $discussions->index($request, $tags, $settings));
     }
 
-    /** What '/' shows: 'discussions' (the default) or 'feed'. */
+    /** What '/' shows: 'discussions' (the default), 'feed', or 'page' once a built home page is live (members may still get discussions). */
     public static function front(Settings $settings): string
     {
-        return $settings->get('site.home', 'discussions') === 'feed' ? 'feed' : 'discussions';
+        return match ($settings->get('site.home', 'discussions')) {
+            'feed' => 'feed',
+            'page' => ((array) $settings->get(Pages::INDEX, []))['home'] ?? null ? 'page' : 'discussions',
+            default => 'discussions',
+        };
     }
 
     /** Groups and discussions together, hottest first: the front page or /feed. */
@@ -88,6 +98,7 @@ final class HomeController extends Controller
         }
 
         app(Reactions::class)->prime($viewer, $posts->items());
+        app(Names::class)->expect($posts->pluck('author'));
 
         return view('forumwright::home', [
             'canonical' => route(self::front($settings) === 'feed' ? 'forumwright.home' : 'forumwright.feed'),
@@ -105,8 +116,7 @@ final class HomeController extends Controller
             'tagCount' => count($visibleTags),
             'members' => User::query()->active()->people()->fromHere()->whereNotNull('email_verified_at')->latest('id')->limit(6)
                 ->get(['id', 'handle', 'display_name', 'avatar_path', 'followers_count']),
-            'memberCount' => User::query()->active()->people()->fromHere()->whereNotNull('email_verified_at')->count(),
-            'postsToday' => (clone $base)->where('created_at', '>=', now()->startOfDay())->count(),
+            'numbers' => app(Numbers::class)->for($viewer),
             'live' => $live,
             'quiet' => $quiet,
             'waiting' => $pulse->waiting($base)->reject(fn (Post $p) => $mutes->wordIn($viewer, $p->title) !== null)->values(),

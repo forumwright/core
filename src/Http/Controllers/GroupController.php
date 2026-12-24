@@ -11,6 +11,7 @@ use Forumwright\Models\Post;
 use Forumwright\Models\User;
 use Forumwright\Reactions\Reactions;
 use Forumwright\Settings\Settings;
+use Forumwright\View\Names;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -78,7 +79,7 @@ final class GroupController extends Controller
             $tab = 'posts';
         }
         $data = [
-            'group' => $group, 'tab' => $tab, 'viewer' => $viewer, 'canView' => $canView, 'canModerate' => $canModerate,
+            'group' => $group, 'tab' => $tab, 'viewer' => $viewer, 'canView' => $canView, 'open' => $access->canView(null, $group), 'canModerate' => $canModerate,
             'canManage' => $access->canManage($viewer, $group), 'membership' => $access->membership($viewer, $group),
             'canPost' => $access->canPost($viewer, $group),
             'moderators' => GroupMember::query()->where('group_id', $group->id)->where('state', 'active')->whereIn('role', [GroupMember::OWNER, GroupMember::MODERATOR])
@@ -109,6 +110,8 @@ final class GroupController extends Controller
                 ->orderByRaw("case role when 'owner' then 0 when 'moderator' then 1 else 2 end")->orderByDesc('id')
                 ->cursorPaginate(40)->withQueryString();
         }
+
+        app(Names::class)->expect([...$data['moderators']->pluck('user'), ...(isset($posts) ? $posts->pluck('author') : []), ...(isset($data['members']) ? $data['members']->pluck('user') : [])]);
 
         return view('forumwright::groups.show', $data);
     }

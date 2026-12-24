@@ -62,5 +62,6 @@
                 @endforeach
             </ul>
         @endif
+        <x-forumwright::slot name="courses.after" :viewer="$viewer" />
     </div>
 @endsection

@@ -25,6 +25,8 @@ use Forumwright\Http\Controllers\ModerationController;
 use Forumwright\Http\Controllers\MuteController;
 use Forumwright\Http\Controllers\NetworksController;
 use Forumwright\Http\Controllers\NotificationController;
+use Forumwright\Http\Controllers\PageController;
+use Forumwright\Http\Controllers\PageEditorController;
 use Forumwright\Http\Controllers\PollController;
 use Forumwright\Http\Controllers\PostController;
 use Forumwright\Http\Controllers\ProfileController;
@@ -36,6 +38,7 @@ use Forumwright\Http\Controllers\UnsubscribeController;
 use Forumwright\Http\Controllers\VoteController;
 use Forumwright\Http\Controllers\WaitingRepliesController;
 use Forumwright\Http\Middleware\ActivityPubNegotiation;
+use Forumwright\Http\Middleware\FindPage;
 use Forumwright\Http\Middleware\OnSiteAddress;
 use Forumwright\Http\Middleware\SignedLink;
 use Forumwright\Livewire\Auth;
@@ -259,4 +262,27 @@ Route::middleware('web')->group(function () {
     Route::get('/@{handle}/followers', [ProfileController::class, 'followers'])->where('handle', '[A-Za-z0-9_]{1,30}')->name('forumwright.profile.followers');
     Route::get('/@{handle}/following', [ProfileController::class, 'following'])->where('handle', '[A-Za-z0-9_]{1,30}')->name('forumwright.profile.following');
     Route::get('/@{handle}/connections/{label?}', [ProfileController::class, 'connections'])->where(['handle' => '[A-Za-z0-9_]{1,30}', 'label' => '[a-z0-9-]{1,40}'])->name('forumwright.profile.connections');
+
+    // The page builder: the editor, and a draft's signed preview link.
+    // Each limit names its own counter: without a name they'd share one per person, and typing would use up Publish.
+    Route::middleware(['auth', 'can:pages.manage'])->controller(PageEditorController::class)->prefix('/pages')->whereNumber(['page', 'version'])->group(function () {
+        Route::get('/{page}/edit', 'edit')->name('forumwright.pages.edit');
+        Route::get('/{page}/canvas', 'canvas')->name('forumwright.pages.canvas');
+        Route::get('/{page}/shelf', 'shelf')->middleware('throttle:60,1,pages-shelf')->name('forumwright.pages.shelf');
+        Route::post('/{page}/draw', 'draw')->middleware('throttle:300,1,pages-draw')->name('forumwright.pages.draw');
+        Route::put('/{page}', 'save')->middleware('throttle:120,1,pages-save')->name('forumwright.pages.save');
+        Route::post('/{page}/editing', 'editing')->name('forumwright.pages.editing');
+        Route::post('/{page}/publish', 'publish')->middleware('throttle:30,1,pages-publish')->name('forumwright.pages.publish');
+        Route::post('/{page}/end-previews', 'endPreviews')->name('forumwright.pages.end-previews');
+        Route::post('/{page}/unschedule', 'unschedule')->name('forumwright.pages.unschedule');
+        Route::post('/{page}/unpublish', 'unpublish')->name('forumwright.pages.unpublish');
+        Route::post('/{page}/pictures', 'picture')->middleware('throttle:60,1,pages-pictures')->name('forumwright.pages.picture');
+        Route::get('/{page}/versions', 'versions')->name('forumwright.pages.versions');
+        Route::post('/{page}/versions/{version}/restore', 'restore')->name('forumwright.pages.restore');
+        Route::get('/choices/{of}', 'choices')->whereIn('of', ['tag', 'group', 'course', 'member'])->name('forumwright.pages.choices');
+    });
+    Route::get('/pages/{page}/preview', [PageController::class, 'preview'])->whereNumber('page')->middleware('signed')->name('forumwright.pages.preview');
 });
+
+// A built page's address. Last, and only what nothing else answers: FindPage says so before a session starts.
+Route::get('/{builtPage}', [PageController::class, 'show'])->where('builtPage', '[a-z0-9][a-z0-9-]{0,79}')->middleware([FindPage::class, 'web'])->fallback()->name('forumwright.pages.show');

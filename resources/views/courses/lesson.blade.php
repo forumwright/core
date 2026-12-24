@@ -21,6 +21,7 @@
             <span class="grid size-11 place-items-center rounded-xl bg-white/10" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
             <span class="min-w-0 flex-1"><span class="block text-xs font-semibold text-[#9fb6ff]">{{ __('forumwright::courses.module_lesson', ['module' => ($moduleIndex !== false ? $moduleIndex + 1 : 1), 'n' => ($position !== false ? $position + 1 : 1), 'of' => max(1, $inModule->count())]) }}</span><span class="block truncate text-sm font-bold">{{ __('forumwright::courses.outline') }}</span></span>
             @include('forumwright::courses.partials.ring', ['pct' => $percent, 'size' => 40, 'dark' => true, 'label' => (string) $percent])
+            <x-forumwright::slot name="lesson.bar" :viewer="$viewer" />
         </summary>
         <div class="border-b border-white/10 px-5 pt-5 pb-4">
             <a href="{{ $course->url() }}" class="text-[13px] font-semibold text-[#9fb6ff] no-underline hover:text-white"><span aria-hidden="true" class="inline-block rtl:rotate-180">←</span> {{ __('forumwright::courses.overview') }}</a>
@@ -32,6 +33,7 @@
                 </div>
             @endif
         </div>
+        <x-forumwright::slot name="lesson.outline.top" :viewer="$viewer" />
         <nav aria-label="{{ __('forumwright::courses.outline') }}" class="flex flex-col gap-0.5 px-3 py-3 text-sm">
             @foreach ($outline['modules'] as $mi => $m)
                 @php $st = $outline['state'][$m->id]; @endphp
@@ -80,10 +82,17 @@
             @if ($lesson->preview && ! $access)<p class="mt-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">{{ __('forumwright::courses.free_preview') }}</p>@endif
         </header>
 
+        @php
+            $shown = [$lesson, ...$threadData['shown'] ?? []];
+            $aside = trim((string) app(\Forumwright\View\Slots::class)->render('lesson.aside', ['lesson' => $lesson, 'subjects' => $shown, 'viewer' => $viewer]));
+        @endphp
         <div class="flex flex-wrap items-start gap-7">
-            <div class="fw-prose min-w-0 flex-[999_1_26rem] text-base leading-[1.7] text-fw-text">{{ \Forumwright\Content\RichText::render((string) $lesson->body) }}</div>
+            <div class="fw-prose min-w-0 flex-[999_1_26rem] text-base leading-[1.7] text-fw-text" @auth data-fw-words="lesson-{{ $lesson->id }}" @endauth>{{ \Forumwright\Content\RichText::render((string) $lesson->body) }}</div>
+            @if ($files->isNotEmpty() || $aside !== '')
+            <div class="flex min-w-0 flex-[1_1_15rem] flex-col gap-6 lg:max-w-[18rem]">
+            {!! $aside !!}
             @if ($files->isNotEmpty())
-                <section aria-label="{{ __('forumwright::courses.files') }}" class="flex min-w-0 flex-[1_1_15rem] flex-col gap-2.5 lg:max-w-[18rem]">
+                <section aria-label="{{ __('forumwright::courses.files') }}" class="flex min-w-0 flex-col gap-2.5">
                     <h2 class="text-xs font-extrabold tracking-[.08em] text-fw-muted uppercase">{{ __('forumwright::courses.files') }}</h2>
                     @foreach ($files as $f)
                         @php $tone = match ($f->badge()) { 'PDF' => 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200', 'XLS' => 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200', 'DOC' => 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200', default => 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200' }; @endphp
@@ -95,6 +104,8 @@
                         </a>
                     @endforeach
                 </section>
+            @endif
+            </div>
             @endif
         </div>
 
@@ -136,6 +147,7 @@
                     @csrf
                     @include('forumwright::partials.bot-trap')
                     <label for="ask-body" class="sr-only">{{ __('forumwright::courses.ask') }}</label>
+                    @include('forumwright::partials.quoted')
                     @include('forumwright::partials.editor-open')
                     <textarea id="ask-body" @include('forumwright::partials.editor-attrs') name="body" rows="3" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" required placeholder="{{ __('forumwright::courses.ask') }}" class="fw-input">{{ old('body') }}</textarea>
                     @include('forumwright::partials.editor-close', ['for' => 'ask-body'])
@@ -148,4 +160,5 @@
         </section>
     </div>
 </div>
+@include('forumwright::partials.words-menu', ['subjects' => $shown])
 @endsection

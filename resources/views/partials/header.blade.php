@@ -1,9 +1,10 @@
 {{-- The shared header: the same row, logo, links and buttons as forumwright.com (that site keeps an exact copy). --}}
 @php
     $nav = \Forumwright\Support\HeaderNav::items();
+    [$moreNav, $rowNav] = collect($nav)->partition(fn (array $item) => $item['more'] ?? false)->all();
     // Six links need a laptop (1280px); two fit on a tablet. Below that, the Menu holds them.
     $wideNav = count($nav) > 3;
-    $tight = count($nav) > 7; // closer together, or the last one runs under the search button
+    $tight = count($rowNav) + ($moreNav->isEmpty() ? 0 : 1) > 7; // closer together, or the last one runs under the search button
     $join = in_array(config('forumwright.stage'), ['alpha', 'beta', 'rc'], true) ? __('forumwright::ui.join_stage_'.config('forumwright.stage')) : __('forumwright::auth.join');
     $signUps = $viewer === null && app(\Forumwright\Access\Approvals::class)->signUpsOpen();
 @endphp
@@ -22,10 +23,20 @@
             @endif
         </a>
         <nav aria-label="{{ __('forumwright::ui.main_menu') }}" class="{{ $logo ? 'min-w-0 flex-1' : 'flex-[1_0_auto]' }} items-center {{ $tight ? '' : 'gap-1' }} {{ $wideNav ? 'hidden xl:flex' : 'hidden sm:flex' }}">
-            @foreach ($nav as $item)
+            @foreach ($rowNav as $item)
                 <a href="{{ $item['url'] }}"{!! $item['active'] ? ' aria-current="page"' : '' !!}
                    class="whitespace-nowrap rounded-full {{ $tight ? 'px-2' : 'px-2.5 xl:px-3' }} py-2 text-[15px] font-medium no-underline {{ $item['active'] ? 'bg-fw-accent-soft text-fw-accent' : 'text-fw-text hover:bg-fw-bg' }}">{{ $item['label'] }}</a>
             @endforeach
+@if ($moreNav->isNotEmpty())
+                <details class="relative" x-data x-on:click.outside="$el.removeAttribute('open')" x-on:keydown.escape="$el.removeAttribute('open'); $el.firstElementChild.focus()">
+                    <summary class="flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-full {{ $tight ? 'px-2' : 'px-2.5 xl:px-3' }} py-2 text-[15px] font-medium {{ $moreNav->contains('active', true) ? 'bg-fw-accent-soft text-fw-accent' : 'text-fw-text hover:bg-fw-bg' }}">{{ __('forumwright::ui.nav_more') }}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+                    <div class="fw-card absolute end-0 z-40 mt-2 flex max-h-[70vh] w-56 flex-col overflow-y-auto p-1.5 shadow-xl">
+                        @foreach ($moreNav as $item)
+                            <a href="{{ $item['url'] }}" @if ($item['active']) aria-current="page" @endif class="rounded-lg px-3 py-2.5 font-semibold no-underline {{ $item['active'] ? 'bg-fw-accent-soft text-fw-accent' : 'text-fw-text hover:bg-fw-bg' }}">{{ $item['label'] }}</a>
+                        @endforeach
+                    </div>
+                </details>
+@endif
         </nav>
         <x-forumwright::slot name="layout.header.start" />
         <div class="ms-auto flex shrink-0 items-center gap-0.5 sm:gap-2.5">
@@ -52,6 +63,7 @@
                     <div class="fw-card absolute end-0 z-40 mt-2 flex w-56 flex-col p-1.5 shadow-xl">
                         <a href="{{ route('forumwright.profile', $viewer->handle) }}" class="rounded-lg px-3 py-2.5 font-semibold text-fw-text no-underline hover:bg-fw-bg">{{ __('forumwright::ui.your_profile') }}</a>
                         @if (app(\Forumwright\Members\Connections::class)->enabled())<a href="{{ route('forumwright.connections') }}" class="rounded-lg px-3 py-2.5 font-semibold text-fw-text no-underline hover:bg-fw-bg">{{ __('forumwright::connections.connections') }}</a>@endif
+                        <x-forumwright::slot name="layout.menu" :viewer="$viewer" />
                         <a href="{{ route('forumwright.settings.profile') }}" class="rounded-lg px-3 py-2.5 font-semibold text-fw-text no-underline hover:bg-fw-bg">{{ __('forumwright::ui.settings') }}</a>
                         @if ($queued !== null)
                             <a href="{{ route('forumwright.moderation') }}" class="flex items-center rounded-lg px-3 py-2.5 font-semibold text-fw-text no-underline hover:bg-fw-bg">{{ __('forumwright::moderation.nav') }}<span class="ms-auto rounded-full bg-amber-400 px-1.5 text-xs font-bold leading-5 text-amber-950" data-fw-queued @if ($queued === 0) hidden @endif>{{ $queued }}</span></a>

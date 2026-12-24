@@ -1,3 +1,4 @@
+import keepPlace from './keep-place';
 import './ui-boot.js';
 import { scrollHint } from './scroll-hint.js';
 
@@ -210,15 +211,17 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
         if (n > 0) b.textContent = plural(box, n);
     };
 
-    // New replies go where they belong: under their parent when it's on the page, else at the end, highlighted.
-    const loadReplies = async () => {
+    // New replies go where they belong: under their parent when it's on the page, else at the end (sorted by newest: at
+    // the start), highlighted. Asked for with the pill, the page goes to them; quietly, it stays where it is.
+    const loadReplies = async (quiet = false) => {
         const res = await fetch(`${body.dataset.fwLiveReplies}?post=${thread.dataset.post}&after=${thread.dataset.after}&at=${thread.dataset.at || 0}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         if (!res.ok) return false;
         const data = await res.json();
         const section = document.querySelector('[data-fw-replies]');
         let first = null;
         let added = 0;
-        for (const item of data.items) {
+        const nodes = [];
+        const put = () => { for (const item of data.items) {
             if (document.getElementById(`r${item.id}`)) continue;
             const tpl = document.createElement('template');
             tpl.innerHTML = item.html.trim();
@@ -237,11 +240,15 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
                 kids.append(node);
             } else {
                 section.hidden = false;
-                section.append(node);
+                const next = section.querySelector(':scope > [data-fw-next]'); // the row of someone still writing
+                if (thread.dataset.next === 'start') next ? next.after(node) : section.prepend(node);
+                else section.insertBefore(node, next);
             }
             first ??= node;
+            nodes.push(node);
             added++;
-        }
+        } document.dispatchEvent(new CustomEvent('fw:arrived', { detail: nodes })); };
+        quiet ? keepPlace(put) : put();
         thread.dataset.after = String(data.last);
         thread.dataset.at = String(data.at);
         // The counts on the page follow: "2 replies" in the heading and beside the post, the figure in the side panel.
@@ -250,7 +257,7 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
             el.dataset.count = String(n);
             el.textContent = el.dataset.one ? (n === 0 ? el.dataset.zero : plural(el, n).replace('99+', String(n))) : n.toLocaleString();
         });
-        if (first) {
+        if (first && !quiet) {
             first.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
             first.setAttribute('tabindex', '-1');
             first.focus({ preventScroll: true });
@@ -259,7 +266,7 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
     };
     thread?.querySelector('.fw-live-pill').addEventListener('click', async (e) => {
         const button = e.currentTarget; // gone from the event once it's awaited
-        if (thread.dataset.inline !== '1') { location.href = thread.dataset.url; return; }
+        if (!thread.dataset.next) { location.href = thread.dataset.url; return; }
         button.disabled = true;
         const ok = await loadReplies().catch(() => false);
         button.disabled = false;
@@ -276,6 +283,7 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
         if (thread) { q.set('post', thread.dataset.post); q.set('after', thread.dataset.after); }
         q.set('at', (thread || list)?.dataset.at || 0);
         if (list) { q.set('list', list.dataset.fwLiveList); q.set('since', list.dataset.since); }
+        document.dispatchEvent(new CustomEvent('fw:asking', { detail: q })); // extensions and Pro add their parts
         try {
             const res = await fetch(`${url}?${q}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
             if (!res.ok) throw new Error(String(res.status));
@@ -287,10 +295,14 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
             if (queued && data.mod !== undefined) { queued.hidden = !data.mod; queued.textContent = data.mod; }
             const waits = document.querySelector('[data-fw-waits]');
             if (waits && data.waits !== undefined && waits.dataset.fwWaits !== data.waits) { if (waits.dataset.fwWaits || data.waits !== waits.innerHTML.trim()) waits.innerHTML = data.waits; waits.dataset.fwWaits = data.waits; }
-            if (thread && data.replies !== undefined) pill(thread, data.replies);
             if (list && data.posts !== undefined) pill(list, data.posts);
             document.dispatchEvent(new CustomEvent('fw:pulse', { detail: data })); // extensions and Pro read their parts
-            wait = base;
+            if (thread && data.replies !== undefined) {
+                // Something on the page is waiting for this very reply: it goes in at once, instead of offering it.
+                const placed = data.inPlace && data.replies > 0 && thread.dataset.next && await loadReplies(true).catch(() => false);
+                pill(thread, placed ? 0 : data.replies);
+            }
+            wait = data.again ? Math.min(base, data.again * 1000) : base;
         } catch {
             wait = Math.min(wait * 2, 300000); // slower while the server or the network is unhappy
         } finally {
@@ -389,6 +401,25 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
     });
 })();
 
+// Pro · Live topics: who's reading follows each live check. The rest (someone is writing, and saying that you are)
+// downloads when it's first needed: someone writes here, or you type in a reply box.
+(() => {
+    const bar = document.querySelector('[data-pro-readers]');
+    if (!bar) return;
+    let mod = null;
+    const [writing] = Object.values(import.meta.glob('../../packages/pro/resources/js/writing.js')); // not in the free code
+    const load = () => (mod ??= writing().catch((e) => { mod = null; throw e; }));
+    let html = null;
+    document.addEventListener('fw:pulse', ({ detail }) => {
+        if (window.fwWriting || typeof detail.pro_readers !== 'string') return; // it listens itself from here on
+        if (detail.pro_writing) load().then((m) => m.follow(detail)).catch(() => {});
+        else if (html !== detail.pro_readers) keepPlace(() => { bar.innerHTML = html = detail.pro_readers; });
+    });
+    document.addEventListener('input', (e) => { if (!window.fwWriting && e.isTrusted && e.target.closest?.('[data-fw-reply-box]')) load().then((m) => m.typed(e)).catch(() => {}); });
+    const now = document.querySelector('[data-pro-writing]');
+    if (now) load().then((m) => m.follow(JSON.parse(now.textContent))).catch(() => {});
+})();
+
 // Upvotes: the button flips at once and the count follows; the server's answer settles it, and a refusal puts it
 // back. Without JavaScript the same form posts and the page reloads. Guests are sent to sign in.
 (() => {
@@ -438,10 +469,6 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
     });
     // Android's own long press would take the finger away before the tray is there.
     document.addEventListener('contextmenu', (e) => { if (at(e) && e.pointerType !== 'mouse') e.preventDefault(); });
-    document.addEventListener('selectionchange', () => {
-        const s = getSelection();
-        if (!mod && s && !s.isCollapsed && s.anchorNode?.parentElement?.closest('[data-fw-words]')) load().catch(() => {});
-    });
     const form = () => document.getElementById(`rx-post-${document.querySelector('[data-fw-live-thread]')?.dataset.post}`);
     document.addEventListener('fw:pulse', (e) => { if (e.detail.reactions && form()) { if (mod || form().dataset.fwReact.indexOf(JSON.stringify(e.detail.reactions).slice(1, -1)) < 0) load().then((m) => m.follow(form(), e.detail.reactions)).catch(() => {}); } });
     if (document.querySelector('.fw-rx[data-fw-react*=\'"words"\']')) (window.requestIdleCallback || setTimeout)(() => load().catch(() => {}));
@@ -449,6 +476,29 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
 
 // The knowledge base's own bits (its search box, ticks on the starting path, "Was this helpful?", copy buttons).
 if (document.querySelector('[data-fw-kb-search], [data-fw-kb-path], [data-fw-kb-article]')) import('./knowledge.js');
+// The menu on selected words (words.js), with Pro's colors and notes where it has them (highlights.js): downloaded when
+// a member selects words, or when the page has marks of theirs.
+(() => {
+    const menu = document.querySelector('[data-fw-words-menu]');
+    if (!menu) return;
+    const marks = document.querySelector('[data-fw-hi]');
+    const [highlights] = Object.values(import.meta.glob('../../packages/pro/resources/js/highlights.js')); // not in the free code
+    let asked = false;
+    const load = () => {
+        if (asked) return;
+        asked = true;
+        Promise.all([import('./words.js'), marks && highlights?.().catch(() => null)])
+            .then(([words, pro]) => words.start(pro?.default)).catch(() => { asked = false; });
+    };
+    document.addEventListener('selectionchange', () => {
+        const s = getSelection();
+        if (s && !s.isCollapsed && s.anchorNode?.parentElement?.closest('[data-fw-words]')) load();
+    });
+    if (document.querySelector('.fw-quoted') || (marks && !marks.textContent.includes('"marks":{}'))) load();
+})();
+// My highlights: picking a place shows it at once, and the page made for paper prints itself.
+document.querySelector('[data-fw-hi-filter] select')?.addEventListener('change', (e) => e.target.form.requestSubmit());
+if (document.querySelector('[data-fw-print]')) addEventListener('load', () => print());
 
 // Alpine (menus, inline replies, "show more"): Livewire brings its own on pages with a Livewire component, and its
 // script runs before this one; everywhere else Alpine comes on its own (16 KB), the same version Livewire bundles.

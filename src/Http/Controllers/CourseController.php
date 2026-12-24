@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Content\RichText;
 use Forumwright\Courses\Courses;
 use Forumwright\Courses\Video;
 use Forumwright\Forum\PostAccess;
@@ -17,6 +18,7 @@ use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
 use Forumwright\Models\User;
 use Forumwright\Moderation\BotTrap;
+use Forumwright\View\Names;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -162,13 +164,13 @@ final class CourseController
     {
         $me = $this->signedIn($request);
         $this->studies($me, $course, $lesson, $courses);
-        $data = $request->validate(['body' => ['required', 'string', 'max:'.(Posting::MAX_BODY * 2)]]);
+        $data = $request->validate(['body' => ['required', 'string', 'max:'.(Posting::MAX_BODY * 2)], 'quote' => ['nullable', 'string', 'max:4000']]);
         if (! BotTrap::passes($request->input('website'), $request->input('fw_t'))) {
             return back()->withErrors(['body' => __('forumwright::auth.try_again')])->withInput();
         }
         $thread = $courses->thread($course, $lesson);
         try {
-            $reply = $posting->reply($me, $thread, $data['body'], null);
+            $reply = $posting->reply($me, $thread, empty($data['quote']) ? $data['body'] : RichText::quoting($data['quote'], $data['body']), null);
         } catch (AuthorizationException $e) {
             return back()->withErrors(['body' => $e->getMessage() ?: __('forumwright::groups.cannot_post')])->withInput();
         } catch (ValidationException $e) {
@@ -260,8 +262,11 @@ final class CourseController
             return collect();
         }
 
-        return Reply::query()->whereIn('post_id', $threads->keys()->all())->whereNull('hidden_at')->orderByDesc('created_at')->orderByDesc('id')->limit(3)
+        $lately = Reply::query()->whereIn('post_id', $threads->keys()->all())->whereNull('hidden_at')->orderByDesc('created_at')->orderByDesc('id')->limit(3)
             ->with('author:id,handle,display_name,avatar_path')->get()->each(fn ($r) => $r->setAttribute('lesson_title', $threads[$r->post_id] ?? ''));
+        app(Names::class)->expect($lately->pluck('author'));
+
+        return $lately;
     }
 
     /** A lesson they study: one of this course, and out already unless they edit it. */

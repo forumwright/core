@@ -10,6 +10,7 @@ use Forumwright\Mail\Inbound\MailIn;
 use Forumwright\Models\Post;
 use Forumwright\Models\Tag;
 use Forumwright\Models\User;
+use Forumwright\Pages\Pages;
 use Forumwright\Settings\Settings;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -107,14 +108,15 @@ final class ImportedAreas
 
     /**
      * Has somebody picked this tag for anything: a discussion, a tag inside it, a follower, a channel, or where mentions, emails and
-     * the helper's answers go? They'd stop without a word. The database names every table that points to a tag, an extension's too.
+     * the helper's answers go, or on a built page? They'd stop without a word. The database names every table that points to a tag, an
+     * extension's too.
      */
     private function picked(int $tag): bool
     {
         $settings = app(Settings::class);
         [$mail, $helper] = [(array) $settings->get(MailIn::KEY), (array) $settings->get(Setup::KEY)];
         $named = [$settings->get('federation.mention_tag'), $mail['start_tag'] ?? null, ...(array) ($helper['places'] ?? []), ...DB::table('prefixes')->whereNotNull('tag_ids')->pluck('tag_ids')->flatMap(fn ($ids) => (array) json_decode((string) $ids, true))];
-        if (in_array($tag, array_map(intval(...), array_filter($named, is_numeric(...))), true)) {
+        if (in_array($tag, array_map(intval(...), array_filter($named, is_numeric(...))), true) || app(Pages::class)->usesTag($tag)) {
             return true;
         }
         $prefix = DB::getTablePrefix();

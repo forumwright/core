@@ -7,7 +7,7 @@
     // Where it lives: its group, or (a discussion) its main tag.
     $placeName = $group ? $group->name : ($tag?->name ?? __('forumwright::discussions.discussions'));
     $placeUrl = $group ? $group->url() : ($tag ? $tag->url() : route('forumwright.discussions'));
-    $private = $group ? $group->isPrivate() : ! $isPublic;
+    $private = ! $isPublic; // a guest can't open it
     // schema.org DiscussionForumPosting: what Google reads for its "Discussions and forums" results.
     $jsonLd = $private || $hidden ? null : [
         '@context' => 'https://schema.org',
@@ -75,7 +75,7 @@
                 <div class="mt-3.5 flex items-center gap-2.5">
                     @if ($author)@include($post->via ? 'forumwright::networks.avatar' : 'forumwright::partials.avatar', ['user' => $author, 'size' => 42, 'via' => $post->via])@endif
                     <div class="min-w-0">
-                        <p class="font-bold text-fw-text">@if ($author && $post->via)<a href="{{ $post->url() }}?person={{ $author->id }}#person" rel="nofollow" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $author->display_name }}</a> @include('forumwright::networks.from', ['via' => $post->via])@elseif ($author)<a href="{{ route('forumwright.profile', $author->handle) }}" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $author->display_name }}</a> <span class="font-medium text-fw-muted"><bdi dir="ltr">{{ '@'.$author->handle }}</bdi></span>@else{{ __('forumwright::members.deleted_member') }}@endif</p>
+                        <p class="font-bold text-fw-text">@if ($author && $post->via)<a href="{{ $post->url() }}?person={{ $author->id }}#person" rel="nofollow" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $author->display_name }}</a> @include('forumwright::networks.from', ['via' => $post->via])@elseif ($author){{ \Forumwright\View\Names::open($author) }}<a href="{{ route('forumwright.profile', $author->handle) }}" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $author->display_name }}</a>{{ \Forumwright\View\Names::beside($author) }} <span class="font-medium text-fw-muted"><bdi dir="ltr">{{ '@'.$author->handle }}</bdi></span>@else{{ __('forumwright::members.deleted_member') }}@endif</p>
                         <p class="text-[13px] text-fw-muted"><time datetime="{{ $post->created_at?->toIso8601String() }}">{{ $post->created_at?->diffForHumans() }}</time>@if ($post->editedThere()) · {{ __('forumwright::networks.edited_there', ['when' => $post->edited_at->diffForHumans()]) }}@elseif ($post->edited_at) · {{ __('forumwright::groups.edited') }}@endif@if ($post->by_email && ! $hidden) @include('forumwright::posts.partials.by-email')@endif</p>
                     </div>
                 </div>
@@ -156,4 +156,5 @@
             @endif
         </aside>
     </div>
+    @include('forumwright::partials.words-menu', ['subjects' => $shown])
 @endsection

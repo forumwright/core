@@ -1077,7 +1077,10 @@ SOFTWARE.
 
 The files are as [Bunny Fonts](https://fonts.bunny.net) hands them out, one for each alphabet.
 
+- **Big Shoulders Display**: Copyright 2019 The Big Shoulders Project Authors (https://github.com/xotypeco/big_shoulders)
+- **Bricolage Grotesque**: Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
 - **Fraunces**: Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
+- **Gabarito**: Copyright 2023 The Gabarito Project Authors (https://github.com/naipefoundry/gabarito)
 - **IBM Plex Sans**: Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
 - **Instrument Sans**: Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 - **Inter**: Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)

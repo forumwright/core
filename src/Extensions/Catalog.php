@@ -24,7 +24,11 @@ final class Catalog
 {
     public const KINDS = ['community' => 'Community', 'content' => 'Content', 'theme' => 'Themes', 'language' => 'Languages'];
 
-    private const HOURS = 6;
+    /** Something new may be there any moment: nothing found is only remembered so that typing doesn't ask twice. Packagist keeps it five minutes itself. */
+    private const NOTHING = 60;
+
+    /** Packagist left one of the last questions without an answer. */
+    public bool $silent = false;
 
     /** Why a source's package couldn't be looked up, when there's something to say about it. */
     public ?string $refused = null;
@@ -41,7 +45,7 @@ final class Catalog
         if ($page === 1 && ($card = $this->one($words)) !== null) {
             return ['cards' => [$card], 'more' => false, 'none' => false]; // a whole package name
         }
-        $found = $this->remember('search:'.md5($words).':'.$page, 1, function () use ($words, $page): array {
+        $found = $this->remember('search:'.md5($words).':'.$page, function () use ($words, $page): array {
             $answer = $this->http()->get(config('forumwright.catalog_url').'/search.json', ['q' => $words, 'type' => 'forumwright-extension', 'per_page' => 15, 'page' => $page])->throw()->json();
             $list = [];
             foreach ((array) ($answer['results'] ?? []) as $r) {
@@ -72,7 +76,7 @@ final class Catalog
     }
 
     /**
-     * The newer version each of these can go to here.
+     * The newer version each of these can go to here. It always asks, and falls back on what's remembered: Watch knows when it's time.
      *
      * @param  array<string, string>  $installed  package => version
      * @return array<string, Card>
@@ -80,7 +84,7 @@ final class Catalog
     public function newer(array $installed): array
     {
         $out = [];
-        foreach ($this->packages(array_keys($installed)) as $name => $versions) {
+        foreach ($this->packages(array_keys($installed), fresh: true) as $name => $versions) {
             $card = $this->card($name, $versions, null);
             if ($card !== null && $card['fits'] && version_compare($card['version'], $installed[$name], '>')) {
                 $out[$name] = $card;
@@ -101,18 +105,24 @@ final class Catalog
      * @param  list<string>  $names
      * @return array<string, list<array<string, mixed>>>
      */
-    private function packages(array $names): array
+    private function packages(array $names, bool $fresh = false): array
     {
+        $this->silent = false;
         $out = $ask = [];
         foreach ($names as $name) {
             $has = Cache::get('forumwright:catalog:'.$name);
-            is_array($has) ? $out[$name] = $has : $ask[] = $name;
+            if (is_array($has)) {
+                $out[$name] = $has;
+            }
+            if ($fresh || ! is_array($has)) {
+                $ask[] = $name;
+            }
         }
         foreach ($ask as $i => $name) {
             if (($source = $this->sources->of($name)) !== null) {
                 unset($ask[$i]); // never asked about on Packagist
                 if (($versions = $this->fromSource($source, $name)) !== null) {
-                    Cache::put('forumwright:catalog:'.$name, $out[$name] = $this->kept($versions), now()->addHours(1));
+                    Cache::put('forumwright:catalog:'.$name, $out[$name] = $this->kept($versions), $versions === [] ? self::NOTHING : 3600);
                 }
             }
         }
@@ -122,13 +132,15 @@ final class Catalog
             $answers = Http::pool(fn (Pool $pool) => array_map(fn (string $n) => $pool->as($n)->withUserAgent('Forumwright')->timeout(10)->connectTimeout(5)->get(config('forumwright.catalog_packages_url').'/p2/'.$n.'.json'), $ask));
             foreach ($answers as $name => $answer) {
                 if (! $answer instanceof Response || ! ($answer->ok() || $answer->notFound())) {
+                    $this->silent = true;
+
                     continue;
                 }
                 $versions = array_filter((array) ($answer->json()['packages'][$name] ?? []), 'is_array');
                 /** @var list<array<string, mixed>> $versions */
                 $versions = $answer->json('minified') === 'composer/2.0' ? MetadataMinifier::expand(array_values($versions)) : array_values($versions);
                 $out[$name] = $this->kept($versions);
-                Cache::put('forumwright:catalog:'.$name, $out[$name], now()->addHours(self::HOURS));
+                Cache::put('forumwright:catalog:'.$name, $out[$name], $versions === [] ? self::NOTHING : 3600);
             }
         }
 
@@ -262,12 +274,12 @@ final class Catalog
     }
 
     /**
-     * @template T of array
+     * @template T of array{list: array<mixed>, ...}
      *
      * @param  \Closure(): T  $ask
      * @return T|null
      */
-    private function remember(string $key, int $hours, \Closure $ask): ?array
+    private function remember(string $key, \Closure $ask): ?array
     {
         $key = 'forumwright:catalog:'.$key;
         if (is_array($has = Cache::get($key))) {
@@ -279,7 +291,7 @@ final class Catalog
         } catch (Throwable) {
             return null;
         }
-        Cache::put($key, $got, now()->addHours($hours));
+        Cache::put($key, $got, $got['list'] === [] ? self::NOTHING : 3600);
 
         return $got;
     }

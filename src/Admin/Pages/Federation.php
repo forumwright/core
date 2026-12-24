@@ -76,7 +76,7 @@ final class Federation extends Page implements HasSchemas
 
         return $schema->components([
             Section::make('The fediverse')->schema([
-                Toggle::make('enabled')->label('Talk with the fediverse')->helperText('People on Mastodon, Threads, Lemmy and the rest can follow the community, its public groups and its members, and reply from there. Members can opt out in their settings. Off: nothing goes out and nothing comes in.'),
+                Toggle::make('enabled')->label('Talk with the fediverse')->helperText('People on Mastodon can follow the community, its public groups and its members, and reply from there. Other services that speak ActivityPub should work too, but we haven’t tried them both ways yet. Members can opt out in their settings. Off: nothing goes out and nothing comes in.'),
                 TextInput::make('community_handle')->label('The community’s handle')->prefix('@')->suffix('@'.$fed->host())->placeholder($fed->communityName())->helperText('Following it brings every new public discussion and group post. Letters, digits and _.')->regex('/^[a-z0-9_]{0,30}$/')->maxLength(30),
             ]),
             Section::make('Which servers')->schema([

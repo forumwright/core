@@ -17,6 +17,8 @@ use Forumwright\Models\User;
 use Forumwright\Moderation\ModQueue;
 use Forumwright\Networks\Answers;
 use Forumwright\Notifications\Notifier;
+use Forumwright\Pages\PageMembers;
+use Forumwright\Pages\Renderer;
 use Forumwright\Reactions\Reactions;
 use Forumwright\Settings\Settings;
 use Illuminate\Database\Query\Builder;
@@ -45,6 +47,8 @@ final class CoreData
         // What's on other networks is marked to come back in the same moment: afterwards nothing says whose it was.
         $d->during(fn (User $u) => app(Answers::class)->forget($u));
         $d->during(RetiredHandles::retire(...))->during(self::counts(...))->during(self::ownership(...))->during(fn (User $u) => app(GroupNews::class)->forget($u))->during(self::loose(...));
+        $d->during(fn (User $u) => PageMembers::forget((int) $u->id)); // a quote or a card with their name on it, on a built page
+        $d->postsRemoved(fn () => app(Renderer::class)->forget()); // built pages show discussions: drawn again without these
         $d->files(self::files(...));
         $d->later('posts', self::removePosts(...));
         $d->later('conversations', self::removeUnreadable(...));
@@ -104,6 +108,9 @@ final class CoreData
             ->table('reactions', ['user_id' => 'The count stays right. '.self::EMPTIED])
             ->table('poll_votes', ['user_id' => 'The result stays right. '.self::EMPTIED])
             ->table('groups', ['created_by' => self::EMPTIED])
+            // Pages they built stay, without their name.
+            ->table('pages', ['created_by' => $clear, 'updated_by' => $clear, 'editing_by' => $clear])
+            ->table('page_versions', ['user_id' => $clear])
             ->table('courses', ['created_by' => 'The people taking the course keep it, and it needs someone to ask its questions as. '.self::EMPTIED])
             ->table('kb_articles', ['user_id' => 'The article belongs to the site. '.self::EMPTIED, 'draft_by' => self::EMPTIED])
             ->table('kb_versions', ['user_id' => self::EMPTIED])
@@ -124,6 +131,7 @@ final class CoreData
         $d->notAbout('Set up by the people who run the site.', 'settings', 'roles', 'role_permissions', 'tags', 'kb_sections', 'prefixes', 'connection_labels', 'migrations')
             ->notAbout('Fingerprints of the handles of erased accounts, so nobody else gets one. They can’t be read back.', 'retired_handles')
             ->notAbout('Part of a post, and stays or goes with it.', 'post_images', 'post_tag', 'polls', 'poll_options', 'fed_bluesky_posts', 'fed_likes')
+            ->notAbout('A picture on a built page, and belongs to it.', 'page_pictures')
             ->notAbout('Part of a course, and belongs to it.', 'course_modules', 'course_lessons', 'course_files')
             ->notAbout('A web page someone linked to, saved once for everyone.', 'link_previews')
             ->notAbout('Counts per day, and fingerprints of emails already handled.', 'mail_days', 'mail_received')

@@ -1,0 +1,28 @@
+/* The menu on selected words. Downloaded with words.js; what Pro adds is in packages/pro/resources/css/highlights.css. */
+
+.fw-sel-menu { position: absolute; z-index: 61; box-sizing: border-box; inline-size: max-content; max-inline-size: calc(100vw - 16px); border-radius: 14px; background: #1c2330; color: #fff; box-shadow: 0 14px 34px rgb(8 14 26 / .36), 0 0 0 1px rgb(255 255 255 / .1); animation: sel-in .12s ease-out; }
+@keyframes sel-in { from { opacity: 0; } }
+.fw-sel-menu[hidden], .fw-sel-menu [hidden] { display: none; }
+.fw-sel-row { display: flex; align-items: center; gap: 1px; padding: 5px; }
+.fw-sel-menu button { cursor: pointer; }
+.fw-sel-menu :focus-visible { outline: 2px solid #9dbcff; outline-offset: -2px; }
+.fw-sel-do { flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; block-size: 40px; padding: 0 11px; border-radius: 10px; font-size: 14.5px; font-weight: 600; white-space: nowrap; color: #fff; }
+.fw-sel-do svg { flex: none; display: block; }
+.fw-sel-do i { display: contents; }
+@media (hover: hover) { .fw-sel-do:hover { background: #343e50; } }
+.fw-sel-line { flex: none; inline-size: 1px; block-size: 24px; margin-inline: 3px; background: #3a4456; }
+
+/* On a phone: a bar at the bottom, each drawing over its word. */
+.fw-sel-menu.is-bar { position: fixed; inset-inline: 0; inset-block-end: 0; inline-size: auto; max-inline-size: none; padding-block-end: max(10px, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; box-shadow: 0 -14px 34px rgb(8 14 26 / .35), 0 0 0 1px rgb(255 255 255 / .1); }
+.is-bar.is-up { padding-block-end: 0; }
+.is-bar .fw-sel-row { justify-content: center; gap: 0; padding: 8px 6px; }
+.is-bar .fw-sel-do { flex: 0 1 auto; flex-direction: column; gap: 3px; min-inline-size: min(56px, 15vw); block-size: 56px; padding: 0 4px; font-size: 12.5px; }
+
+.fw-sel-said { position: fixed; z-index: 62; inset-inline: 16px; inset-block-end: max(28px, env(safe-area-inset-bottom)); margin-inline: auto; inline-size: fit-content; max-inline-size: 30rem; padding: 12px 20px; border-radius: 18px; background: #0d1730; color: #fff; font-size: 15px; font-weight: 700; line-height: 1.4; text-align: center; box-shadow: 0 6px 16px rgb(10 20 45 / .3), 0 0 0 1px rgb(255 255 255 / .14); opacity: 0; visibility: hidden; transition: opacity .1s; }
+.fw-sel-said.is-on { opacity: 1; visibility: visible; }
+
+/* The words someone asks about, above the box they write in. */
+.fw-quoted { display: flex; align-items: flex-start; gap: 10px; margin-block-end: 10px; padding: 10px 12px; border-radius: 12px; background: var(--fw-accent-soft); color: var(--fw-text); font-size: 14.5px; line-height: 1.5; }
+.fw-quoted span { flex: 1; min-inline-size: 0; max-block-size: 9rem; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-line; }
+.fw-quoted button { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; margin-block: -10px; margin-inline: 0 -12px; border-radius: 10px; color: var(--fw-muted); cursor: pointer; }
+.fw-quoted button:hover { color: var(--fw-text); }

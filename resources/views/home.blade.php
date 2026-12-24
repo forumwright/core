@@ -13,13 +13,13 @@
             <div class="min-w-0 flex-[1_1_26rem]">
                 <p class="text-[13px] font-bold tracking-[.1em] text-[#9fb7ec] uppercase">{{ $siteName }}</p>
                 @if ($viewer)
-                    <h1 class="mt-1.5 text-4xl font-extrabold leading-tight text-white">{{ __('forumwright::ui.home_welcome_back', ['name' => $viewer->display_name]) }}</h1>
+                    @include('forumwright::partials.activity.welcome')
                     <p class="mt-2.5 text-[17px] text-[#c9d3e6]">{{ $tagline !== '' ? $tagline : __('forumwright::ui.home_member_help', ['site' => $siteName]) }}</p>
                 @else
                     <h1 class="mt-1.5 text-4xl font-extrabold leading-tight text-white">{{ __('forumwright::ui.home_guest_title') }}</h1>
                     <p class="mt-2.5 text-[17px] text-[#c9d3e6]">{{ $tagline !== '' ? $tagline : __('forumwright::ui.home_guest_help', ['site' => $siteName]) }}</p>
                 @endif
-                <p class="mt-2 text-sm text-[#a9b6d0]">{{ trans_choice('forumwright::ui.home_members_stat', $memberCount, ['count' => number_format($memberCount)]) }} · {{ trans_choice('forumwright::ui.home_groups_stat', $groupCount, ['count' => number_format($groupCount)]) }} · {{ trans_choice('forumwright::ui.home_today_stat', $postsToday, ['count' => number_format($postsToday)]) }}</p>
+                @include('forumwright::partials.activity.numbers')
                 <div class="mt-5 flex flex-wrap gap-2.5">
                     @guest
                         @if (app(\Forumwright\Access\Approvals::class)->signUpsOpen())

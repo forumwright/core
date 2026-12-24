@@ -32,6 +32,7 @@ use Forumwright\Networks\Outsiders;
 use Forumwright\Notifications\Mentions;
 use Forumwright\Notifications\Notifier;
 use Forumwright\Privacy\CoreData;
+use Forumwright\Privacy\PersonalData;
 use Forumwright\Reactions\Reactions;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Connection;
@@ -763,6 +764,11 @@ final class Posting
             }
             $this->reactions->forget('reply', $ids);
             $this->reactions->forget('post', $postIds);
+            foreach (['reply' => $ids, 'post' => $postIds] as $type => $gone) {
+                foreach (array_chunk($gone, 200) as $some) {
+                    app(PersonalData::class)->tellPostsRemoved($type, $some); // whoever keeps a copy of their words
+                }
+            }
             $files = $this->db->table('inline_images')->whereIn('reply_id', $ids)->when($postIds !== [], fn ($q) => $q->orWhereIn('post_id', $postIds))->pluck('path')->all();
             if ($subject instanceof Reply) {
                 $this->db->table('posts')->where('id', $post->id)->update(['replies_count' => $dec('replies_count', $counted)]);

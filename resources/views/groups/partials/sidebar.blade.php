@@ -18,7 +18,7 @@
             <ul class="flex flex-col gap-2.5">
                 @foreach ($moderators as $m)
                     @if ($m->user)
-                        <li class="flex min-w-0 items-center gap-2.5">@include('forumwright::partials.avatar', ['user' => $m->user, 'size' => 34])<span class="min-w-0"><a href="{{ route('forumwright.profile', $m->user->handle) }}" class="block truncate font-semibold text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $m->user->display_name }}</a><span class="text-[13px] text-fw-muted">{{ __('forumwright::groups.'.$m->role) }}</span></span></li>
+                        <li class="flex min-w-0 items-center gap-2.5">@include('forumwright::partials.avatar', ['user' => $m->user, 'size' => 34])<span class="min-w-0">{{ \Forumwright\View\Names::open($m->user) }}<a href="{{ route('forumwright.profile', $m->user->handle) }}" class="block truncate font-semibold text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $m->user->display_name }}</a>{{ \Forumwright\View\Names::beside($m->user) }}<span class="text-[13px] text-fw-muted">{{ __('forumwright::groups.'.$m->role) }}</span></span></li>
                     @endif
                 @endforeach
             </ul>

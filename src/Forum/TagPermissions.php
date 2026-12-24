@@ -10,6 +10,7 @@ use Forumwright\Access\StaffOnly;
 use Forumwright\Federation\RecallPosts;
 use Forumwright\Models\Tag;
 use Forumwright\Models\User;
+use Forumwright\Pages\Renderer;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Collection;
@@ -102,6 +103,7 @@ final class TagPermissions
             }
         });
         RecallPosts::soon();
+        app(Renderer::class)->forget();
         $this->log->record($by, 'tag.permissions', 'tag', $tag->id, $choices);
     }
 
@@ -192,6 +194,7 @@ final class TagPermissions
         $tag->forceFill(['own_permissions' => false])->save();
         $this->access->flush();
         RecallPosts::soon();
+        app(Renderer::class)->forget();
         $this->log->record($by, 'tag.permissions', 'tag', $tag->id, ['follows' => 'parent']);
     }
 }

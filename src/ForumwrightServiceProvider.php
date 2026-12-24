@@ -85,6 +85,11 @@ use Forumwright\Networks\Answers;
 use Forumwright\Networks\Networks;
 use Forumwright\Networks\Outsiders;
 use Forumwright\Notifications\Notifier;
+use Forumwright\Pages\BlockRegistry;
+use Forumwright\Pages\Epoch;
+use Forumwright\Pages\Pages;
+use Forumwright\Pages\Pictures;
+use Forumwright\Pages\Renderer;
 use Forumwright\Privacy\CoreData;
 use Forumwright\Privacy\Erasures;
 use Forumwright\Privacy\PersonalData;
@@ -102,6 +107,7 @@ use Forumwright\Support\SiteAddress;
 use Forumwright\Update\FinishController;
 use Forumwright\Update\LastStep;
 use Forumwright\View\Kit;
+use Forumwright\View\Names;
 use Forumwright\View\Slots;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
@@ -127,6 +133,7 @@ use Illuminate\Notifications\Channels\MailChannel;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobTimedOut;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
@@ -175,6 +182,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
         $this->app->singleton(ServiceWorker::class);
         $this->app->singleton(Settings::class, fn ($app) => new Settings($app['db']->connection()));
         $this->app->singleton(Slots::class, fn ($app) => new Slots($app['view'], $app['log']));
+        $this->app->singleton(Names::class);
         $this->app->singleton(AdminRegistry::class);
         $this->app->singleton(MailSetup::class);
         $this->app->singleton(PersonalData::class);
@@ -187,6 +195,11 @@ final class ForumwrightServiceProvider extends ServiceProvider
         $this->app->singleton(AccessResolver::class, fn ($app) => new AccessResolver($app['db']->connection(), $app->make(PermissionRegistry::class)));
         $this->app->singleton(StaffOnly::class, fn (Application $app) => (new StaffOnly($app->make('db.connection')))->add('tag', array_values(TagPermissions::CHOICES))->add('kb_section', ['forum.view']));
         $this->app->singleton(RoleEditor::class);
+        $this->app->singleton(BlockRegistry::class);
+        $this->app->scoped(Pictures::class);
+        $this->app->singleton(Epoch::class);
+        $this->app->scoped(Renderer::class);
+        $this->app->scoped(Pages::class);
         $this->app->singleton(TrustLevels::class);
         $this->app->singleton(Approvals::class);
         $this->app->singleton(GroupAccess::class);
@@ -335,6 +348,33 @@ final class ForumwrightServiceProvider extends ServiceProvider
         });
         Group::deleted(fn () => RecallPosts::soon());
         Tag::deleted(fn () => RecallPosts::soon());
+        // The same moments, and a post taken down or a member gone: built pages draw what they show again.
+        $redraw = function (): void {
+            $this->app->make(Renderer::class)->forget();
+        };
+        User::updated(function (User $u) use ($redraw): void {
+            if ($u->wasChanged(['suspended_at', 'anonymized_at'])) {
+                $redraw();
+            }
+        });
+        Group::updated(function (Group $g) use ($redraw): void {
+            if ($g->wasChanged('visibility')) {
+                $redraw();
+            }
+        });
+        Tag::updated(function (Tag $t) use ($redraw): void {
+            if ($t->wasChanged(['parent_id', 'own_permissions'])) {
+                $redraw();
+            }
+        });
+        Post::updated(function (Post $p) use ($redraw): void {
+            if (($p->wasChanged('hidden_at') && $p->hidden_at !== null) || $p->wasChanged(['main_tag_id', 'group_id'])) { // moved: maybe to where fewer people may look
+                $redraw();
+            }
+        });
+        foreach ([Group::class, Tag::class, Post::class] as $shown) {
+            $shown::deleted($redraw);
+        }
 
         // A post an article was made from is gone: the article's editor hears about it (no query on a site without articles).
         foreach ([Post::class, Reply::class] as $words) {
@@ -381,6 +421,9 @@ final class ForumwrightServiceProvider extends ServiceProvider
         Event::listen(MessageSending::class, fn (MessageSending $e) => $this->app->make(Delivery::class)->sending($e));
         Event::listen(MessageSent::class, fn (MessageSent $e) => $this->app->make(Delivery::class)->sent($e));
 
+        // A job that hid posts is done, or stopped: built pages draw again.
+        Event::listen([JobProcessed::class, JobExceptionOccurred::class, JobTimedOut::class], fn () => $this->app->make(Epoch::class)->write());
+
         // Long-running workers keep singletons between jobs: start each job from fresh roles, rules and settings.
         Event::listen(JobProcessing::class, function (JobProcessing $event) {
             Fresh::start($event->connectionName !== 'sync');
@@ -421,6 +464,8 @@ final class ForumwrightServiceProvider extends ServiceProvider
             $schedule->call(fn () => app(Erasures::class)->due())->everyTenMinutes()->name('forumwright-erasures')->withoutOverlapping(5); // erased accounts with something left to remove
             $schedule->call(fn () => app(TagMoves::class)->run())->everyMinute()->name('forumwright-tag-moves')->withoutOverlapping(5)->when(fn () => Tag::query()->whereNotNull('moving_to')->exists()); // discussions leaving a tag that's being deleted
             $schedule->call(fn () => CoreData::emptyDeleted(microtime(true) + 20))->everyTenMinutes()->name('forumwright-deleted-posts')->withoutOverlapping(5)->when(fn () => CoreData::deletedLeft()); // once: what was deleted before titles and pictures went too
+            $schedule->call(fn () => app(Pages::class)->tick())->everyMinute()->name('forumwright-pages')->withoutOverlapping(10)->when(fn () => app(Pages::class)->waits()); // a page whose date came
+            $schedule->call(fn () => app(Pictures::class)->sweep())->daily()->name('forumwright-page-pictures')->withoutOverlapping(120);
             // The dashboard shows whether the scheduler runs, and Forumwright's news.
             $schedule->call(fn () => Cache::forever(SiteOverview::BEAT, time()))->everyMinute()->name('forumwright-beat');
             // Shared hosting (no queue worker): the cron line runs the queue too, a minute at a time.
@@ -430,7 +475,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
             $schedule->call(fn () => app(BlueskyStatus::class)->askAgain())->hourly()->name('forumwright-bluesky-ask')->withoutOverlapping(10);
             $schedule->call(fn () => RecallPosts::soon())->hourly()->name('forumwright-bluesky-recall')->withoutOverlapping(5);
             $schedule->call(fn () => app(Installs::class)->recover())->everyMinute()->evenInMaintenanceMode()->name('forumwright-extensions-recover');
-            $schedule->call(fn () => app(Watch::class)->look(fresh: true))->dailyAt('05:'.str_pad((string) (crc32('x'.config('app.url')) % 60), 2, '0', STR_PAD_LEFT))->name('forumwright-extensions-watch')->withoutOverlapping(10)->when(fn () => Sets::current() !== null);
+            $schedule->call(fn () => app(Watch::class)->look(older: 0))->dailyAt('05:'.str_pad((string) (crc32('x'.config('app.url')) % 60), 2, '0', STR_PAD_LEFT))->name('forumwright-extensions-watch')->withoutOverlapping(10)->when(fn () => Sets::current() !== null);
             $schedule->call(fn () => app(Outsiders::class)->tidy())->hourly()->name('forumwright-outsiders')->withoutOverlapping(10); // people from other networks of whom nothing is left
             $schedule->call(fn () => app(OpenFiles::class)->checkWhenDue())->hourly()->name('forumwright-open-files')->withoutOverlapping(5);
             $schedule->call(fn () => app(News::class)->refresh())->hourly()->name('forumwright-news')->withoutOverlapping(10);

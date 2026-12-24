@@ -2,7 +2,7 @@
     'title' => $group->name,
     'description' => $group->tagline ?: \Illuminate\Support\Str::limit((string) $group->about, 160),
     'canonical' => $group->url().($tab !== 'posts' ? '?tab='.$tab : ''),
-    'noindex' => $group->isPrivate() || in_array($tab, ['manage'], true),
+    'noindex' => ! $open || in_array($tab, ['manage'], true),
     'wide' => true,
 ])
 
@@ -26,7 +26,7 @@
                         @if ($group->tagline){{ $group->tagline }} · @endif{{ $group->isPrivate() ? __('forumwright::groups.private') : __('forumwright::groups.public') }} ·
                         <strong class="text-fw-text">{{ number_format($group->members_count) }}</strong> {{ trans_choice('forumwright::groups.members', $group->members_count, ['count' => '']) }}
                     </p>
-                    @if (! $group->isPrivate() && app(\Forumwright\Federation\Fed::class)->enabled())
+                    @if ($open && app(\Forumwright\Federation\Fed::class)->enabled())
                         <p class="mt-1 text-sm text-fw-muted"><span class="sr-only">{{ __('forumwright::members.fed_handle') }}</span><bdi dir="ltr">{{ '@'.$group->slug.'@'.app(\Forumwright\Federation\Fed::class)->host() }}</bdi></p>
                     @endif
                 </div>
@@ -76,7 +76,7 @@
                         @endforeach
                         <span class="ms-auto text-sm text-fw-muted">{{ __('forumwright::groups.sort_'.$sort.'_help') }}</span>
                     </div>
-                    @include('forumwright::partials.live-list', ['list' => 'group:'.$group->id, 'private' => $group->visibility !== \Forumwright\Models\Group::PUBLIC, 'on' => in_array($sort, ['hot', 'new'], true)])
+                    @include('forumwright::partials.live-list', ['list' => 'group:'.$group->id, 'private' => ! $open, 'on' => in_array($sort, ['hot', 'new'], true)])
                     @php app(\Forumwright\Links\LinkPreviews::class)->prime(collect($posts->items())->pluck('body')) @endphp
                     @forelse ($posts as $post)
                         @include('forumwright::groups.partials.post-card', ['post' => $post, 'voted' => $voted[$post->id] ?? false])
@@ -101,7 +101,7 @@
                         @if ($u)
                             <li class="flex min-w-0 items-center gap-3 py-3">
                                 @include('forumwright::partials.avatar', ['user' => $u, 'size' => 44])
-                                <div class="min-w-0 flex-1"><a href="{{ route('forumwright.profile', $u->handle) }}" class="block truncate font-semibold text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $u->display_name }}</a><p class="truncate text-sm text-fw-muted"><bdi dir="ltr">{{ '@'.$u->handle }}</bdi>@if ($u->bio) · {{ $u->bio }}@endif</p></div>
+                                <div class="min-w-0 flex-1">{{ \Forumwright\View\Names::open($u) }}<a href="{{ route('forumwright.profile', $u->handle) }}" class="block truncate font-semibold text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $u->display_name }}</a>{{ \Forumwright\View\Names::beside($u) }}<p class="truncate text-sm text-fw-muted"><bdi dir="ltr">{{ '@'.$u->handle }}</bdi>@if ($u->bio) · {{ $u->bio }}@endif</p></div>
                                 @if ($m->role !== 'member')<span class="shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-extrabold {{ $m->role === 'owner' ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-100' : 'bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-100' }}">{{ __('forumwright::groups.'.$m->role) }}</span>
                                 @elseif ($m->created_at && $m->created_at->gt(now()->subWeek()))<span class="shrink-0 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-extrabold text-sky-900 dark:bg-sky-950/60 dark:text-sky-100">{{ __('forumwright::groups.new_here') }}</span>@endif
                                 @if ($canModerate)@include('forumwright::groups.partials.person-menu')@endif

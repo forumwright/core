@@ -9,6 +9,7 @@ use Forumwright\Federation\Fed;
 use Forumwright\Federation\Inbox;
 use Forumwright\Federation\ProcessInbox;
 use Forumwright\Federation\Verifier;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Models\Group;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
@@ -27,7 +28,7 @@ final class FederationController extends Controller
 {
     private const MAX_INBOX = 65536;
 
-    public function __construct(private readonly Fed $fed, private readonly Documents $docs) {}
+    public function __construct(private readonly Fed $fed, private readonly Documents $docs, private readonly GroupAccess $groups) {}
 
     public function webfinger(Request $request): JsonResponse
     {
@@ -49,7 +50,7 @@ final class FederationController extends Controller
             [$url, $page] = [$this->fed->siteUrl(), $this->fed->base().'/'];
         } elseif ($user !== null && $this->fed->shares($user)) {
             [$url, $page] = [$this->fed->userUrl($user), route('forumwright.profile', $user->handle)];
-        } elseif (($group = Group::query()->where('slug', $name)->first()) !== null && $group->visibility === Group::PUBLIC) {
+        } elseif (($group = Group::query()->where('slug', $name)->first()) !== null && $this->groups->canView(null, $group)) {
             [$url, $page] = [$this->fed->groupUrl($group), $group->url()];
         } else {
             abort(404);
@@ -102,7 +103,7 @@ final class FederationController extends Controller
     public function group(int $id): JsonResponse
     {
         $group = Group::query()->find($id);
-        if ($this->fed->enabled() && $group !== null && $group->visibility === Group::PUBLIC) {
+        if ($this->fed->enabled() && $group !== null && $this->groups->canView(null, $group)) {
             return $this->ap($this->docs->group($group));
         }
 

@@ -37,7 +37,7 @@
                 <section class="fwa-card fwa-bsky-pad is-later">
                     <h3>Where followers are</h3>
                     @if ($fedi['servers']->isEmpty())
-                        <p class="fwa-bsky-say">Nobody on the fediverse follows yet. Anyone on Mastodon and the rest can: they search for <b><bdi dir="ltr">{{ $handle }}</bdi></b> and press Follow.</p>
+                        <p class="fwa-bsky-say">Nobody on the fediverse follows yet. People on Mastodon can: they search for <b><bdi dir="ltr">{{ $handle }}</bdi></b> and press Follow.</p>
                     @else
                         <ul class="fwa-bsky-bars">
                             @foreach ($fedi['servers'] as $s)

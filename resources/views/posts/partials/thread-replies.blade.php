@@ -8,7 +8,7 @@
         <p class="text-[13px] font-extrabold tracking-wide text-emerald-900 uppercase dark:text-emerald-200">{{ __('forumwright::groups.best_answer') }}</p>
         <div class="mt-2.5 flex gap-3">
             @if ($helper !== null && $solved->user_id === $helper['id'])@include('forumwright::helper.avatar', ['user' => $solved->author, 'size' => 38])@elseif ($solved->author)@include('forumwright::partials.avatar', ['user' => $solved->author, 'size' => 38])@endif
-            <div class="min-w-0"><p class="font-bold text-fw-text">{{ $solved->author?->display_name ?? __('forumwright::members.deleted_member') }} @if ($helper !== null && $solved->user_id === $helper['id'])@include('forumwright::helper.badge') @endif<span class="font-medium text-fw-muted">· {{ $solved->created_at?->diffForHumans() }}</span></p>
+            <div class="min-w-0"><p class="font-bold text-fw-text">{{ \Forumwright\View\Names::open($solved->author, $solved->via, true) }}{{ $solved->author?->display_name ?? __('forumwright::members.deleted_member') }}{{ \Forumwright\View\Names::beside($solved->author, $solved->via, true) }} @if ($helper !== null && $solved->user_id === $helper['id'])@include('forumwright::helper.badge') @endif<span class="font-medium text-fw-muted">· {{ $solved->created_at?->diffForHumans() }}</span></p>
                 <div class="fw-prose mt-1.5 line-clamp-6 leading-relaxed text-fw-text">{{ $helper !== null && $solved->user_id === $helper['id'] ? \Forumwright\Helper\Shown::body($solved->body, $solved->id, [], true) : \Forumwright\Content\RichText::render($solved->body) }}</div>
                 <a href="#r{{ $solved->id }}" class="mt-1 inline-block font-semibold">{{ __('forumwright::groups.reply') }} →</a></div>
         </div>
@@ -38,9 +38,10 @@
     </div>
 @endif
 @if (($helper['waiting'] ?? []) !== [])@include('forumwright::helper.waiting')@endif
-{{-- New replies while reading: slotted in place on the last page; elsewhere the pill opens the newest. --}}
+{{-- New replies while reading: slotted in where the next one belongs (the end of the last page, or the start when sorted by newest);
+     elsewhere the pill opens the newest. --}}
 <div class="sticky top-2 z-20 flex justify-center" data-fw-live-thread data-post="{{ $post->id }}" data-private="{{ app(\Forumwright\Forum\PostAccess::class)->canView(null, $post) ? '0' : '1' }}" data-after="{{ $lastReplyId }}" data-at="{{ now()->getTimestamp() }}"
-     data-inline="{{ $top->onLastPage() && $from === '' ? '1' : '0' }}" data-url="{{ $threadBase.'?sort=newest'.$threadHash }}"
+     data-next="{{ $from !== '' ? '' : ($sort === 'newest' ? ($top->onFirstPage() ? 'start' : '') : ($top->onLastPage() ? 'end' : '')) }}" data-url="{{ $threadBase.'?sort=newest'.$threadHash }}"
      data-one="{{ trans_choice('forumwright::ui.live_new_replies', 1, ['count' => '{n}']) }}" data-other="{{ trans_choice('forumwright::ui.live_new_replies', 2, ['count' => '{n}']) }}">
     <button type="button" hidden class="fw-live-pill" aria-live="polite"></button>
 </div>
@@ -63,10 +64,11 @@
 
 @if ($canPost && ! $post->locked_at && ! $hidden)
     @include('forumwright::networks.ask')
-    <form method="POST" action="{{ $post->replyUrl() }}" class="rounded-[18px] bg-fw-surface p-3.5 shadow-[0_2px_10px_rgba(15,26,46,.06)]">
+    <form method="POST" data-fw-reply-box="0" action="{{ $post->replyUrl() }}" class="rounded-[18px] bg-fw-surface p-3.5 shadow-[0_2px_10px_rgba(15,26,46,.06)]">
         @csrf
 @include('forumwright::partials.bot-trap')
         <label for="reply-body" class="sr-only">{{ __('forumwright::groups.write_reply') }}</label>
+        @include('forumwright::partials.quoted')
         @include('forumwright::partials.editor-open')
         <textarea id="reply-body" @if (app(\Forumwright\Members\FirstLooks::class)->open(auth()->user(), \Forumwright\Members\FirstLooks::EDITOR)) data-look-first @endif @include('forumwright::partials.editor-attrs') @if (old('body')) data-fw-editor-open @endif name="body" rows="4" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" required placeholder="{{ __('forumwright::groups.write_reply') }}" class="fw-input">{{ old('body') }}</textarea>
         @include('forumwright::partials.editor-close', ['for' => 'reply-body'])

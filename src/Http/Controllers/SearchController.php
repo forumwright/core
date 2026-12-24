@@ -39,7 +39,7 @@ final class SearchController extends Controller
         $groups = in_array($type, $filters->count() > 0 ? ['groups'] : ['all', 'groups'], true) ? $search->groups($asked, $viewer) : collect();
 
         return view('forumwright::search.index', [
-            'q' => $q, 'type' => $type, 'sort' => $sort, 'terms' => $terms, 'exact' => $exact, 'corrected' => $search->corrected,
+            'q' => $q, 'type' => $type, 'sort' => $sort, 'terms' => $terms, 'viewer' => $viewer, 'exact' => $exact, 'corrected' => $search->corrected,
             'posts' => $posts,
             'articles' => $articles->take(self::ARTICLES), 'articlesMore' => $articles->count() > self::ARTICLES, 'sections' => $articles->isEmpty() ? collect() : $kb->sections(),
             'more' => $search->more,

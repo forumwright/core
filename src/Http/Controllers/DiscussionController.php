@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Activity\Numbers;
 use Forumwright\Activity\Pulse;
 use Forumwright\Content\RichText;
 use Forumwright\Forum\PostAccess;
@@ -14,6 +15,7 @@ use Forumwright\Models\PostImage;
 use Forumwright\Models\Tag;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
+use Forumwright\View\Names;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -95,6 +97,8 @@ final class DiscussionController extends Controller
             ->paginate(self::PER_PAGE)->withQueryString();
         $posts->getCollection()->each(fn (Post $p) => $p->setRelation('tags', $p->tags->filter(fn (Tag $t) => $visible->has($t->id))->values()));
 
+        app(Names::class)->expect($posts->pluck('author'));
+
         // Live now, Waiting for an answer and the ring: from every discussion the viewer may see (not only this tag's).
         $pulse = app(Pulse::class);
         $base = Post::query()->whereNull('group_id')->whereNull('hidden_at')
@@ -115,8 +119,13 @@ final class DiscussionController extends Controller
         $onFront = $tag === null && $request->routeIs('forumwright.home');
         $front = $tag === null && HomeController::front($settings) === 'discussions';
 
+        // Where the discussions are the front page, a member is greeted there, as the feed does it.
+        $welcome = $viewer !== null && ($onFront || $front);
+
         return view('forumwright::discussions.index', [
             'siteName' => (string) $settings->get('site.name', config('app.name')),
+            'welcome' => $welcome, 'tagline' => $welcome ? (string) $settings->get('site.tagline', '') : '',
+            'numbers' => $welcome ? app(Numbers::class)->for($viewer) : null,
             'base' => $tag ? $tag->url() : route($onFront ? 'forumwright.home' : 'forumwright.discussions'),
             'canonical' => $tag ? $tag->url() : route($front ? 'forumwright.home' : 'forumwright.discussions'),
             'tag' => $tag, 'above' => $tag === null ? [] : $tags->above($viewer, $tag), 'tags' => $visible, 'posts' => $posts, 'sort' => $sort, 'view' => $view,

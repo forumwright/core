@@ -44,6 +44,11 @@
     --fw-hl-blue: #cfe3ff;
     --fw-hl-pink: #ffd9ea;
     --fw-hl-text: #1c2330;
+    /* What readers highlight for themselves (Forumwright\Highlights): the page's own text color on these. */
+    --fw-hi-yellow: #ffec94;
+    --fw-hi-green: #bdeecb;
+    --fw-hi-blue: #c3dcff;
+    --fw-hi-pink: #ffcfe5;
     color-scheme: light;
 }
 
@@ -66,6 +71,10 @@
         --fw-hl-blue: #1f3f74;
         --fw-hl-pink: #642846;
         --fw-hl-text: #f2f5fa;
+        --fw-hi-yellow: #635310;
+        --fw-hi-green: #1d5532;
+        --fw-hi-blue: #22467f;
+        --fw-hi-pink: #6f304e;
         color-scheme: dark;
     }
 }
@@ -88,6 +97,10 @@
     --fw-hl-blue: #1f3f74;
     --fw-hl-pink: #642846;
     --fw-hl-text: #f2f5fa;
+    --fw-hi-yellow: #635310;
+    --fw-hi-green: #1d5532;
+    --fw-hi-blue: #22467f;
+    --fw-hi-pink: #6f304e;
     color-scheme: dark;
 }
 
@@ -809,3 +822,29 @@ details.fw-menu-up > .fw-card.absolute { top: auto; bottom: 100%; margin-top: 0;
 @media (scripting: none) { .fw-pic-tools, .fw-pics-help { display: none; } }
 
 @keyframes fw-dot { 0%, 60%, 100% { transform: translateY(0); opacity: .55; } 30% { transform: translateY(-3px); opacity: 1; } }
+
+/* A reader's own highlights: in the text (words.js) and wherever they're listed. */
+@layer components {
+    :is(.fw-hi, .fw-hi-dot)[data-color="yellow"] { background: var(--fw-hi-yellow); }
+    :is(.fw-hi, .fw-hi-dot)[data-color="green"] { background: var(--fw-hi-green); }
+    :is(.fw-hi, .fw-hi-dot)[data-color="blue"] { background: var(--fw-hi-blue); }
+    :is(.fw-hi, .fw-hi-dot)[data-color="pink"] { background: var(--fw-hi-pink); }
+    .fw-hi { border-radius: 3px; padding: .12em 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+    .fw-hi-dot { box-shadow: 0 0 0 1px var(--fw-muted); }
+    /* On paper: the list, in its colors, and nothing to press. */
+    @media print {
+        body:has(.fw-hi-page) :is(body > header, body > footer, body > p[role=note], .fw-hi-tool, [wire\:id]) { display: none !important; }
+        .fw-hi-page section { break-inside: avoid; }
+        .fw-hi, .fw-hi-dot { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+}
+
+/* A member's name and what an extension puts beside it: a long name gets shorter, the other part doesn't. */
+@layer components {
+    .fw-named { display: inline-flex; align-items: center; gap: .375rem; min-width: 0; max-width: 100%; vertical-align: bottom; }
+    .fw-named > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fw-named > .inline-flex { display: block !important; } /* a picture and a name in one link */
+    .fw-named > .inline-flex > * { vertical-align: middle; margin-inline-end: .375rem; }
+    .fw-beside { flex: none; display: inline-flex; align-items: center; gap: .25rem; max-block-size: 1.25rem; line-height: 1.25rem; white-space: nowrap; }
+    .fw-beside img, .fw-beside svg { max-block-size: 1.25rem; }
+}

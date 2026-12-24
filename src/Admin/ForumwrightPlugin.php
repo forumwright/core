@@ -59,7 +59,7 @@ final class ForumwrightPlugin implements Plugin
         $panel
             ->colors(fn (): array => ['primary' => app(Theme::class)->shades()]) // the site's own accent
             ->resources([MembersResource::class, ReportsResource::class, TagsResource::class, PrefixesResource::class, ConnectionsResource::class, ...$registry->resources])
-            ->pages([Roles::class, AccessChecker::class, SiteSettings::class, Appearance::class, Email::class, Pages\NetworksAdmin::class, Federation::class, ProLicense::class, Import::class, Updates::class, Pages\BackupsAdmin::class, DossierSettings::class, CoursesAdmin::class, Pages\KnowledgeAdmin::class, Pages\HelperAdmin::class, Pages\ReactionsAdmin::class, Extensions::class, ...$registry->pages])
+            ->pages([Roles::class, AccessChecker::class, SiteSettings::class, Appearance::class, Pages\PagesAdmin::class, Email::class, Pages\NetworksAdmin::class, Federation::class, ProLicense::class, Import::class, Updates::class, Pages\BackupsAdmin::class, DossierSettings::class, CoursesAdmin::class, Pages\KnowledgeAdmin::class, Pages\HelperAdmin::class, Pages\ReactionsAdmin::class, Extensions::class, ...$registry->pages])
             ->widgets([Widgets\ImportCheck::class, Widgets\GroupsWithoutOwner::class, ProBanner::class, CommunityStats::class, OnlineNow::class, NewestMembers::class, HotDiscussions::class, ForumwrightNews::class, SiteOverview::class, ...$registry->widgets]);
     }
 

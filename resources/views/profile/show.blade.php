@@ -126,7 +126,8 @@
             @endunless
             <x-forumwright::slot name="profile.tabs" :user="$user" />
         </nav>
-    </article>
+    </article>@if (! $helper && $user->fed_remote_actor_id === null && ($underHead = trim(app(\Forumwright\View\Slots::class)->render('profile.under_head', ['user' => $user])->toHtml())) !== '')<div class="mt-5 grid gap-5">{!! $underHead !!}</div>@endif
+
     @if ($user->fed_remote_actor_id && ($someone = app(\Forumwright\Networks\Outsiders::class)->card($user->id, auth()->user())))<div class="mt-5">@include('forumwright::networks.person')</div>@endif
 
     @if ($dossier !== null)

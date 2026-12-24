@@ -5,6 +5,7 @@ namespace Forumwright\Access;
 use Forumwright\Federation\RecallPosts;
 use Forumwright\Models\Role;
 use Forumwright\Models\User;
+use Forumwright\Pages\Renderer;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Carbon;
@@ -66,6 +67,7 @@ final class RoleEditor
         $this->access->flush();
         if ($sees || $permission === 'forum.view') {
             RecallPosts::soon();
+            app(Renderer::class)->forget();
         }
     }
 

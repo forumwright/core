@@ -17,6 +17,7 @@ use Forumwright\Models\User;
 use Forumwright\Moderation\ModQueue;
 use Forumwright\Notifications\Notifier;
 use Forumwright\Reactions\Reactions;
+use Forumwright\View\Names;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -102,6 +103,7 @@ final class LiveController extends Controller
             'votedReplies' => GroupController::voted($viewer, 'reply', $replies->pluck('id')->all()),
         ];
         app(Reactions::class)->prime($viewer, $replies);
+        app(Names::class)->expect($replies->pluck('author'));
         app(LinkPreviews::class)->prime($replies->pluck('body'));
 
         return response()->json([

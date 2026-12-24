@@ -115,12 +115,21 @@ final class Extensions extends Page
         }
     }
 
-    public function load(bool $fresh = false): void
+    public function load(): void
     {
         $this->ready = true;
-        if ($this->tab === 'installed' || $this->tab === 'updates') {
-            app(Watch::class)->look($fresh);
-        }
+        match ($this->tab) {
+            'installed' => app(Watch::class)->look(),
+            'updates' => app(Watch::class)->look(older: 3600),
+            default => null,
+        };
+    }
+
+    /** "Look again": Packagist is asked at most once a minute, however many of the staff press it. */
+    public function lookAgain(): void
+    {
+        $this->ready = true;
+        app(Watch::class)->look(older: 60);
     }
 
     public function show(string $tab): void
@@ -405,9 +414,13 @@ final class Extensions extends Page
         $rows = $this->rows($manager, $newer, $found['risks']);
         if ($this->tab === 'updates') {
             $n = count($newer);
+            $canLook = Sets::current() !== null;
+            $silent = app(Watch::class)->unanswered();
+            $looked = trim(($silent ? 'Packagist doesn’t answer right now. ' : '').(! $found['at'] ? '' : 'Last looked '.($found['at'] > now()->getTimestamp() - 60 ? 'just now' : Carbon::createFromTimestamp($found['at'])->diffForHumans()).'.'));
 
-            return $data + ['screen' => 'updates', 'rows' => array_filter($rows, fn (array $r) => $r['newer'] !== null), 'lately' => $this->lately(), 'canUndo' => Sets::previous() !== null, 'hero' => $n === 0
-                ? new Hero('good', 'check', 'Everything is up to date', ''.($found['at'] ? 'Last looked '.Carbon::createFromTimestamp($found['at'])->diffForHumans().'.' : 'Looking now…'), ['ok', 'Up to date'])
+            return $data + ['screen' => 'updates', 'canLook' => $canLook, 'looked' => $looked, 'rows' => array_filter($rows, fn (array $r) => $r['newer'] !== null), 'lately' => $this->lately(), 'canUndo' => Sets::previous() !== null, 'hero' => $n === 0
+                ? ($silent && ! $found['at'] ? new Hero('idle', 'clock', 'We couldn’t look for updates yet', $looked)
+                    : new Hero('good', 'check', 'Everything is up to date', $looked ?: ($canLook ? 'Looking now…' : 'Extensions you add from Browse are looked up here.'), ['ok', 'Up to date']))
                 : new Hero('good', 'arrow-up', $n === 1 ? '1 update is ready' : $n.' updates are ready', ($n === 1 ? 'It works' : 'They work').' with your Forumwright '.Forumwright::version().'. A backup is made first when tables change.', ['ok', 'Ready'])];
         }
 

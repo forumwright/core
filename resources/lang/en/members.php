@@ -109,11 +109,12 @@ return [
         groups.json and courses.json: the ones you're in, asked to join or are kept out of, and the ones you started.
         ai_helper.json: whether AI may read your posts, which of them the AI helper looked at, and what you said about its answers.
         articles.json: knowledge base articles you wrote or look after, your drafts, and your answers to “Was this helpful?”.
+        pages.json: the pages you built, with their text. Of a page someone else built: its name, and when you published or changed it.
         other_networks.json: where you said your posts may go. What was sent there is in other_networks/.
         notifications.json: what you were told about.
         reports.json: what you reported to the moderators.
         activity.json: what the site's activity log has you doing.
-        pictures/: every picture you uploaded.
+        pictures/: every picture you uploaded. For pages, the ones on pages you built: the site doesn't keep who added a picture to somebody else's page.
         A folder with another name comes from a part of the site that was added: payments, for example.
 
         What isn't in here
@@ -136,7 +137,7 @@ return [
     'erase_stays_counts' => 'Your votes, reactions and poll answers, so the counts stay right.',
     'erase_stays_others' => 'What other people wrote, even if they quoted or @mentioned you.',
     'erase_stays_records' => 'What moderators decided, without the notes anyone wrote about you.',
-    'erase_stays_made' => 'Groups and courses you started, for the people in them.',
+    'erase_stays_made' => 'Groups, courses and pages you started, for the people who use them. A card with your name on such a page goes.',
     'erase_stays_articles' => 'Knowledge base articles you wrote belong to the site. One made from your posts stays too, unless you have your posts removed: then it’s taken down until an editor has rewritten it without your words.',
     'erase_stays_servers' => 'Copies on other social networks: we ask each one to delete them, and most do.',
     'erase_stays_handle' => 'A scrambled fingerprint of your @handle, so nobody else can take it. It can’t be turned back into the name.',
@@ -195,7 +196,7 @@ return [
     'fed_takeback_place' => '{1} 1 public post or reply may be on other servers. Those servers will be asked to delete it, but some may not. Opening it up later won’t post it there again.|[2,*] :count public posts and replies may be on other servers. Those servers will be asked to delete them, but some may not. Opening it up later won’t post them there again.',
     'fed_takeback_suspend' => '{1} 1 of their posts or replies may be on other servers. Those servers will be asked to delete it, but some may not. Lifting the suspension won’t post it there again.|[2,*] :count of their posts and replies may be on other servers. Those servers will be asked to delete them, but some may not. Lifting the suspension won’t post them there again.',
     'fed_share' => 'Share my public posts with the fediverse',
-    'fed_share_help' => 'People on Mastodon, Threads, Lemmy and the rest can follow you as :handle and reply from there. Off: you’re not found or followed from elsewhere.',
+    'fed_share_help' => 'People on Mastodon can follow you as :handle and reply from there. Off: you’re not found or followed from elsewhere.',
     'fed_handle' => 'On the fediverse',
     'fed_copy' => 'Copy',
     'fed_copied' => 'Copied',

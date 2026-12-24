@@ -241,14 +241,15 @@ final class ExtensionManager
     public function incompatibility(Extension $ext): ?string
     {
         if ($ext->requires === '') {
-            return 'extension.json has no "requires": { "forumwright": "…" } constraint.';
+            return $ext->source === 'folder' ? 'extension.json has no "requires": { "forumwright": "…" } constraint.'
+                : 'composer.json has no "require": { "forumwright/core": "…" }.';
         }
         try {
             if (! Semver::satisfies(Forumwright::version(), $ext->requires)) {
                 return "Needs Forumwright {$ext->requires}; this site runs ".Forumwright::version().'.';
             }
         } catch (\UnexpectedValueException) {
-            return "\"requires.forumwright\" is not a valid version constraint: {$ext->requires}";
+            return ($ext->source === 'folder' ? '"requires.forumwright" in extension.json' : '"forumwright/core" in composer.json')." is not a valid version constraint: {$ext->requires}";
         }
 
         return null;
@@ -414,7 +415,8 @@ final class ExtensionManager
                 'name' => (string) ($extra['name'] ?? $pkg['name']),
                 'version' => (string) ($pkg['version'] ?? '0.0.0'),
                 'path' => $dir,
-                'requires' => (string) ($extra['requires'] ?? ''),
+                // What it needs stands where every package says it. A line of its own under extra goes first.
+                'requires' => (string) ($extra['requires'] ?? $pkg['require']['forumwright/core'] ?? ''),
                 'source' => 'composer',
                 'extendFile' => $dir.'/'.(string) ($extra['extend'] ?? 'extend.php'),
                 'autoload' => [], // Composer autoloads its own packages

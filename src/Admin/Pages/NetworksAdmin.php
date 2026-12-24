@@ -46,7 +46,7 @@ final class NetworksAdmin extends Page
     private const TEXTS = [
         'discord' => 'Each message shows the member’s own name and picture there. Edits and deletions follow both ways. {look}',
         'telegram' => 'Every discussion gets its own topic in your Telegram group. Edits follow both ways. Telegram doesn’t tell us when someone deletes a message there, so moderators remove it here. After 48 hours our own copies are blanked instead of deleted.',
-        'fediverse' => 'Mastodon and the rest. People there follow your community, its groups and its members, and answer from where they are. Edits follow both ways, and mentioning your community can start a discussion.',
+        'fediverse' => 'Mastodon and other services that speak ActivityPub. People there can follow your community, its groups and its members, and answer from where they are. Edits follow both ways, and mentioning your community can start a discussion.',
         'bluesky' => 'Through Bridgy Fed. Members who are on Bluesky answer there too. Bluesky allows one edit in the first 5 minutes.',
         'facebook' => 'Answers from here appear as your Page. Comments need your Facebook app switched to live, which the setup walks you through. Visitors’ posts on your Page can start a discussion.',
         'instagram' => 'Only discussions with a picture can go out, and captions can’t be changed later. Answers appear as your account.',

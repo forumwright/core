@@ -34,6 +34,7 @@ final class PermissionRegistry
         $this->add('profile.edit', 'Change their own profile', 'Name, picture, bio and links.', 'Their own content');
         $this->add('moderate.posts', 'Approve, hide and move posts', 'Every action is logged with who did it and why.', 'Looking after others', true);
         $this->add('moderate.members', 'Approve, warn and suspend members', 'Never anyone at or above their own place in the role list.', 'Looking after others');
+        $this->add('pages.manage', 'Build pages', 'The home page, and any other page with Forumwright Pro: write, publish and take down.', 'Running the site');
         $this->add('roles.manage', 'Give and take roles', 'Only roles below their own highest role.', 'Running the site');
         $this->add('kb.write', 'Write articles', 'In the knowledge base: every article in the sections they can read.', 'Running the site');
         $this->add('kb.manage', 'Manage the knowledge base', 'Its sections and settings, what readers said, and deleting articles. They can read every section, also the ones for admins.', 'Running the site');

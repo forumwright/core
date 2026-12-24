@@ -190,7 +190,8 @@
                 </dialog>
             @endif
         @elseif ($screen === 'updates')
-            <x-forumwright::admin.hero :hero="$hero">@if ($owner && count($rows) > 1)<button type="button" class="fh-do" wire:click="update([])">Update {{ count($rows) === 2 ? 'both' : 'all '.count($rows) }}</button>@endif</x-forumwright::admin.hero>
+            <x-forumwright::admin.hero :hero="$hero">@if ($owner && count($rows) > 1)<button type="button" class="fh-do" wire:click="update([])">Update {{ count($rows) === 2 ? 'both' : 'all '.count($rows) }}</button>@endif
+                @if ($rows === [] && $canLook)<button type="button" class="fh-do" wire:click="lookAgain" wire:loading.attr="disabled" wire:target="lookAgain, load, show"><span wire:loading.remove wire:target="lookAgain">Look again</span><span wire:loading wire:target="lookAgain">Looking…</span></button>@endif</x-forumwright::admin.hero>
             @if ($rows !== [])
                 <div class="fwa-card fwx-list">
                     @foreach ($rows as $r)
@@ -199,6 +200,9 @@
                             @if ($owner)<button type="button" class="fwx-btn" wire:click="update([{{ \Illuminate\Support\Js::from($r['package']) }}])">Update</button>@endif</div>
                     @endforeach
                 </div>
+            @endif
+            @if ($rows !== [])
+                <div class="fwa-card fwx-row"><div class="fwx-say"><p class="fwa-muted" role="status">{{ $looked }}</p></div><button type="button" class="fwx-btn" wire:click="lookAgain" wire:loading.attr="disabled" wire:target="lookAgain, load, show"><span wire:loading.remove wire:target="lookAgain">Look again</span><span wire:loading wire:target="lookAgain">Looking…</span></button></div>
             @endif
             @if ($lately !== [])
                 <div class="fwa-card fwx-list"><h3 class="fwa-h fwx-top">Lately</h3>

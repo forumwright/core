@@ -63,7 +63,7 @@ final class TagAccess
     }
 
     /** Nobody in particular: a confirmed address, the lowest trust level and no roles of their own. */
-    private static function newcomer(): User
+    public static function newcomer(): User
     {
         return (new User)->forceFill(['id' => 0, 'trust_level' => 0, 'email_verified_at' => now()])->setRelation('assignedRoles', collect());
     }

@@ -20,7 +20,7 @@
                 <span aria-hidden="true" class="hidden sm:inline">·</span>
             @endif
             @if ($author)
-                <a href="{{ route('forumwright.profile', $author->handle) }}" class="inline-flex items-center gap-1.5 font-semibold text-fw-text no-underline transition-colors hover:text-fw-accent">@include('forumwright::partials.avatar', ['user' => $author, 'size' => 22]){{ $author->display_name }}</a>
+                {{ \Forumwright\View\Names::open($author) }}<a href="{{ route('forumwright.profile', $author->handle) }}" class="inline-flex items-center gap-1.5 font-semibold text-fw-text no-underline transition-colors hover:text-fw-accent">@include('forumwright::partials.avatar', ['user' => $author, 'size' => 22]){{ $author->display_name }}</a>{{ \Forumwright\View\Names::beside($author) }}
             @else
                 <span class="font-semibold">{{ __('forumwright::members.deleted_member') }}</span>
             @endif

@@ -31,7 +31,7 @@ final class PostController extends Controller
         $p->load(['author:id,handle,display_name,avatar_path,created_at', 'images']);
         $viewer = $request->user() instanceof User ? $request->user() : null;
 
-        return $this->threadPage($request, $p, $access, ['group' => $group, 'isMember' => $groups->isMember($viewer, $group)]);
+        return $this->threadPage($request, $p, $access, ['group' => $group, 'isPublic' => $groups->canView(null, $group), 'isMember' => $groups->isMember($viewer, $group)]);
     }
 
     public function reply(Request $request, Group $group, int $post, Posting $posting): RedirectResponse
@@ -44,11 +44,11 @@ final class PostController extends Controller
         return $this->actOn($request, $this->find($group, $post), $posting);
     }
 
-    public function image(Request $request, Group $group, int $image, PostAccess $access): StreamedResponse
+    public function image(Request $request, Group $group, int $image, PostAccess $access, GroupAccess $groups): StreamedResponse
     {
         $img = PostImage::query()->findOrFail($image);
 
-        return $this->picture($request, $this->find($group, $img->post_id), $img, $access, $group->isPrivate());
+        return $this->picture($request, $this->find($group, $img->post_id), $img, $access, ! $groups->canView(null, $group));
     }
 
     /** The post, only in the group the address names. */

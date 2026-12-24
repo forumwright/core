@@ -2,6 +2,35 @@
 
 What changed for people who run or use a Forumwright community. Newest first.
 
+## 0.1.0-alpha.339
+
+### Before you update
+
+- **Docker, and you have a version before 0.1.0-alpha.305?** Read “Before you update” there first: it’s about extensions you copied into `extensions/` by hand.
+
+### New
+
+- **Build your home page.** Admin → Pages has a finished home page for your community: change the words, the pictures and the order right on the page, then publish. Twelve blocks, some of them live, like new discussions and who's here. Visitors see it and members go straight to Discussions, unless you choose otherwise. Nothing changes until you publish one.
+- **Build any page** (Pro). Event, landing, about and home pages to start from, fourteen more blocks such as a countdown, a schedule and prices, a look of their own, and dates to publish and take down. If Pro ends, your pages stay up.
+- **Extensions have three more places:** beside people's names, on a card under the head of a profile, and in the main menu. Badges uses all three: a badge beside each name, a shelf on profiles and a link in the menu. When the menu has no more room, the last links go under More.
+- **Look again for updates of your extensions:** a button on Admin → Extensions → Updates, so a version that's just out needn't wait. Opening Updates also looks by itself when the last look was over an hour ago, and an extension that wasn't found is looked up again after a minute. Browse knows a new version after an hour at most, not six.
+- **One small menu when you select words.** Quote puts them above your reply (in a lesson it's Ask), and React opens the reactions for just those words. On a phone it's a bar at the bottom, so your phone's own handles and Copy menu stay free.
+- **Highlights for readers** (Pro). Members mark words in lessons and discussions in four colors, add a private note, and find everything again under My highlights, by course or discussion, with search, print and download. The site shows them to nobody else. If you turn highlights off or Pro ends, they keep what they have. Admin → Highlights.
+- **See when someone is writing a reply (Pro).** A row at the end of a discussion says who's writing, and their reply takes its place when it lands, without moving what you're reading or typing. The readers bar shows it too, and "Priya is replying to you" appears under your own reply. Nobody ever sees what's being written. Members who turned off "Show when I'm typing" don't show. It needs no extra services.
+
+### Changed
+
+- **“Welcome back” at the top of the discussions,** with your community's name, your tagline and how many members, groups and posts today there are. It's there for members when the discussions are the front page, as it already was with the feed.
+- **The numbers at the top of the front page are counted once a minute** for everybody instead of on every visit, which matters on a big community. They count what every member can see.
+- **The settings for the fediverse name only what we've tried both ways:** Mastodon. Other services that speak ActivityPub should work too, but we haven't tried them both ways yet.
+
+### Fixed
+
+- **Groups that guests can't open are closed to everything outside, too.** If you took “See groups and threads” away from Guests, for one group or for all: the addresses of those threads, with their titles, still stood in the sitemap that search engines read, other servers could still look up the group's name, and a shared cache in front of a site could keep pictures from its posts. The threads themselves stayed closed to visitors. Private groups and closed tags were never affected.
+- **Extensions you add with `composer require` can be turned on.** What an extension needs is read from its `composer.json`, where every package says it. Until now it had to stand there a second time, and the message named the wrong file.
+- **New replies arrive at the top when you sort by Newest,** where they belong. They used to be added at the bottom.
+- **The readers bar leaves out people you muted or blocked,** and people who blocked you (Pro).
+
 ## 0.1.0-alpha.320
 
 ### Before you update

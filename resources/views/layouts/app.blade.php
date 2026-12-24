@@ -10,7 +10,7 @@
     $bell = $viewer && $viewer->hasVerifiedEmail() ? app(\Forumwright\Notifications\Notifier::class)->unreadCount($viewer) : 0;
 @endphp
 <!DOCTYPE html>
-<html lang="{{ $locale }}" dir="{{ $rtl ? 'rtl' : 'ltr' }}" @if ($theme->forcedScheme()) data-theme="{{ $theme->forcedScheme() }}" @endif data-fw-header="{{ $themeValues['header'] }}" @if ($theme->headerTone()) data-fw-header-tone="{{ $theme->headerTone() }}" @endif data-fw-corners="{{ $themeValues['corners'] }}" data-fw-font="{{ $themeValues['font'] }}" data-fw-ok="{{ __('forumwright::ui.dialog_ok') }}" data-fw-cancel="{{ __('forumwright::ui.dialog_cancel') }}" data-fw-sure="{{ __('forumwright::ui.dialog_sure') }}">
+<html lang="{{ $locale }}" dir="{{ $rtl ? 'rtl' : 'ltr' }}" @if ($scheme = $pageScheme ?? $theme->forcedScheme()) data-theme="{{ $scheme }}" @endif data-fw-header="{{ $themeValues['header'] }}" @if ($theme->headerTone()) data-fw-header-tone="{{ $theme->headerTone() }}" @endif data-fw-corners="{{ $themeValues['corners'] }}" data-fw-font="{{ $themeValues['font'] }}" data-fw-ok="{{ __('forumwright::ui.dialog_ok') }}" data-fw-cancel="{{ __('forumwright::ui.dialog_cancel') }}" data-fw-sure="{{ __('forumwright::ui.dialog_sure') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -56,9 +56,10 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     {{ $theme->fonts() }}
     @if ($themeCss = $theme->css())<style id="fw-theme">{!! $themeCss !!}</style>@endif
+    @if (! empty($pageCss))<style id="fw-page">{!! $pageCss !!}</style>@endif
     <x-forumwright::slot name="layout.head" />
 </head>
-<body class="min-h-screen antialiased" @if (app(\Forumwright\Support\Pro::class)->has('image_editor')) data-fw-image-editor data-fw-edit-picture="{{ __('forumwright::ui.edit_picture') }}" data-fw-use-picture="{{ __('forumwright::ui.use_picture') }}" @endif data-fw-open-picture="{{ __('forumwright::ui.open_picture') }}" data-fw-viewer="{{ json_encode(__('forumwright::ui.viewer', ['n' => '{n}', 'total' => '{total}', 'name' => '{name}']), JSON_UNESCAPED_UNICODE) }}" data-fw-close="{{ __('forumwright::ui.close') }}" data-fw-ios-title="{{ __('forumwright::ui.install_ios_title') }}" data-fw-ios-share="{{ __('forumwright::ui.install_ios_step_share') }}" data-fw-ios-add="{{ __('forumwright::ui.install_ios_step_add') }}" data-fw-ios-done="{{ __('forumwright::ui.install_ios_done') }}" data-fw-app="{{ $homeScreen->enabled() ? 'on' : 'off' }}" data-fw-live="{{ route('forumwright.live') }}" data-fw-live-replies="{{ route('forumwright.live.replies') }}" @auth data-fw-signed-in data-fw-user="{{ auth()->id() }}" @endauth @if (\Forumwright\Live\Live::enabled()) data-fw-ws-key="{{ config('broadcasting.connections.reverb.key') }}" data-fw-ws-host="{{ config('forumwright.live.host') }}" data-fw-ws-port="{{ config('forumwright.live.port') }}" data-fw-ws-tls="{{ config('forumwright.live.tls') ? '1' : '0' }}" @endif>
+<body class="min-h-screen antialiased{{ ! empty($over) ? ' pb-over' : '' }}" @if (app(\Forumwright\Support\Pro::class)->has('image_editor')) data-fw-image-editor data-fw-edit-picture="{{ __('forumwright::ui.edit_picture') }}" data-fw-use-picture="{{ __('forumwright::ui.use_picture') }}" @endif data-fw-open-picture="{{ __('forumwright::ui.open_picture') }}" data-fw-viewer="{{ json_encode(__('forumwright::ui.viewer', ['n' => '{n}', 'total' => '{total}', 'name' => '{name}']), JSON_UNESCAPED_UNICODE) }}" data-fw-close="{{ __('forumwright::ui.close') }}" data-fw-ios-title="{{ __('forumwright::ui.install_ios_title') }}" data-fw-ios-share="{{ __('forumwright::ui.install_ios_step_share') }}" data-fw-ios-add="{{ __('forumwright::ui.install_ios_step_add') }}" data-fw-ios-done="{{ __('forumwright::ui.install_ios_done') }}" data-fw-app="{{ $homeScreen->enabled() ? 'on' : 'off' }}" data-fw-live="{{ route('forumwright.live') }}" data-fw-live-replies="{{ route('forumwright.live.replies') }}" @auth data-fw-signed-in data-fw-user="{{ auth()->id() }}" @endauth @if (\Forumwright\Live\Live::enabled()) data-fw-ws-key="{{ config('broadcasting.connections.reverb.key') }}" data-fw-ws-host="{{ config('forumwright.live.host') }}" data-fw-ws-port="{{ config('forumwright.live.port') }}" data-fw-ws-tls="{{ config('forumwright.live.tls') ? '1' : '0' }}" @endif>
     <a href="#main" class="fw-hp focus:static focus:inline-block focus:p-2">{{ __('forumwright::ui.skip') }}</a>
     @if (in_array(config('forumwright.stage'), ['alpha', 'beta', 'rc'], true))
         <p class="border-b border-fw-line bg-fw-accent-soft px-4 py-2 text-center text-sm text-fw-text" role="note"><strong>{{ __('forumwright::ui.stage_'.config('forumwright.stage')) }}</strong> {{ __('forumwright::ui.stage_note') }}</p>
@@ -67,9 +68,9 @@
 
     @includeWhen($viewer?->email_problem === 'gone' && ! request()->routeIs('forumwright.settings.email'), 'forumwright::partials.email-problem')
 
-    <main id="main" class="mx-auto {{ ($wide ?? false) ? 'max-w-7xl' : 'max-w-5xl' }} px-4 py-6">
+    <main id="main" class="{{ ! empty($full) ? '' : 'mx-auto '.(($wide ?? false) ? 'max-w-7xl' : 'max-w-5xl').' px-4 py-6' }}">
         @if (session('status'))
-            <p class="fw-status mb-8" role="status">{{ session('status') }}</p>
+            <p class="fw-status mb-8 {{ ! empty($full) ? 'mx-auto mt-4 max-w-5xl' : '' }}" role="status">{{ session('status') }}</p>
         @endif
         {{ $slot ?? '' }}
         @yield('content')

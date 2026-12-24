@@ -17,13 +17,18 @@
             <div class="min-w-0 flex-[1_1_28rem]">
                 <p class="text-[13px] font-bold tracking-[.1em] text-[#9fb7ec] uppercase">
                     @if ($tag)<a href="{{ route('forumwright.discussions') }}" class="inline-flex min-h-11 items-center text-inherit no-underline transition-colors hover:text-white">{{ __('forumwright::discussions.discussions') }}</a>@foreach ($above as $t) <span class="inline-block">› <a href="{{ $t->url() }}" class="inline-flex min-h-11 items-center text-inherit no-underline transition-colors hover:text-white">{{ $t->name }}</a></span>@endforeach
-                    @else{{ __('forumwright::discussions.eyebrow') }}@endif
+                    @else{{ $welcome ? $siteName : __('forumwright::discussions.eyebrow') }}@endif
                 </p>
+                @if ($welcome)
+                    @include('forumwright::partials.activity.welcome')
+                @else
                 <h1 class="mt-1.5 flex items-center gap-3 text-4xl font-extrabold leading-tight text-white">
                     @if ($tag)<span aria-hidden="true" class="size-4 shrink-0 rounded-full" style="background: {{ $tag->color }}"></span>@endif
                     {{ $tag ? $tag->name : __('forumwright::discussions.title') }}
                 </h1>
-                <p class="mt-2.5 max-w-2xl text-[17px] text-[#c9d3e6]">{{ $tag?->description ?: __('forumwright::discussions.help', ['site' => $siteName]) }}</p>
+                @endif
+                <p class="mt-2.5 max-w-2xl text-[17px] text-[#c9d3e6]">{{ $tag?->description ?: ($tagline !== '' ? $tagline : __('forumwright::discussions.help', ['site' => $siteName])) }}</p>
+                @includeWhen($welcome, 'forumwright::partials.activity.numbers')
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 @include('forumwright::partials.activity.ring', [

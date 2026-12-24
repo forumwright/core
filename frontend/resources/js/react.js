@@ -1,7 +1,8 @@
 // The reaction picker: the characters stand up when you reach for React, watch your pointer, and jump into the post.
-// Hold one for a big one, press and slide on a phone, or select words to react to just those. Everything that shows
+// Hold one for a big one, press and slide on a phone, or select words and press React to react to just those. Everything that shows
 // where something is uses the screen's own coordinates; the layer it's drawn in covers the screen and lets clicks through.
 import '../css/react.css';
+import { chosen, find, textOf, timesBefore, wrap } from './words-text.js';
 
 const files = import.meta.glob('../reactions/*.svg', { query: '?raw', import: 'default', eager: true });
 const GRADIENT = /<(radial|linear)Gradient[\s\S]*?<\/\1Gradient>/g;
@@ -162,7 +163,7 @@ function open(next, words = null) {
     // Above it, unless the grown character and its name wouldn't fit there; under selected words on a phone, whose own menu is above.
     const below = (words && touch) || from.top - h - 14 - size * 1.3 < 0;
     tray.style.left = `${left}px`;
-    tray.style.top = `${below ? from.bottom + (words && touch ? 46 : 12) + (words ? 0 : size * .9) : from.top - h - 12}px`;
+    tray.style.top = `${words?.bar ? document.documentElement.clientHeight - h - 34 : below ? from.bottom + (words && touch ? 46 : 12) + (words ? 0 : size * .9) : from.top - h - 12}px`;
     tray.style.setProperty('--ox', `${Math.max(20, Math.min(w - 20, from.left + Math.min(from.width / 2, 40) - left))}px`);
     tray.classList.add('is-open');
     if (!words) opener(form).setAttribute('aria-expanded', 'true');
@@ -340,24 +341,6 @@ function lively(of) {
 }
 
 // --- exact words ---
-const GAPS = /[\s\p{Z}\u200b\ufeff]/u;
-const LETTER = /[\p{L}\p{N}]/u;
-/** The text without gaps and the numbers of the AI helper's sources, and where in the page each letter of it is. */
-function textOf(prose) {
-    const walk = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('.fw-rx-spot, .fwh-n') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
-    let text = '';
-    const at = [];
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-        for (let i = 0; i < n.data.length; i++) if (!GAPS.test(n.data[i])) { text += n.data[i]; at.push([n, i]); }
-    }
-    return { text, at };
-}
-/** Where the words are the nth time (counted like PHP does: without overlaps), or -1. */
-function find(text, words, nth) {
-    let i = text.indexOf(words);
-    while (i >= 0 && nth-- > 0) i = text.indexOf(words, i + words.length);
-    return i;
-}
 function mark(of) {
     const prose = wordsOf(of);
     if (!prose) return;
@@ -372,18 +355,12 @@ function mark(of) {
         const { text, at } = textOf(prose);
         const i = find(text, w.words, w.nth);
         if (i < 0) return;
-        const pieces = new Map(); // text node => [first letter, last letter]
-        at.slice(i, i + w.words.length).forEach(([n, o]) => { const p = pieces.get(n); if (p) p[1] = o; else pieces.set(n, [o, o]); });
-        let end = null;
-        pieces.forEach(([a, b], n) => {
-            const part = a > 0 ? n.splitText(a) : n;
-            if (b + 1 - a < part.data.length) part.splitText(b + 1 - a);
-            end = make('span', 'fw-rx-words');
-            end.style.setProperty('--k', color(w.kind));
-            end.dataset.spot = w.spot;
-            part.replaceWith(end);
-            end.append(part);
-        });
+        const end = wrap(at, i, w.words.length, () => {
+            const el = make('span', 'fw-rx-words');
+            el.style.setProperty('--k', color(w.kind));
+            el.dataset.spot = w.spot;
+            return el;
+        }).pop();
         const b = make('button', 'fw-rx-spot', `${art(w.kind)}<span>${num(w.n)}</span>`);
         b.type = 'button';
         b.dataset.spot = w.spot;
@@ -395,38 +372,36 @@ function mark(of) {
     });
 }
 /** What's selected, if it's words in one post: whole words, and the piece someone already reacted to if it touches one. */
-function selected() {
-    const sel = getSelection();
-    if (!cfg.words || !sel || !sel.rangeCount || sel.isCollapsed) return null;
-    const r = sel.getRangeAt(0);
+function selected(r) {
+    if (!cfg.words) return null;
     const prose = (r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement)?.closest('[data-fw-words]');
     const of = prose && document.getElementById(`rx-${prose.dataset.fwWords}`);
     if (!of) return null;
-    const { text, at } = textOf(prose);
-    const probe = document.createRange();
-    const inside = at.map(([n, o]) => { probe.setStart(n, o); probe.setEnd(n, o + 1); return r.compareBoundaryPoints(Range.END_TO_START, probe) < 0 && r.compareBoundaryPoints(Range.START_TO_END, probe) > 0; });
-    let a = inside.indexOf(true);
-    let b = inside.lastIndexOf(true);
-    if (a < 0) return null;
+    const all = textOf(prose);
+    const found = chosen(all, r);
+    if (!found) return null;
+    const { text } = all;
+    const [a, b] = found;
     const rect = r.getBoundingClientRect();
     const s = stateOf(of);
     const joins = s.w.find((w) => { const i = find(text, w.words, w.nth); return i >= 0 && i <= b && i + w.words.length > a; });
     if (joins) return { form: of, words: joins.words, nth: joins.nth, spot: joins.spot, rect };
-    const joined = (i, j) => at[i] && at[j] && at[i][0] === at[j][0] && Math.abs(at[i][1] - at[j][1]) === 1 && LETTER.test(text[i]) && LETTER.test(text[j]);
-    while (joined(a, a - 1)) a--;
-    while (joined(b, b + 1)) b++;
     const words = text.slice(a, b + 1);
-    if (words.length > 300 || !LETTER.test(words)) return null;
-    let nth = 0;
-    let i = text.indexOf(words);
-    while (i >= 0 && i < a) { i = text.indexOf(words, i + words.length); nth++; }
-    return i === a ? { form: of, words, nth, spot: null, rect } : null;
+    if (words.length > 300) return null;
+    const nth = timesBefore(text, words, a);
+    return nth < 0 ? null : { form: of, words, nth, spot: null, rect };
 }
-function offer() {
-    const r = selected();
-    if (!r) { if (range && !press && !range.pinned) close(); return; }
-    if (range && isOpen() && range.words === r.words && range.nth === r.nth) return;
-    open(r.form, r);
+/** React in the menu on selected words (words.js): the picker opens for them, at the bottom where a phone's bar was. */
+export function pickFor(words, { finger, bar, keyboard }) {
+    const r = selected(words);
+    if (!r) return;
+    touch = finger;
+    open(r.form, { ...r, bar });
+    if (keyboard) focusOn(Math.max(0, items.findIndex((x) => x.classList.contains('is-mine'))));
+}
+/** Something else is selected, or nothing: the picker isn't about these words anymore. */
+export function leave() {
+    if (range && !range.pinned && !press) close();
 }
 function react(to, r, kind, from) {
     const old = stateOf(to).w.find((w) => w.words === r.words && w.nth === r.nth);
@@ -689,19 +664,17 @@ function keyup(e) {
     drop();
     opener(back).focus();
 }
-let picking = 0;
 document.addEventListener('pointerover', over);
 document.addEventListener('pointerout', out);
 document.addEventListener('pointerdown', down);
 document.addEventListener('pointermove', move, { passive: true });
-addEventListener('pointerup', (e) => { lift(e); if (e.pointerType !== 'touch' && !inTray(e.target)) setTimeout(offer, 0); });
+addEventListener('pointerup', lift);
 addEventListener('pointercancel', () => { if (press) { clearTimeout(press.timer); press = null; close(); } });
 document.addEventListener('click', click);
 document.addEventListener('keydown', keys);
 document.addEventListener('keyup', keyup);
 document.addEventListener('focusin', (e) => { const c = countOf(e.target); if (c?.matches(':focus-visible')) showWho(c); else if (!c && whoFor && !who.contains(e.target)) hideWho(); });
 document.addEventListener('contextmenu', (e) => { if (touch && (inTray(e.target) || btnOf(e.target) || countOf(e.target))) e.preventDefault(); });
-document.addEventListener('selectionchange', () => { clearTimeout(picking); picking = setTimeout(() => { if (touch && !press) offer(); }, 450); });
 addEventListener('scroll', () => { if (isOpen() && !press && Math.abs(scrollY - openedAt) > 24) close(); if (whoFor) hideWho(); }, { passive: true });
 addEventListener('resize', () => { if (isOpen() && !press) close(); });
 window.fwReact = true;

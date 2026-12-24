@@ -57,6 +57,15 @@ final class RichText
         return is_string($input) && mb_strlen($input) > self::LONGEST_FROM_OUTSIDE;
     }
 
+    /** What a member wrote under some words they picked to quote (the "Quote" and "Ask" of the selection menu). */
+    public static function quoting(string $quote, string $body): string
+    {
+        $lines = array_filter(array_map(trim(...), explode("\n", mb_substr($quote, 0, 4000))), fn (string $l) => $l !== '');
+        $body = self::written($body);
+
+        return $lines === [] || $body === '' ? $body : '<blockquote>'.implode('', array_map(fn (string $l) => '<p>'.e($l).'</p>', $lines)).'</blockquote>'.$body;
+    }
+
     /**
      * Clean HTML from anywhere, or plain text from a browser without JavaScript. Highlights don't come along.
      * Text that was fetched or imported: refuse more than 100,000 characters BEFORE this. PHP's own parser needs half a

@@ -5,6 +5,7 @@ namespace Forumwright\Federation;
 use Forumwright\Content\RichText;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Forum\TagAccess;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\Posting;
 use Forumwright\Members\Anonymizer;
 use Forumwright\Models\Group;
@@ -60,6 +61,7 @@ final class Inbox
         private readonly Documents $docs,
         private readonly Settings $settings,
         private readonly TagAccess $tags,
+        private readonly GroupAccess $groups,
     ) {}
 
     /**
@@ -421,7 +423,7 @@ final class Inbox
     {
         return match ($owner[0]) {
             'user' => ($u = User::query()->find($owner[1])) !== null && $this->fed->shares($u),
-            'group' => ($g = Group::query()->find($owner[1])) !== null && $g->visibility === Group::PUBLIC,
+            'group' => ($g = Group::query()->find($owner[1])) !== null && $this->groups->canView(null, $g),
             'site' => true,
             default => false,
         };

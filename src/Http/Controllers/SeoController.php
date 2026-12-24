@@ -3,11 +3,15 @@
 namespace Forumwright\Http\Controllers;
 
 use Forumwright\Forum\TagAccess;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Knowledge\Articles;
 use Forumwright\Knowledge\Sections;
 use Forumwright\Models\Group;
 use Forumwright\Models\KbSection;
+use Forumwright\Models\Page;
 use Forumwright\Models\Post;
+use Forumwright\Pages\Pages;
+use Forumwright\Settings\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -32,10 +36,10 @@ class SeoController
     }
 
     /**
-     * The home page and the lists every page links to, open tags and their discussions, public groups and their threads. Up to PART posts it's one file; past that,
+     * The home page and the lists every page links to, and what a guest may open: tags and their discussions, public groups and their threads. Up to PART posts it's one file; past that,
      * an index of parts, each covering PART post numbers, so no request ever reads more than that.
      */
-    public function sitemap(Request $request, TagAccess $tagAccess, Articles $articles): Response
+    public function sitemap(Request $request, TagAccess $tagAccess, GroupAccess $groupAccess, Articles $articles): Response
     {
         $parts = (int) ceil(((int) Post::query()->max('id')) / self::PART);
         $part = $request->query('part') === null ? null : $request->integer('part');
@@ -54,13 +58,18 @@ class SeoController
             $xml .= '<url><loc>'.htmlspecialchars($address, ENT_XML1).'</loc>'.($modified ? '<lastmod>'.$modified->toAtomString().'</lastmod>' : '').'</url>'."\n";
         };
         $tags = $tagAccess->visible(null); // as a guest sees them
+        [$groups, $closed] = Group::query()->where('visibility', Group::PUBLIC)->orderBy('id')->get(['id', 'name', 'slug', 'visibility', 'updated_at'])
+            ->partition(fn (Group $g) => $groupAccess->canView(null, $g));
         if ($part === null || $part === 0) {
-            $add(route('forumwright.home'), null);
+            if (HomeController::front(app(Settings::class)) !== 'page') {
+                $add(route('forumwright.home'), null); // a built one is with the pages, unless search engines are asked to leave it out
+            }
             $add(route('forumwright.groups'), null);
+            $built = $this->builtPages($add);
             foreach ($tags as $tag) {
                 $add(route('forumwright.tags.show', $tag->slug), $tag->last_posted_at ?? $tag->updated_at);
             }
-            foreach (Group::query()->where('visibility', 'public')->orderBy('id')->limit(self::LIMIT - $tags->count() - 2)->get(['id', 'slug', 'updated_at']) as $group) {
+            foreach ($groups->take(max(0, self::LIMIT - $tags->count() - 2 - $built)) as $group) {
                 $add(route('forumwright.groups.show', $group->slug), $group->updated_at);
             }
             if (app(Sections::class)->shown(null)) {
@@ -78,7 +87,7 @@ class SeoController
             $to = ($part ?? 1) * self::PART;
             $posts = Post::query()->leftJoin('groups', 'groups.id', '=', 'posts.group_id')->whereNull('posts.hidden_at')
                 ->where('posts.id', '>', $to - self::PART)->where('posts.id', '<=', $to)
-                ->where(fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('groups.visibility', 'public')->where('posts.kind', 'thread'))
+                ->where(fn (Builder $q) => $q->where(fn (Builder $q) => $q->where('groups.visibility', Group::PUBLIC)->whereNotIn('posts.group_id', $closed->modelKeys())->where('posts.kind', 'thread'))
                     ->orWhere(fn (Builder $q) => $q->whereNull('posts.group_id')->whereIn('posts.main_tag_id', $tags->keys()->all() ?: [0])))
                 ->orderByDesc('posts.id')->get(['posts.id', 'posts.title', 'posts.updated_at', 'posts.last_reply_at', 'groups.slug as group_slug']);
             foreach ($posts as $p) {
@@ -89,6 +98,25 @@ class SeoController
         }
 
         return $this->xml('urlset', $xml);
+    }
+
+    /** Built pages anyone may open, asked for only when there are some. Returns how many. */
+    private function builtPages(\Closure $add): int
+    {
+        $index = app(Pages::class)->index();
+        $ids = array_values($index['map']);
+        if ($index['home'] !== null && HomeController::front(app(Settings::class)) === 'page') {
+            $ids[] = $index['home'];
+        }
+        if ($ids === []) {
+            return 0;
+        }
+        $pages = Page::query()->whereIn('id', $ids)->whereNotNull('published_at')->where('audience', 'everyone')->where('noindex', false)->orderBy('id')->get(['id', 'kind', 'slug', 'updated_at']);
+        foreach ($pages as $page) {
+            $add($page->url(), $page->updated_at);
+        }
+
+        return $pages->count();
     }
 
     private function xml(string $root, string $rows): Response

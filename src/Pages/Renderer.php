@@ -1,0 +1,375 @@
+<?php
+
+namespace Forumwright\Pages;
+
+use Forumwright\Models\Page;
+use Forumwright\Models\User;
+use Forumwright\Settings\Settings;
+use Illuminate\Contracts\View\Factory;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Turns a page's blocks into HTML. What never changes by itself is drawn once, when the page is published, and kept
+ * with it. What fills itself in is drawn for everyone who may see the same things and kept in the cache for about a
+ * minute; when it's older, one visitor draws it again and the others get the last one meanwhile.
+ *
+ * @phpstan-type Part array{id: string, type: string, v: int, who: ?string, html?: string, retry?: int, block?: array<string, mixed>, at?: array{main: bool, first: bool, under: string}}
+ */
+final class Renderer
+{
+    /** Goes up when the section around every block changes. */
+    private const VERSION = 1;
+
+    /** What the owner should know: {page id: {block id: its kind, or "page"}} for what can't be drawn. */
+    public const TROUBLE = 'pages.trouble';
+
+    /** Seconds until something that couldn't be drawn is tried again. */
+    private const RETRY = 600;
+
+    /** How long a visitor waits for another one who's drawing the same: longer than any drawing takes. */
+    private const WAIT_MS = 3000;
+
+    public function __construct(private readonly BlockRegistry $registry, private readonly Pictures $pictures, private readonly Factory $views, private readonly Settings $settings, private readonly Epoch $epoch) {}
+
+    /**
+     * A published page, for this visitor.
+     *
+     * @param  Audience|null  $as  draw it for someone else (the editor's "signed out")
+     */
+    public function page(Page $page, ?User $viewer, ?Audience $as = null): string
+    {
+        $who = $as ?? new Audience($viewer);
+        $drawn = $page->drawn ?? ['parts' => []];
+        // One visitor draws it again; the others, and everyone when that fails, get the last good drawing.
+        if ($this->stale($drawn['parts']) && Cache::add('fw:page:redraw:'.$page->id.'.'.$page->version, 1, self::RETRY)) {
+            $drawn = $this->redraw($page, $drawn);
+        }
+        $parts = $drawn['parts'];
+        $parts = array_values(array_filter($parts, fn (array $p): bool => $who->is($p['who'] ?? null)));
+        $filled = $this->fill($page, $parts, $who);
+
+        return implode('', array_map(fn (array $p): string => $p['html'] ?? $filled[$p['id']] ?? '', $parts));
+    }
+
+    /**
+     * What's kept with a published page: its parts, its look, and what it tells search engines.
+     *
+     * @param  array{blocks: list<array<string, mixed>>, look: array<string, mixed>|null}  $live
+     * @param  list<Part>  $before
+     * @return array{parts: list<Part>, look: array<string, mixed>|null, facts: list<array<string, mixed>>, picture: mixed}
+     */
+    public function draw(array $live, array $before = []): array
+    {
+        $facts = [];
+        foreach ($live['blocks'] as $b) {
+            $type = empty($b['hidden']) && empty($b['who']) ? $this->registry->get($b['type']) : null;
+            try {
+                $facts[] = $type?->facts(Field::cleanAll($type->fields(), $b['c']));
+            } catch (\Throwable $e) {
+                report($e); // search engines do without
+            }
+        }
+
+        return ['parts' => $this->compile($live['blocks'], $before), 'look' => $live['look'], 'facts' => array_values(array_filter($facts)), 'picture' => Pictures::firstIn($live['blocks'])];
+    }
+
+    /**
+     * A draft, for someone looking at it before it's published.
+     *
+     * @param  array{blocks: list<array<string, mixed>>, look: array<string, mixed>|null}  $live
+     */
+    public function preview(array $live, Audience $who): string
+    {
+        $html = '';
+        $blocks = array_values(array_filter($live['blocks'], fn (array $b): bool => empty($b['hidden']) && $who->is($b['who'] ?? null)));
+        $this->pictures->prime($blocks);
+        foreach ($blocks as $i => $b) {
+            $html .= $this->block($b, $who, $this->place($blocks, $i));
+        }
+
+        return $html;
+    }
+
+    /**
+     * Draws what never changes, and leaves a gap for what does.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     * @param  list<Part>  $before  the last drawing: a block whose kind is gone (its extension is off) keeps what it had
+     * @return list<Part>
+     */
+    public function compile(array $blocks, array $before = []): array
+    {
+        $had = array_column($before, null, 'id');
+        $blocks = array_values(array_filter($blocks, fn (array $b): bool => empty($b['hidden'])));
+        $this->pictures->prime($blocks);
+        $parts = [];
+        $needsMain = true;
+        foreach ($blocks as $i => $b) {
+            $type = $this->registry->get($b['type']);
+            $main = $needsMain && $type?->opens() === true;
+            if ($main && empty($b['who'])) {
+                $needsMain = false; // the next opening is an ordinary heading, unless this one is for some people only
+            }
+            $at = ['main' => $main, 'first' => $i === 0, 'under' => self::ground($blocks[$i + 1] ?? null)];
+            $part = ['id' => $b['id'], 'type' => $b['type'], 'v' => $this->version($type), 'who' => $b['who'] ?? null];
+            if ($type === null) {
+                $part['html'] = $had[$b['id']]['html'] ?? '';
+            } elseif ($this->keeps($type, $b) !== null) {
+                $part += ['block' => $b, 'at' => $at];
+            } else {
+                $html = $this->attempt($b, null, $at);
+                $part += $html !== null ? ['html' => $html] : ['html' => $had[$b['id']]['html'] ?? '', 'retry' => now()->getTimestamp() + self::RETRY];
+            }
+            $parts[] = $part;
+        }
+
+        return $parts;
+    }
+
+    /**
+     * One block as HTML, its section around it.
+     *
+     * @param  array<string, mixed>  $b
+     * @param  array{main: bool, first: bool, under: string}  $at
+     */
+    public function block(array $b, ?Audience $who, array $at, bool $editing = false): string
+    {
+        if ($this->registry->get($b['type']) === null) {
+            return $editing ? $this->section($b, $at, '<div class="pb-w"><p class="pb-gone">'.e(__('forumwright::pages.block_gone')).'</p></div>') : '';
+        }
+
+        return $this->attempt($b, $who, $at, $editing) ?? ($editing ? $this->section($b, $at, '<div class="pb-w"><p class="pb-gone">'.e(__('forumwright::pages.block_broken')).'</p></div>') : '');
+    }
+
+    /**
+     * The same, or null when it can't be drawn: one broken block, not a broken page.
+     *
+     * @param  array<string, mixed>  $b
+     * @param  array{main: bool, first: bool, under: string}  $at
+     */
+    private function attempt(array $b, ?Audience $who, array $at, bool $editing = false): ?string
+    {
+        $type = $this->registry->get($b['type']);
+        if ($type === null) {
+            return null;
+        }
+        try {
+            // A block added since its last change may have fields this one doesn't know: each gets its empty value.
+            $c = Field::cleanAll($type->fields(), $b['c']);
+            $layout = isset($type->layouts()[$b['layout'] ?? '']) ? $b['layout'] : (string) array_key_first($type->layouts());
+            $data = $type->data($c, $who ?? new Audience);
+            $inner = $this->views->make($type->view(), $data + ['c' => $c, 'layout' => $layout, 'd' => new Draw($b['id'], $this->pictures, $editing, $at['main'], $at['first'])])->render();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+
+        return trim($inner) === '' ? '' : $this->section(['layout' => $layout] + $b, $at, $inner);
+    }
+
+    /**
+     * A block's place on the page: whether its heading is the main one, and what's below it.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     * @return array{main: bool, first: bool, under: string}
+     */
+    public function place(array $blocks, int $i): array
+    {
+        $main = $this->registry->get($blocks[$i]['type'] ?? '')?->opens() === true;
+        for ($j = 0; $j < $i && $main; $j++) {
+            $main = ! empty($blocks[$j]['who']) || ! empty($blocks[$j]['hidden']) || $this->registry->get($blocks[$j]['type'])?->opens() !== true;
+        }
+
+        return ['main' => $main, 'first' => $i === 0, 'under' => self::ground($blocks[$i + 1] ?? null)];
+    }
+
+    /** Whatever was drawn before may show something people can't see now: a new key for every drawing. */
+    public function forget(): void
+    {
+        $this->epoch->changed();
+    }
+
+    /**
+     * @param  array<string, mixed>  $b
+     * @param  array{main: bool, first: bool, under: string}  $at
+     */
+    private function section(array $b, array $at, string $inner): string
+    {
+        $design = $b['design'] ?? [];
+        $class = 'pb-s pb-'.$b['type'].($b['layout'] ? ' is-'.$b['layout'] : '').' on-'.($b['tone'] ?? 'page').Design::classes($design);
+
+        return '<section id="b-'.e($b['id']).'" class="'.e($class).'">'.Design::back($design, $this->pictures, $at['first']).self::portable($inner).Design::edge($design, $at['under']).'</section>';
+    }
+
+    /**
+     * @param  list<Part>  $parts
+     * @return array<string, string> by block id
+     */
+    private function fill(Page $page, array $parts, Audience $who): array
+    {
+        $live = [];
+        foreach ($parts as $p) {
+            $type = isset($p['block']) ? $this->registry->get($p['type']) : null;
+            if ($type !== null) {
+                $live[] = ['v' => $this->version($type)] + $p;
+            }
+        }
+        if ($live === []) {
+            return [];
+        }
+        $base = 'fw:page:'.$this->epoch->now().':'.$page->id.'.'.$page->version.':'.app()->getLocale().':'.$who->key().':';
+        $keys = [];
+        foreach ($live as $p) {
+            $keys[$p['id']] = $base.$p['id']; // not its version: the last drawing stays good when a newer one can't be made
+        }
+        $kept = Cache::many(array_values($keys));
+        // By reference, both: they're asked again after waiting.
+        $there = function (array $p) use (&$kept, $keys): bool {
+            return isset($kept[$keys[$p['id']]]);
+        };
+        $now = now()->getTimestamp();
+        $fresh = function (array $p) use (&$kept, $keys, $now): bool {
+            return ($kept[$keys[$p['id']]]['until'] ?? 0) > $now && $kept[$keys[$p['id']]]['v'] === $p['v'];
+        };
+        if (array_filter($live, $fresh) !== $live) {
+            $mine = Cache::add($base.'busy', 1, 20);
+            $missing = array_filter($live, $there) !== $live;
+            // Everything is there and only a little old: one visitor draws it again, the others don't wait. Something
+            // is missing: they wait for the one who's drawing it, so fifty at once don't all draw the same.
+            for ($i = 0; $missing && ($i === 0 || (! $mine && $i < self::WAIT_MS / 50)); $i++) {
+                $i > 0 && usleep(50_000);
+                $kept = Cache::many(array_values($keys));
+                $missing = array_filter($live, $there) !== $live;
+            }
+            $old = $mine || $missing ? array_filter($live, fn (array $p): bool => ! $fresh($p)) : [];
+            $this->pictures->prime(array_column($old, 'block'));
+            foreach ($old as $p) {
+                $key = $keys[$p['id']];
+                $for = max(10, (int) $this->keeps($this->registry->get($p['type']), $p['block']));
+                $html = $this->attempt($p['block'], $who, $p['at']);
+                $this->trouble($page->id, $p['id'], $html === null ? $p['type'] : null);
+                $kept[$key] = $html !== null ? ['html' => $html, 'until' => $now + $for, 'v' => $p['v']] : ['html' => $kept[$key]['html'] ?? '', 'until' => $now + 60, 'v' => $p['v']];
+                Cache::put($key, $kept[$key], $html !== null ? $for * 3 : 3600);
+            }
+            $mine && Cache::forget($base.'busy');
+        }
+
+        return array_map(fn (string $key): string => (string) ($kept[$key]['html'] ?? ''), $keys);
+    }
+
+    /**
+     * After an update changed how a block is drawn. Whatever goes wrong here, the page people saw before stays.
+     *
+     * @param  array<string, mixed>  $drawn
+     * @return array<string, mixed>
+     */
+    private function redraw(Page $page, array $drawn): array
+    {
+        try {
+            $live = Page::query()->whereKey($page->id)->firstOrFail(['id', 'live'])->live;
+            $new = $this->draw($live ?? ['blocks' => [], 'look' => null], $drawn['parts']);
+            Page::query()->whereKey($page->id)->where('version', $page->version)->toBase()->update(['drawn' => json_encode($new, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+            $this->drew($page->id, $new['parts']);
+            Cache::forget('fw:page:redraw:'.$page->id.'.'.$page->version);
+
+            return $new;
+        } catch (\Throwable $e) {
+            report($e);
+            $this->trouble($page->id, 'page', 'page');
+
+            return $drawn;
+        }
+    }
+
+    /**
+     * Notes which blocks of a page couldn't be drawn, for the owner, and forgets the ones that can again.
+     *
+     * @param  list<Part>  $parts
+     */
+    public function drew(int $page, array $parts): void
+    {
+        $all = (array) $this->settings->get(self::TROUBLE, []);
+        $live = array_column(array_filter($parts, fn (array $p): bool => isset($p['block'])), 'type', 'id');
+        $now = array_intersect_key($all[$page] ?? [], $live) + array_column(array_filter($parts, fn (array $p): bool => isset($p['retry'])), 'type', 'id');
+        $this->note($all, [$page => $now] + $all);
+    }
+
+    private function trouble(int $page, string $what, ?string $type): void
+    {
+        $all = (array) $this->settings->get(self::TROUBLE, []);
+        $now = $all;
+        if ($type !== null) {
+            $now[$page][$what] = $type;
+        } else {
+            unset($now[$page][$what]);
+        }
+        $this->note($all, $now);
+    }
+
+    /**
+     * @param  array<int, array<string, string>>  $was
+     * @param  array<int, array<string, string>>  $now
+     */
+    private function note(array $was, array $now): void
+    {
+        $now = array_filter($now);
+        if ($now != $was) { // nearly always the same, and then it costs nothing
+            $now === [] ? $this->settings->forget(self::TROUBLE) : $this->settings->set(self::TROUBLE, $now);
+        }
+    }
+
+    /** @param array<string, mixed> $b */
+    private function keeps(?Block $type, array $b): ?int
+    {
+        try {
+            return $type?->keeps(Field::cleanAll($type->fields(), $b['c']));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /** @param list<Part> $parts */
+    private function stale(array $parts): bool
+    {
+        foreach ($parts as $p) {
+            $type = $this->registry->get($p['type']);
+            if ($type !== null && ($p['v'] !== $this->version($type) || ($p['retry'] ?? PHP_INT_MAX) <= now()->getTimestamp())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** 0 while its kind is missing: when the extension comes back, that's a change. */
+    private function version(?Block $type): int
+    {
+        return $type === null ? 0 : self::VERSION * 1000 + $type->version();
+    }
+
+    /** @param array<string, mixed>|null $b the block below, for the shape of this one's edge */
+    private static function ground(?array $b): string
+    {
+        $own = $b['design'] ?? [];
+
+        return ($own['bg'] ?? '') === 'color' && isset($own['one']) ? $own['one'] : match ($b['tone'] ?? 'page') {
+            'soft' => 'var(--fw-accent-soft)', 'accent' => 'var(--fw-accent)', 'dark' => 'var(--pb-dark)', default => 'var(--fw-bg)',
+        };
+    }
+
+    /** Addresses on this site lose their host: a drawing is shared, whatever address it was drawn under. */
+    private static function portable(string $html): string
+    {
+        foreach (array_unique([rtrim(url('/'), '/'), rtrim((string) config('app.url'), '/')]) as $root) {
+            if ($root !== '') {
+                $path = (string) parse_url($root, PHP_URL_PATH);
+                $html = str_replace(['="'.e($root).'/', '="'.e($root).'"'], ['="'.$path.'/', '="'.$path.'/"'], $html);
+            }
+        }
+
+        return $html;
+    }
+}

@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
@@ -20,6 +21,7 @@ use Forumwright\Admin\Hero;
 use Forumwright\App\HomeScreen;
 use Forumwright\Http\Controllers\HomeController;
 use Forumwright\Models\User;
+use Forumwright\Pages\Pages;
 use Forumwright\Settings\Settings;
 use Forumwright\Settings\Sharing;
 use Illuminate\Database\Eloquent\Collection;
@@ -56,6 +58,7 @@ final class SiteSettings extends Page implements HasSchemas
             'name' => (string) $settings->get('site.name', config('app.name')),
             'tagline' => (string) $settings->get('site.tagline', ''),
             'home' => HomeController::front($settings),
+            'home_members' => (string) $settings->get('site.home_members', 'discussions'),
             'registration_open' => (bool) $settings->get('registration.open', config('forumwright.registration_open')),
             'approval' => (string) $settings->get('registration.approval', 'none'),
             'level1_hours' => (int) $settings->get('trust.level1_hours', 24),
@@ -73,7 +76,12 @@ final class SiteSettings extends Page implements HasSchemas
             Select::make('home')->label('Front page')->required()->options([
                 'discussions' => 'Discussions: the forum, newest activity first',
                 'feed' => 'Activity feed: group posts and discussions together',
-            ])->helperText('What people see first at your address. The other stays one click away.'),
+                ...(app(Pages::class)->index()['home'] === null ? [] : ['page' => 'A page you build: your own home page']),
+            ])->live()->helperText(app(Pages::class)->index()['home'] === null ? 'What people see first at your address. To build your own home page, open Pages.' : 'What people see first at your address. The others stay one click away.'),
+            Select::make('home_members')->label('Signed-in members see')->required()->options([
+                'discussions' => 'Discussions, right away',
+                'page' => 'The home page, like everyone else',
+            ])->visible(fn (Get $get): bool => $get('home') === 'page'),
             TextInput::make('tagline')->label('Tagline')->maxLength(160)->helperText('One line under the name on the home page.'),
             Toggle::make('registration_open')->label('Anyone can create an account'),
             Select::make('approval')->label('New members')->required()->options([
@@ -99,7 +107,10 @@ final class SiteSettings extends Page implements HasSchemas
         $data = $this->form->getState();
         $settings->set('site.name', (string) $data['name']);
         $settings->set('site.tagline', (string) ($data['tagline'] ?? ''));
-        $settings->set('site.home', ($data['home'] ?? 'discussions') === 'feed' ? 'feed' : 'discussions');
+        $settings->set('site.home', in_array($data['home'] ?? null, ['feed', 'page'], true) ? $data['home'] : 'discussions');
+        if (isset($data['home_members'])) {
+            $settings->set('site.home_members', $data['home_members'] === 'page' ? 'page' : 'discussions');
+        }
         $settings->set('registration.open', (bool) $data['registration_open']);
         $settings->set('registration.approval', $data['approval'] === 'all' ? 'all' : 'none');
         $settings->set('trust.level1_hours', max(0, min(720, (int) $data['level1_hours'])));

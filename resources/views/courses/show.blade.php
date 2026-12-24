@@ -200,7 +200,7 @@
                         @foreach ($talk as $r)
                             <li class="flex gap-2.5">
                                 @if ($r->author)@include('forumwright::partials.avatar', ['user' => $r->author, 'size' => 28])@endif
-                                <span class="min-w-0"><b class="text-fw-text">{{ $r->author?->display_name ?? __('forumwright::members.deleted_member') }}</b> <span class="text-fw-muted">{{ __('forumwright::courses.on_lesson', ['lesson' => $r->lesson_title]) }}</span><span class="line-clamp-2 text-fw-text">{{ \Illuminate\Support\Str::limit(strip_tags((string) $r->body), 140) }}</span></span>
+                                <span class="min-w-0">{{ \Forumwright\View\Names::open($r->author, $r->via) }}<b class="text-fw-text">{{ $r->author?->display_name ?? __('forumwright::members.deleted_member') }}</b>{{ \Forumwright\View\Names::beside($r->author, $r->via) }} <span class="text-fw-muted">{{ __('forumwright::courses.on_lesson', ['lesson' => $r->lesson_title]) }}</span><span class="line-clamp-2 text-fw-text">{{ \Illuminate\Support\Str::limit(strip_tags((string) $r->body), 140) }}</span></span>
                             </li>
                         @endforeach
                     </ul>

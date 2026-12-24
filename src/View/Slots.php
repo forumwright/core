@@ -18,10 +18,11 @@ final class Slots
     /** Every place there is. A test keeps this list and the views together. */
     public const NAMES = [
         'article.after', 'article.tools', 'course.access', 'course.builder.tabs', 'course.buy', 'course.finished',
-        'course.stats', 'discussion.card.badges', 'group.locked', 'group.manage', 'home.after_intro', 'knowledge.home.after',
-        'layout.footer', 'layout.head', 'layout.header.end', 'layout.header.start', 'legal.privacy.after', 'profile.after',
-        'profile.certificates', 'profile.tabs', 'search.box', 'settings.erase.goes', 'settings.erase.stays', 'settings.notifications.top',
-        'thread.tools', 'thread.top',
+        'course.stats', 'courses.after', 'discussion.card.badges', 'group.locked', 'group.manage', 'home.after_intro',
+        'knowledge.home.after', 'layout.footer', 'layout.head', 'layout.header.end', 'layout.header.start', 'layout.menu',
+        'legal.privacy.after', 'lesson.aside', 'lesson.bar', 'lesson.outline.top', 'profile.after', 'profile.certificates',
+        'profile.tabs', 'profile.under_head', 'search.box', 'search.top', 'settings.erase.goes', 'settings.erase.stays',
+        'settings.notifications.top', 'thread.tools', 'thread.top', 'words.menu',
     ];
 
     /** @var array<string, list<array{view: string|Closure, priority: int, owner: string}>> */

@@ -13,7 +13,7 @@
     @endif
     @if ($viewer)@include('forumwright::posts.partials.tools', ['reply' => $reply])@endif
     @if ($canPost && ! $post->locked_at && ! $hidden)
-        <form x-show="replying" x-cloak method="POST" action="{{ $post->replyUrl() }}" class="mt-2 w-full">
+        <form x-show="replying" x-cloak method="POST" data-fw-reply-box="{{ $reply->id }}" action="{{ $post->replyUrl() }}" class="mt-2 w-full">
             @csrf
 @include('forumwright::partials.bot-trap')<input type="hidden" name="parent_id" value="{{ $reply->id }}">
             <label class="sr-only" for="rb-{{ $reply->id }}">{{ __('forumwright::groups.replying_to', ['name' => $author?->display_name ?? '']) }}</label>

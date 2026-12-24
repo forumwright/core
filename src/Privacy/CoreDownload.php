@@ -2,6 +2,7 @@
 
 namespace Forumwright\Privacy;
 
+use Forumwright\Access\AccessResolver;
 use Forumwright\Content\RichText;
 use Forumwright\Federation\BlueskyAnswers;
 use Forumwright\Forum\TagAccess;
@@ -11,8 +12,12 @@ use Forumwright\Members\ExportZip;
 use Forumwright\Members\FirstLooks;
 use Forumwright\Members\MuteTargets;
 use Forumwright\Models\GroupMember;
+use Forumwright\Models\Page;
+use Forumwright\Models\PagePicture;
 use Forumwright\Models\Participant;
 use Forumwright\Models\User;
+use Forumwright\Pages\Pages;
+use Forumwright\Pages\Pictures;
 use Generator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -56,7 +61,8 @@ final class CoreDownload
             ->inDownload('notifications.json', 'member_notifications')
             ->inDownload('reports.json', 'reports')
             ->inDownload('activity.json', 'audit_log')
-            ->inDownload('pictures', 'inline_images');
+            ->inDownload('pages.json', 'pages', 'page_versions')
+            ->inDownload('pictures', 'inline_images', 'page_pictures');
 
         $d->notInDownload(self::SECRET, 'password_reset_tokens', 'mail_reply_tokens', 'fed_keys', 'users.password', 'users.legacy_password', 'users.remember_token', 'users.app_authentication_secret', 'users.app_authentication_recovery_codes')
             ->notInDownload('It is the download itself.', 'account_exports')
@@ -88,6 +94,7 @@ final class CoreDownload
         $articles !== [] && $zip->json('articles.json', $articles);
         $zip->json('other_networks.json', ['answers' => DB::table('network_answers')->where('user_id', $id)->orderBy('network')->get(['network', 'share', 'updated_at as since']),
             'sent' => app(BlueskyAnswers::class)->sentFor($user)]);
+        $zip->rows('pages.json', self::pages($zip, $user));
         // What they did; the details can name other people.
         $zip->rows('activity.json', self::each(DB::table('audit_log')->where('actor_id', $id), fn (object $a) => ['did' => $a->action, 'to' => $a->subject_type, 'number' => $a->subject_id, 'when' => $a->created_at]));
     }
@@ -253,6 +260,37 @@ final class CoreDownload
                 ->map(fn (object $e) => ['course' => $e->title, 'how' => $e->source, 'started' => $e->enrolled_at, 'completed' => $e->completed_at, 'last_opened' => $e->last_seen_at, 'ended' => $e->ended_at, 'why_ended' => $e->ended_reason, 'lessons' => array_map(fn (object $l) => ['lesson' => $l->lesson, 'completed' => $l->completed, 'watched_seconds' => $l->watched_seconds], $done->get($e->id)?->all() ?? [])]),
             'made' => DB::table('courses')->where('created_by', $id)->orderBy('id')->get(['title', 'pitch', 'description', 'outcomes', 'status', 'created_at as created']),
         ]);
+    }
+
+    /**
+     * Built pages they started, with the words. Others may have gone on with one since: what isn't public yet is only for who
+     * may still build pages, or changed it last. Of somebody else's page only that they published, saved or changed it, and when.
+     */
+    private static function pages(ExportZip $zip, User $user): Generator
+    {
+        $id = (int) $user->id;
+        $builds = app(AccessResolver::class)->can($user, 'pages.manage');
+        $json = fn (?string $v): mixed => $v === null ? null : json_decode($v, true);
+        yield from self::chunks(DB::table('pages')->where('created_by', $id), function (Collection $pages) use ($zip, $json, $id, $builds): iterable {
+            $pictures = PagePicture::query()->whereIn('page_id', $pages->pluck('id')->all())->orderBy('id')->get()->groupBy('page_id');
+            foreach ($pages as $p) {
+                $all = $builds || (int) $p->updated_by === $id;
+                $shown = $all ? null : Pictures::idsIn([$json($p->live), ['pic' => $p->share_picture]]);
+                yield [
+                    'page' => $p->title, 'address' => $p->kind === Page::HOME ? '/' : '/'.$p->slug, 'created' => $p->created_at,
+                    'in_the_menu_as' => $p->menu_name, 'title_for_search_engines' => $p->search_title, 'description' => $p->description,
+                    'live_since' => $p->published_at, 'goes_live' => $all ? $p->publish_at : null, 'comes_down' => $p->unpublish_at,
+                    'draft' => $all ? $json($p->blocks) : null, 'published' => $json($p->live), 'chosen_for_later' => $all ? $json($p->waiting) : null,
+                    // The largest of each. Who added a picture isn't kept, only which page it's for.
+                    'pictures' => ($pictures->get($p->id) ?? collect())->filter(fn (PagePicture $i) => $shown === null || in_array($i->id, $shown, true))->map(fn (PagePicture $i) => $zip->picture('public', collect($i->files())->last()))->filter()->values(),
+                ];
+            }
+        });
+        foreach (DB::table('page_versions')->join('pages', 'pages.id', '=', 'page_versions.page_id')->where('page_versions.user_id', $id)
+            ->select(['page_versions.id', 'pages.title', 'page_versions.draft', 'page_versions.created_at'])->lazyById(self::CHUNK, 'page_versions.id', 'id') as $v) {
+            yield ['page' => $v->title, $v->draft ? 'you_saved_a_draft' : 'you_published' => $v->created_at];
+        }
+        yield from self::each(DB::table('pages')->where('updated_by', $id)->where(fn (Builder $q) => $q->whereNull('created_by')->orWhere('created_by', '!=', $id)), fn (object $p) => ['page' => $p->title, 'you_changed_it_last' => $p->updated_at]);
     }
 
     private static function votes(int $id): Generator

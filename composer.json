@@ -1,6 +1,6 @@
 {
     "name": "forumwright/core",
-    "description": "Forumwright core: self-hosted social + forum software on the open social web.",
+    "description": "The software itself: discussions, groups, courses, guides and messages.",
     "type": "library",
     "license": "FSL-1.1-ALv2",
     "homepage": "https://forumwright.com",

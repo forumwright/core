@@ -77,7 +77,7 @@ const font = (family, weights) => bunny(family, {
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/css/article.css', 'resources/js/app.js', 'resources/js/admin.js', 'resources/css/notifications.css', 'packages/pro/resources/css/certificates.css'].filter((f) => existsSync(f)),
+            input: ['resources/css/app.css', 'resources/css/article.css', 'resources/js/app.js', 'resources/js/admin.js', 'resources/css/notifications.css', 'resources/css/pages.css', 'resources/css/page-editor.css', 'resources/js/page-editor.js', 'resources/js/page-parts.js', 'packages/pro/resources/css/certificates.css'].filter((f) => existsSync(f)),
             // The reactions' drawings, for the counts a page shows before any script runs (Vite::asset).
             assets: ['resources/reactions/*.svg'],
             refresh: true,
@@ -94,6 +94,10 @@ export default defineConfig({
                 font('Lora', [400, 600, 700]),
                 font('Merriweather', [400, 700]),
                 font('Fraunces', [400, 600, 700]),
+                // The page builder's headline faces (Pages\Look::FACES): only a page that picked one downloads it.
+                font('Big Shoulders Display', [900]),
+                font('Bricolage Grotesque', [800]),
+                font('Gabarito', [900]),
             ],
         }),
         tailwindcss(),

@@ -14,6 +14,7 @@ use Forumwright\Models\CourseEnrollment;
 use Forumwright\Models\User;
 use Forumwright\Profiles\Dossiers;
 use Forumwright\Profiles\Timeline;
+use Forumwright\View\Names;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -124,6 +125,8 @@ final class ProfileController extends Controller
         $viewer = $request->user() instanceof User ? $request->user() : null;
         $people->getCollection()->each(fn (User $p) => $p->setAttribute('online_now', $connections->seesOnline($viewer, $p) && $p->last_seen_at !== null && $p->last_seen_at->gt(now()->subMinutes(5))));
 
+        app(Names::class)->expect($people->items());
+
         return view('forumwright::profile.connections', ['user' => $user, 'people' => $people, 'picked' => $picked, 'labels' => $connections->labels(),
             'tabs' => $connections->pairLabels()->filter(fn ($l) => ($counts[$l->id] ?? 0) > 0)->map(fn ($l) => ['label' => $l, 'n' => $counts[$l->id]])->values(),
             'total' => array_sum($counts), 'isSelf' => $viewer?->is($user) ?? false]);
@@ -142,6 +145,8 @@ final class ProfileController extends Controller
             ->orderByDesc('follows.id')
             ->cursorPaginate(self::PER_PAGE, ['*'], 'cursor')
             ->withQueryString();
+
+        app(Names::class)->expect($people->items());
 
         return view('forumwright::profile.list', ['user' => $user, 'which' => $which, 'people' => $people]);
     }

@@ -9,6 +9,7 @@ use Forumwright\Federation\Fed;
 use Forumwright\Live\Live;
 use Forumwright\Mail\MailSetup;
 use Forumwright\Models\User;
+use Forumwright\Pages\Renderer;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\MissedTasks;
 use Forumwright\Support\OpenFiles;
@@ -106,6 +107,9 @@ final class SiteOverview extends Widget
         $failing = app(Settings::class)->get('mail.failing');
         $rows[] = ['label' => 'Email', 'value' => $mail->goes() === 'real' ? $mail->name() : 'Not set up', 'state' => $mail->goes() !== 'real' ? 'warn' : (is_array($failing) ? 'bad' : 'ok'),
             'hint' => $mail->goes() !== 'real' ? 'Nobody gets your emails: they go to a log file. Set it up in Admin → Email.' : (is_array($failing) ? 'The last email didn’t leave: see Admin → Email.' : null)];
+        if (($trouble = (array) app(Settings::class)->get(Renderer::TROUBLE, [])) !== []) {
+            $rows[] = ['label' => 'Pages', 'value' => count($trouble) === 1 ? 'One page has a block that can’t be drawn' : count($trouble).' pages have a block that can’t be drawn', 'state' => 'bad', 'hint' => 'Visitors see how it looked before, or the page without it. See Admin → Pages.'];
+        }
         if ($free !== false && $total) {
             $rows[] = ['label' => 'Disk', 'value' => self::bytes((int) $free).' free of '.self::bytes((int) $total), 'state' => $free / $total < 0.1 ? 'warn' : 'ok'];
         }

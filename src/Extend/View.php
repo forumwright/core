@@ -5,6 +5,7 @@ namespace Forumwright\Extend;
 use Forumwright\Extensions\Extension;
 use Forumwright\View\Icons;
 use Forumwright\View\Kit;
+use Forumwright\View\Names;
 use Forumwright\View\Slots;
 use Illuminate\Contracts\Foundation\Application;
 
@@ -23,6 +24,9 @@ final class View extends BaseExtender
     /** @var list<array{string, array<string, string>}> */
     private array $icons = [];
 
+    /** @var list<array{\Closure(list<int>): array<int, mixed>, int}> */
+    private array $names = [];
+
     public function namespace(string $name, string $path): self
     {
         if ($name === Kit::PREFIX) {
@@ -37,6 +41,21 @@ final class View extends BaseExtender
     public function slot(string $slot, string|\Closure $view, int $priority = 0): self
     {
         $this->slots[] = [$slot, $view, $priority];
+
+        return $this;
+    }
+
+    /**
+     * Something small beside members' names, in discussions, groups and lists of people. One call for everybody on the page:
+     *
+     * ->besideNames(fn (array $ids): array => Shelf::query()->whereIn('user_id', $ids)->get()
+     *     ->mapWithKeys(fn (Shelf $s) => [$s->user_id => view('badges::beside', ['shelf' => $s])])->all())
+     *
+     * @param  \Closure(list<int>): array<int, mixed>  $ask  members' numbers => a view, an HtmlString or plain text for those who have something
+     */
+    public function besideNames(\Closure $ask, int $priority = 0): self
+    {
+        $this->names[] = [$ask, $priority];
 
         return $this;
     }
@@ -60,6 +79,9 @@ final class View extends BaseExtender
         }
         foreach ($this->icons as [$prefix, $icons]) {
             Icons::add($prefix, $icons);
+        }
+        foreach ($this->names as [$ask, $priority]) {
+            $app->make(Names::class)->add($ask, $priority, $extension->id);
         }
         foreach ($this->slots as [$slot, $view, $priority]) {
             $app->make(Slots::class)->add($slot, $view, $priority, $extension->id);

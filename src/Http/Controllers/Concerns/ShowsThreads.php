@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers\Concerns;
 
+use Forumwright\Content\RichText;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Groups\PictureChanges;
 use Forumwright\Groups\Posting;
@@ -20,6 +21,7 @@ use Forumwright\Networks\Answers;
 use Forumwright\Networks\Networks;
 use Forumwright\Networks\Outsiders;
 use Forumwright\Reactions\Reactions;
+use Forumwright\View\Names;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -78,12 +80,13 @@ trait ShowsThreads
         $children = $from !== '' ? collect() : Reply::query()->where('post_id', $p->id)->whereIn('parent_id', $top->pluck('id')->all())->tap($notHeld)->orderBy('created_at')->orderBy('id')
             ->with('author:id,handle,display_name,avatar_path')->get()->groupBy('parent_id');
         $solved = $p->solved_reply_id ? Reply::query()->with('author:id,handle,display_name,avatar_path')->find($p->solved_reply_id) : null;
-        app(Reactions::class)->prime($viewer, [$p, ...$top->items(), ...$children->flatten()->all()]);
+        $shown = [...$top->items(), ...$children->flatten()->all()];
+        app(Reactions::class)->prime($viewer, [$p, ...$shown]);
+        app(Names::class)->expect(array_map(fn (Post|Reply $x) => $x->author, array_filter([$p, $solved, ...$shown])));
         $ids = $top->pluck('id')->merge($children->flatten()->pluck('id'))->all();
 
         $canPost = $access->canReply($viewer, $p);
         $networks = app(Networks::class);
-        $shown = [...$top->items(), ...$children->flatten()->all()];
         $goes = $asking = [];
         if ($canPost && $viewer !== null && $p->locked_at === null) {
             $goes = $networks->choices($viewer, null, $p);
@@ -97,7 +100,7 @@ trait ShowsThreads
             'outside' => $networks->around($p, $shown), 'from' => $from, 'goes' => $goes,
             'asking' => $asking,
             'someone' => $request->integer('person') > 0 ? app(Outsiders::class)->card($request->integer('person'), $viewer) : null,
-            'top' => $top, 'children' => $children, 'solved' => $solved, 'sort' => $sort,
+            'shown' => [$p, ...$shown], 'top' => $top, 'children' => $children, 'solved' => $solved, 'sort' => $sort,
             'viewer' => $viewer, 'canModerate' => $canModerate, 'canPost' => $canPost, 'waits' => $waits['waits'] ?? null,
             'canEditOwn' => $access->canEditOwn($viewer, $p), 'canReport' => $access->canReport($viewer, $p),
             'votedPost' => GroupController::voted($viewer, 'post', [$p->id])[$p->id] ?? false,
@@ -140,13 +143,14 @@ trait ShowsThreads
     protected function replyTo(Request $request, Post $p, Posting $posting): RedirectResponse
     {
         $this->known($request, $p);
-        $data = $request->validate(['body' => ['required', 'string', 'max:'.(Posting::MAX_BODY * 2)], 'parent_id' => ['nullable', 'integer']]);
+        $data = $request->validate(['body' => ['required', 'string', 'max:'.(Posting::MAX_BODY * 2)], 'parent_id' => ['nullable', 'integer'], 'quote' => ['nullable', 'string', 'max:4000']]);
+        $body = empty($data['quote']) ? $data['body'] : RichText::quoting($data['quote'], $data['body']);
         if (! BotTrap::passes($request->input('website'), $request->input('fw_t'))) {
             return back()->withErrors(['body' => __('forumwright::auth.try_again')])->withInput();
         }
         try {
             $me = $this->signedIn($request);
-            $reply = $posting->reply($me, $p, $data['body'], isset($data['parent_id']) ? (int) $data['parent_id'] : null, app(Networks::class)->decided($me, (array) $request->input('offered'), (array) $request->input('goes'), answering: true));
+            $reply = $posting->reply($me, $p, $body, isset($data['parent_id']) ? (int) $data['parent_id'] : null, app(Networks::class)->decided($me, (array) $request->input('offered'), (array) $request->input('goes'), answering: true));
         } catch (AuthorizationException $e) {
             return back()->withErrors(['body' => $e->getMessage() ?: __('forumwright::groups.cannot_post')])->withInput();
         }

@@ -68,6 +68,8 @@
                 </section>
             @endif
 
+            <x-forumwright::slot name="search.top" :viewer="$viewer" :q="$q" :terms="$terms" :type="$type" />
+
             @if ($people->isNotEmpty())
                 <section class="{{ $articles->isEmpty() ? 'mt-4' : 'mt-5' }}" aria-labelledby="s-people">
                     <div class="mb-2 flex items-center justify-between px-1"><h2 id="s-people" class="text-xs font-bold uppercase tracking-[.08em] text-fw-muted">{{ __('forumwright::search.people') }}</h2>@if ($peopleMore)<a href="{{ $link(['type' => 'people']) }}" class="text-sm font-semibold">{{ __('forumwright::search.see_all') }} →</a>@endif</div>

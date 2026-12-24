@@ -17,7 +17,7 @@
     @if ($author)@include($reply->via ? 'forumwright::networks.avatar' : 'forumwright::partials.avatar', ['user' => $author, 'size' => $isChild ? 30 : 38, 'via' => $reply->via])@endif
     <div class="min-w-0 flex-1">
         <p class="flex flex-wrap items-center gap-x-2 text-[15px]">
-            @if ($reply->via && $author && ! $author->anonymized_at)<strong><a href="{{ $post->url() }}?person={{ $author->id }}#person" rel="nofollow" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $author->display_name }}</a></strong>@else<strong class="text-fw-text">{{ $author?->display_name ?? __('forumwright::members.deleted_member') }}</strong>@endif
+            @if ($reply->via && $author && ! $author->anonymized_at)<strong><a href="{{ $post->url() }}?person={{ $author->id }}#person" rel="nofollow" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $author->display_name }}</a></strong>@else{{ \Forumwright\View\Names::open($author) }}<strong class="text-fw-text">{{ $author?->display_name ?? __('forumwright::members.deleted_member') }}</strong>{{ \Forumwright\View\Names::beside($author) }}@endif
             @if ($reply->via)@include('forumwright::networks.from', ['via' => $reply->via])@endif
             @if ($author && in_array($author->id, $instructorIds ?? [], true))<span class="rounded-full bg-fw-accent-soft px-2 py-px text-[11px] font-extrabold tracking-wide text-fw-accent uppercase">{{ __('forumwright::courses.instructor') }}</span>@endif
             @if ($author && $author->id === $post->user_id)<span class="text-sm text-fw-muted">· {{ __('forumwright::groups.author') }}</span>@endif
