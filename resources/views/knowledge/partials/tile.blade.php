@@ -1,0 +1,1 @@
+<span class="grid shrink-0 place-items-center text-white {{ ($small ?? false) ? 'size-8 rounded-[10px]' : 'size-11 rounded-[13px]' }}" style="background: {{ $section->color }}">@include('forumwright::knowledge.partials.icon', ['name' => $section->icon, 'size' => ($small ?? false) ? 17 : 22])</span>

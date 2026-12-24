@@ -1,0 +1,140 @@
+/* Knowledge base articles: numbered steps, notes, warnings and tables, the same while writing and reading. Only the
+   knowledge base's own pages load this. Everything else about text comes from .fw-prose in app.css. */
+:root { --fw-warn: #8a4b00; --fw-warn-soft: #fff3d6; }
+:root[data-theme='dark'] { --fw-warn: #ffc978; --fw-warn-soft: #3a2c12; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --fw-warn: #ffc978; --fw-warn-soft: #3a2c12; } }
+
+:is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] { counter-reset: fw-step; list-style: none; margin-block: 1.6em; padding: 0; }
+:is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li { counter-increment: fw-step; position: relative; min-block-size: 2.5rem; margin: 0; padding-inline-start: 3.75rem; padding-block-end: 1.75rem; }
+:is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li:last-child { padding-block-end: 0; }
+:is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li::before { content: counter(fw-step); position: absolute; inset-inline-start: 0; inset-block-start: 0; display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; background: var(--fw-accent); color: var(--fw-on-accent); font-weight: 800; font-size: 1.05rem; line-height: 1; box-shadow: 0 0 0 6px var(--fw-accent-soft); }
+:is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: calc(1.25rem - 1px); inset-block: 3.25rem .25rem; inline-size: 2px; background: var(--fw-line); }
+:is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li > * + * { margin-block-start: .7em; }
+:is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li > h3:first-child { padding-block-start: .28rem; font-size: 1.3em; line-height: 1.35; }
+
+:is(.fw-prose, .fw-ed-surface) aside[data-type] { position: relative; margin-block: 1em; padding: .85rem 1rem .85rem; padding-inline-start: 3rem; border-radius: 14px; background: var(--fw-accent-soft); color: var(--fw-text); }
+:is(.fw-prose, .fw-ed-surface) aside[data-type]::before { content: ""; position: absolute; inset-inline-start: 1rem; inset-block-start: 1rem; inline-size: 1.25rem; block-size: 1.25rem; background: var(--fw-accent); mask: var(--fw-aside) center / contain no-repeat; --fw-aside: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 7.8v.01'/%3E%3C/svg%3E"); }
+:is(.fw-prose, .fw-ed-surface) aside[data-type="warning"] { background: var(--fw-warn-soft); }
+:is(.fw-prose, .fw-ed-surface) aside[data-type="warning"]::before { background: var(--fw-warn); --fw-aside: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2.5 20h19zM12 10v4.5M12 17.3v.01'/%3E%3C/svg%3E"); }
+:is(.fw-prose, .fw-ed-surface) aside[data-type] > * + * { margin-block-start: .5em; }
+
+.fw-table, .fw-ed-surface .tableWrapper { margin-block: 1em; overflow-x: auto; border: 1px solid var(--fw-line); border-radius: 14px; }
+.fw-table:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
+:is(.fw-prose, .fw-ed-surface) table { inline-size: 100%; border-collapse: separate; border-spacing: 0; overflow-wrap: break-word; }
+:is(.fw-prose, .fw-ed-surface) :is(th, td) { position: relative; min-inline-size: 6.5rem; padding: .65rem 1rem; border-block-end: 1px solid var(--fw-line); text-align: start; vertical-align: top; }
+:is(.fw-prose, .fw-ed-surface) tr:last-child > :is(th, td) { border-block-end: 0; }
+:is(.fw-prose, .fw-ed-surface) th { background: var(--fw-bg); color: var(--fw-text); font-weight: 700; }
+.fw-ed-surface .selectedCell { background: var(--fw-accent-soft); }
+
+.fw-ed-table { display: flex; flex-wrap: wrap; gap: .4rem; padding: .5rem .75rem; border-block-start: 1px solid var(--fw-line); }
+/* Stays in view while a long article scrolls: at the bottom, or on a phone (where the keyboard is there) at the top. */
+.fw-kb-editor .fw-ed-table { position: sticky; inset-block-end: 0; z-index: 14; background: var(--fw-surface); }
+.fw-kb-tools > .fw-ed-table { flex-wrap: nowrap; overflow-x: auto; border: 0; }
+.fw-kb-tools > .fw-ed-table > * { flex: none; }
+.fw-ed-table[hidden] { display: none; }
+.fw-ed-table button { min-block-size: 44px; padding-inline: .9rem; border: 1px solid var(--fw-line); border-radius: 999px; background: var(--fw-surface); color: var(--fw-text); font-weight: 600; font-size: .9rem; cursor: pointer; }
+.fw-ed-table button:hover { background: var(--fw-accent-soft); color: var(--fw-accent); }
+.fw-ed-code { align-items: center; gap: .5rem 1rem; color: var(--fw-muted); font-size: .9rem; }
+.fw-ed-code label { display: inline-flex; align-items: center; gap: .6rem; color: var(--fw-text); font-weight: 600; }
+.fw-ed-dark { inline-size: 4.5rem; block-size: 44px; border: 1px solid var(--fw-line); border-radius: 10px; background: #0f1a2e; object-fit: contain; }
+.fw-ed-dark[hidden], .fw-ed-code [hidden] { display: none; }
+.fw-prose picture { display: contents; }
+.fw-ed-code select.fw-input { inline-size: auto; min-block-size: 44px; border-radius: 999px; }
+.fw-ed-table button:focus-visible { outline: 2px solid var(--fw-accent); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+    :is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li { padding-inline-start: 3rem; }
+    :is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li::before { inline-size: 2.125rem; block-size: 2.125rem; box-shadow: 0 0 0 4px var(--fw-accent-soft); }
+    :is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li:not(:last-child)::after { inset-inline-start: calc(1.0625rem - 1px); inset-block-start: 2.75rem; }
+    :is(.fw-prose, .fw-ed-surface) ol[data-type="steps"] > li > h3:first-child { padding-block-start: .15rem; font-size: 1.2em; }
+}
+
+/* The knowledge base's pages. */
+:root { --fw-kb-ok: #14663a; --fw-kb-ok-soft: #dff5e7; }
+:root[data-theme='dark'] { --fw-kb-ok: #7be0a6; --fw-kb-ok-soft: #14382a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --fw-kb-ok: #7be0a6; --fw-kb-ok-soft: #14382a; } }
+
+/* A band from edge to edge behind a block that stays in the column. */
+html:has(.fw-kb-full) { overflow-x: clip; }
+.fw-kb-full::before { content: ""; position: absolute; z-index: -1; inset-block: 0; inset-inline-start: 50%; inline-size: 100vw; margin-inline-start: -50vw; }
+.fw-kb-full { isolation: isolate; }
+/* No layer of its own: the suggestions have to lie over the cards that come after it. */
+.fw-kb-hero { isolation: auto; }
+.fw-kb-hero::before { z-index: auto; background: radial-gradient(38rem 26rem at 12% 12%, rgb(74 111 196 / .55), transparent 70%), radial-gradient(34rem 24rem at 88% 8%, rgb(255 171 69 / .28), transparent 70%), radial-gradient(34rem 20rem at 58% 108%, rgb(190 58 107 / .3), transparent 70%), #0f1a2e; }
+.fw-kb-bar::before { background: var(--fw-surface); border-block-end: 1px solid var(--fw-line); }
+.fw-kb-path { background: radial-gradient(24rem 18rem at 88% 5%, rgb(74 111 196 / .6), transparent 72%), #0f1a2e; }
+.fw-kb-lift { box-shadow: 0 1px 2px rgb(15 26 46 / .05), 0 18px 36px -22px rgb(15 26 46 / .35); }
+.fw-kb-num { display: grid; flex: none; place-items: center; inline-size: 2rem; block-size: 2rem; border: 2px solid rgb(255 255 255 / .45); border-radius: 50%; font-size: .9rem; font-weight: 800; }
+[data-fw-kb-step][data-on] .fw-kb-num { border-color: #4fd48a; background: #4fd48a; color: #06281a; font-size: 0; }
+[data-fw-kb-step][data-on] .fw-kb-num::before { content: "✓"; font-size: 1rem; }
+[data-bar] { transition: inline-size .3s; }
+
+.fw-kb-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .7rem; border-radius: 999px; background: var(--fw-accent-soft); color: var(--fw-accent); font-size: .8rem; font-weight: 700; line-height: 1.4; }
+.fw-kb-pill.is-ok { background: var(--fw-kb-ok-soft); color: var(--fw-kb-ok); }
+.fw-kb-pill.is-old { background: var(--fw-warn-soft); color: var(--fw-warn); }
+.fw-kb-btn { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 44px; padding-inline: 1.1rem; border: 1px solid var(--fw-line); border-radius: 999px; background: var(--fw-surface); color: var(--fw-text); font-weight: 700; cursor: pointer; }
+.fw-kb-btn:hover { background: var(--fw-bg); }
+.fw-kb-btn[aria-pressed="true"] { border-color: var(--fw-accent); background: var(--fw-accent-soft); color: var(--fw-accent); }
+.fw-kb-note { display: flex; align-items: center; gap: .9rem; padding: .85rem 1.1rem; border-radius: 14px; background: var(--fw-accent-soft); color: var(--fw-text); }
+.fw-kb-note > svg { color: var(--fw-accent); }
+.fw-kb-note.is-warning { background: var(--fw-warn-soft); }
+.fw-kb-note.is-warning > svg { color: var(--fw-warn); }
+
+/* An article: the section's list, the text, what's on the page. The side lists go when there isn't room. */
+.fw-kb-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.fw-kb-nav { display: none; }
+.fw-kb-side { display: grid; gap: 1rem; min-inline-size: 0; }
+.fw-kb-toc { display: none; }
+.fw-kb-toc-phone { border: 1px solid var(--fw-line); border-radius: 14px; }
+.fw-kb-toc a { display: flex; align-items: center; min-block-size: 44px; padding-block: .3rem; padding-inline-start: .9rem; border-inline-start: 2px solid var(--fw-line); color: var(--fw-muted); font-size: .9rem; line-height: 1.35; text-decoration: none; }
+.fw-kb-toc a:hover { color: var(--fw-text); }
+.fw-kb-toc a[aria-current] { border-color: var(--fw-accent); color: var(--fw-accent); font-weight: 700; }
+@media (min-width: 1024px) {
+    .fw-kb-page { grid-template-columns: minmax(0, 1fr) 14.5rem; }
+    .fw-kb-page:has(> .fw-kb-nav) { grid-template-columns: 15.5rem minmax(0, 1fr); }
+    .fw-kb-nav { display: flex; flex-direction: column; }
+    .fw-kb-nav ~ .fw-kb-side { grid-column: 2; }
+    .fw-kb-side { position: sticky; inset-block-start: 1.25rem; }
+    .fw-kb-nav { position: sticky; inset-block-start: 1.25rem; max-block-size: calc(100dvh - 10.5rem); } /* ends inside the window before you scroll, too */
+    /* A long list scrolls under its heading. It fades out where there's more: some systems hide the scrollbar. */
+    .fw-kb-nav ul { --up: 0rem; --down: 0rem; min-block-size: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--fw-line) transparent; scroll-padding-block: 3rem; mask-image: linear-gradient(transparent, #000 var(--up), #000 calc(100% - var(--down)), transparent); }
+    .fw-kb-nav ul[data-up] { --up: 2.75rem; }
+    .fw-kb-nav ul[data-down] { --down: 2.75rem; }
+}
+@media (min-width: 1240px) {
+    .fw-kb-page:has(> .fw-kb-nav) { grid-template-columns: 15.5rem minmax(0, 1fr) 14.5rem; }
+    .fw-kb-nav ~ .fw-kb-side { grid-column: auto; }
+    .fw-kb-toc { display: block; }
+    .fw-kb-toc-phone { display: none; }
+}
+.fw-kb-text { font-size: 1.0625rem; line-height: 1.7; }
+.fw-kb-text :is(h2, h3) { scroll-margin-block-start: 1rem; }
+.fw-kb-text > h2 { margin-block-start: 1.6em; }
+/* Code reads from left to right in every language. */
+:is(.fw-prose, .fw-ed-surface) :is(pre, code), .fw-copy { direction: ltr; unicode-bidi: isolate; text-align: left; }
+.fw-kb-text .fw-copy { position: relative; }
+.fw-kb-text .fw-copy > button { position: absolute; inset-block-start: .45rem; inset-inline-end: .45rem; min-block-size: 36px; padding-inline: .8rem; border: 0; border-radius: 10px; background: #353f51; color: #fff; font: 700 .8rem var(--font-sans); cursor: pointer; }
+.fw-kb-text .fw-copy > button:hover { background: #525c70; }
+.fw-kb-text pre { padding: .9rem 1.1rem; border-radius: 14px; background: #0f1a2e; color: #e6ecfb; }
+.fw-kb-text pre code { background: none; color: inherit; }
+.fw-kb-text { --fw-code-c: #9aa8c7; --fw-code-k: #ff9db8; --fw-code-s: #9be3a8; --fw-code-n: #ffc27a; --fw-code-f: #8cc4ff; --fw-code-v: #cdb4ff; --fw-code-d: #ff9b8f; }
+.fw-c-c { color: var(--fw-code-c); } .fw-c-k { color: var(--fw-code-k); } .fw-c-s { color: var(--fw-code-s); } .fw-c-n { color: var(--fw-code-n); } .fw-c-f { color: var(--fw-code-f); } .fw-c-v { color: var(--fw-code-v); } .fw-c-d { color: var(--fw-code-d); }
+.fw-kb-text .fw-copy > button::after { content: ""; position: absolute; inset: -5px; }
+.fw-kb-text .fw-copy pre { padding-inline-end: 5.5rem; }
+/* A long line scrolls under the button otherwise: on a phone the button gets its own row. */
+@media (max-width: 640px) { .fw-kb-text .fw-copy pre { padding-inline-end: 1.1rem; padding-block-end: 3.4rem; } .fw-kb-text .fw-copy > button { inset-block: auto .6rem; } }
+
+/* Writing: the title is as big as readers will see it, and the box is the page. */
+.fw-kb-title { display: block; inline-size: 100%; border: 0; background: transparent; color: var(--fw-text); font-size: clamp(1.8rem, 5vw, 2.25rem); font-weight: 800; line-height: 1.2; letter-spacing: -.02em; resize: none; field-sizing: content; outline: none; border-radius: 8px; }
+.fw-kb-title::placeholder { color: var(--fw-muted); }
+.fw-kb-title:focus-visible { box-shadow: 0 0 0 3px var(--fw-accent-soft); }
+.fw-kb-editor .fw-ed { border: 0; border-radius: 8px; box-shadow: none; }
+.fw-kb-editor .fw-ed-surface { min-block-size: 24rem; max-block-size: none; overflow: visible; padding-inline: 0; font-size: 1.0625rem; line-height: 1.7; }
+.fw-kb-editor .fw-ed-bar { padding-inline: 0; }
+/* The toolbar stays under the bar with Publish while a long article scrolls. */
+.fw-kb-tools:has(> :not([hidden])) { position: sticky; inset-block-start: 68px; z-index: 15; margin: -.75rem -.5rem 1rem; border-block-end: 1px solid var(--fw-line); background: var(--fw-surface); }
+.fw-kb-tools .fw-ed-format { align-items: center; border: 0; }
+.fw-kb-tools .fw-ed-tip { margin-inline: auto .5rem; }
+.fw-kb-tools .fw-ed-btn { inline-size: 2.75rem; block-size: 2.75rem; color: var(--fw-text); }
+.fw-kb-tools .fw-ed-btn[data-active] { color: var(--fw-accent); }
+@media (max-width: 640px) { .fw-kb-bar [data-fw-kb-first] { margin-inline-start: auto; } .fw-kb-bar .fw-kb-pill { order: 0; } }

@@ -1,0 +1,28 @@
+<?php
+
+return [
+    'chats' => 'Chats',
+    'open_chats' => 'Open your chats',
+    'unread' => '{0} No unread chats|{1} 1 unread chat|[2,*] :count unread chats',
+    'open_messages' => 'Open Messages',
+    'search' => 'Search people',
+    'online' => 'Online now',
+    'recent' => 'Recent',
+    'request' => 'Request',
+    'requests' => '{1} 1 more message request|[2,*] :count more message requests',
+    'none' => 'No chats yet.',
+    'none_help' => 'Search for someone above, or use Message on their profile.',
+    'no_one' => 'Nobody by that name.',
+    'active_now' => 'Active now',
+    'minimize' => 'Minimize',
+    'restore' => 'Open the chat with :name',
+    'close' => 'Close the chat with :name',
+    'open_full' => 'Open in Messages',
+    'say_hi' => 'Say hi to :name. Your first message starts the conversation.',
+    'message' => 'Message',
+    'message_to' => 'Message to :name',
+    'replying' => 'Replying to :name',
+    'you' => 'You',
+    'new_messages' => 'New messages',
+    'people' => '{1} :count person|[2,*] :count people',
+];

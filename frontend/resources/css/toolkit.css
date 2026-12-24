@@ -1,0 +1,152 @@
+/*
+ * The toolkit's parts (<x-fw::…>, packages/core/resources/views/toolkit). Theme colors only, start and end only.
+ * The fwk- names are ours to change; what extensions may count on is the parts' names and options.
+ */
+:root { --fw-space-1: .25rem; --fw-space-2: .5rem; --fw-space-3: .75rem; --fw-space-4: 1.125rem; --fw-space-5: 1.5rem; --fw-space-6: 2.25rem; }
+
+@layer components {
+    .fwk-accent, .fwk-info { --c: var(--fw-accent); --soft: var(--fw-accent-soft); }
+    .fwk-ok { --c: var(--fw-ok); --soft: color-mix(in srgb, oklch(from var(--fw-ok) .75 .19 h) 20%, var(--fw-surface)); }
+    .fwk-danger { --c: var(--fw-danger); --soft: color-mix(in srgb, oklch(from var(--fw-danger) .7 .19 h) 19%, var(--fw-surface)); }
+    .fwk-neutral { --c: var(--fw-muted); --soft: var(--fw-bg); }
+    [dir='rtl'] .fwk-turns { transform: scaleX(-1); }
+
+    .fw-btn.fwk-btn { min-block-size: 44px; padding: 0 var(--fw-space-4); gap: var(--fw-space-2); flex: none; max-inline-size: 100%; }
+    .fwk-btn:hover { text-decoration: none; }
+    .fwk-btn.fwk-danger { background: var(--fw-danger); color: var(--fw-on-danger); }
+    .fwk-btn.fwk-danger:hover { filter: brightness(1.08); }
+    .fw-btn.fwk-small { padding-inline: 14px; font-size: .875rem; }
+    .fw-btn.fwk-icon { inline-size: 44px; padding: 0; }
+    .fwk-btn:is([aria-busy='true'], [data-loading]) { opacity: .6; cursor: default; pointer-events: none; }
+    .fwk-btn:is([aria-busy='true'], [data-loading]) > svg { display: none; }
+    .fwk-btn:is([aria-busy='true'], [data-loading])::before { content: ''; inline-size: 18px; block-size: 18px; border-radius: 50%; border: 2.5px solid; border-block-start-color: transparent; animation: fwk-spin .8s linear infinite; }
+
+    .fwk-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; line-height: 1.5; white-space: nowrap; background: var(--soft); color: var(--c); }
+    .fwk-badge.fwk-neutral { box-shadow: inset 0 0 0 1px var(--fw-line); }
+
+    .fwk-avatar { position: relative; display: inline-grid; flex: none; inline-size: var(--s); block-size: var(--s); font-size: max(11px, calc(var(--s) * .38)); }
+    .fwk-avatar > i { position: absolute; inset-inline-end: 0; inset-block-end: 0; inline-size: 28%; block-size: 28%; border-radius: 50%; background: var(--fw-ok); box-shadow: 0 0 0 2.5px var(--fw-surface); }
+    /* The ring is the surface's color; the next one covers a little of the one before. */
+    .fwk-stacked > .fw-avatar { box-shadow: 0 0 0 3px var(--fw-surface); }
+    .fwk-stacked + .fwk-stacked { margin-inline-start: -.7em; }
+
+    .fwk-card { box-shadow: 0 18px 40px -26px rgb(0 0 0 / .45); }
+    .fwk-card-top { display: flex; align-items: center; gap: var(--fw-space-3); padding: var(--fw-space-3) 20px; border-block-end: 1px solid var(--fw-line); }
+    .fwk-card-top > :first-child { flex: 1; min-inline-size: 0; font-size: 1.03rem; font-weight: 700; overflow-wrap: anywhere; }
+    .fwk-card-top > .fwk-btn { margin-block: -6px; }
+    .fwk-card-in { padding: var(--fw-space-4) 20px; }
+
+    .fwk-field { min-inline-size: 0; }
+    :is(.fwk-field > label, .fwk-choice > legend) { display: block; padding: 0; font-weight: 600; margin-block-end: 6px; }
+    .fwk-field > :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range']) { min-block-size: 46px; }
+    .fwk-input, .fwk-field > :is(input, select, textarea) { font-size: 1rem; }
+    .fwk-field > [aria-invalid='true'] { border-color: var(--fw-danger); }
+    .fwk-help { color: var(--fw-muted); font-size: .85rem; margin-block-start: 5px; }
+    .fwk-error { margin-block-start: 6px; }
+
+    .fwk-switch { display: flex; align-items: center; gap: var(--fw-space-3); min-block-size: 44px; cursor: pointer; position: relative; }
+    .fwk-switch > span { flex: 1; min-inline-size: 0; }
+    .fwk-switch small { display: block; color: var(--fw-muted); font-size: .85rem; }
+    .fwk-switch b { font-weight: 600; }
+    .fwk-switch > input { position: absolute; opacity: 0; inset: 0; margin: 0; inline-size: 100%; block-size: 100%; cursor: inherit; }
+    .fwk-switch > i { flex: none; inline-size: 46px; block-size: 27px; padding: 3px; border-radius: 30px; background: color-mix(in srgb, var(--fw-muted) 80%, var(--fw-surface)); transition: background .2s; }
+    .fwk-switch > i::after { content: ''; display: block; inline-size: 21px; block-size: 21px; border-radius: 50%; background: var(--fw-surface); transition: margin .2s; }
+    .fwk-switch > :checked + i { background: var(--fw-accent); }
+    .fwk-switch > :checked + i::after { margin-inline-start: 19px; background: var(--fw-on-accent); }
+    .fwk-switch > :focus-visible + i { outline: 3px solid var(--fw-accent); outline-offset: 2px; }
+    .fwk-switch:has(:disabled) { opacity: .5; cursor: not-allowed; }
+
+    .fwk-choice { min-inline-size: 0; border: 0; padding: 0; margin: 0; }
+    .fwk-choice > label { display: flex; align-items: center; gap: 11px; min-block-size: 44px; cursor: pointer; }
+    .fwk-choice input { flex: none; inline-size: 21px; block-size: 21px; margin: 0; }
+    /* Drawn here: Safari on an iPhone fills an empty one with black in the dark. */
+    .fwk-choice input { appearance: none; border: 2px solid var(--fw-muted); border-radius: 6px; background: var(--fw-surface); }
+    .fwk-choice input[type='radio'] { border-radius: 50%; }
+    .fwk-choice input[type='radio']:checked { border: 6px solid var(--fw-accent); }
+    .fwk-choice input[type='checkbox']:checked { border-color: var(--fw-accent); background: var(--fw-accent); }
+    .fwk-choice input[type='checkbox']:checked::before { content: ''; display: block; block-size: 100%; background: var(--fw-on-accent); clip-path: polygon(14% 48%, 4% 60%, 38% 92%, 97% 22%, 86% 11%, 37% 69%); }
+    @media (forced-colors: active) {
+        .fwk-choice input { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
+        .fwk-choice input:is([type='radio'], [type='checkbox']):checked { border-color: Highlight; }
+        .fwk-choice input[type='checkbox']:checked { background: Highlight; }
+        .fwk-choice input[type='checkbox']:checked::before { background: HighlightText; }
+    }
+
+    .fwk-notice { display: flex; gap: var(--fw-space-3); align-items: flex-start; padding: 13px 16px; border-radius: var(--fw-radius); background: var(--soft); font-size: .92rem; }
+    .fwk-notice > svg { flex: none; color: var(--c); }
+    .fwk-notice > div { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+    .fwk-notice b { display: block; font-size: 1rem; font-weight: 700; }
+
+    .fwk-empty { text-align: center; padding: var(--fw-space-5) var(--fw-space-3); }
+    .fwk-empty > span { display: inline-grid; place-items: center; inline-size: 68px; block-size: 68px; border-radius: 22px; background: var(--fw-accent-soft); color: var(--fw-accent); margin-block-end: 14px; }
+    .fwk-empty > :is(h2, h3, h4, h5, h6) { font-size: 1.15rem; font-weight: 700; }
+    .fwk-empty > p { color: var(--fw-muted); margin-block-start: var(--fw-space-1); }
+    .fwk-empty > .fwk-btn { margin-block-start: 16px; }
+
+    .fwk-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .fwk-page-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fw-space-3); }
+    .fwk-page-top > :first-child { flex: 1 1 230px; min-inline-size: 0; }
+    .fwk-page h1 { font-size: clamp(1.7rem, 1.4rem + 1.4vw, 2.05rem); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+    .fwk-page-top p { color: var(--fw-muted); }
+    .fwk-back { display: inline-flex; align-items: center; gap: 5px; min-block-size: 44px; color: var(--fw-muted); font-size: .85rem; font-weight: 600; }
+
+    /* A table by its own width, not the screen's: in a narrow column on a desktop it stacks too. */
+    .fwk-table { container-type: inline-size; }
+    .fwk-table table { inline-size: 100%; border-collapse: collapse; }
+    .fwk-table :is(th, td) { text-align: start; padding: 11px 20px; border-block-end: 1px solid var(--fw-line); font-weight: 400; overflow-wrap: anywhere; }
+    .fwk-table thead th { color: var(--fw-muted); font-size: .82rem; font-weight: 600; }
+    .fwk-table tbody th { font-weight: 700; }
+    .fwk-table tbody tr:last-child > * { border-block-end: 0; }
+    .fwk-table .fwk-num { text-align: end; font-variant-numeric: tabular-nums; }
+    .fwk-of { display: none; }
+    @container (max-width: 560px) {
+        .fwk-table table, .fwk-table tbody, .fwk-table tr, .fwk-table tbody :is(th, td) { display: block; border: 0; }
+        .fwk-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+        .fwk-table tbody tr { padding: 14px 20px; }
+        .fwk-table tbody tr + tr { border-block-start: 1px solid var(--fw-line); }
+        .fwk-table tbody :is(th, td):is(*, .fwk-num) { padding: 4px 0; text-align: start; }
+        .fwk-table tbody td { display: flex; align-items: center; gap: var(--fw-space-3); }
+        .fwk-table .fwk-of { display: block; flex: none; inline-size: 70px; color: var(--fw-muted); font-size: .85rem; }
+    }
+
+    .fwk-tabs { display: flex; gap: var(--fw-space-1); overflow-x: auto; border-block-end: 1px solid var(--fw-line); }
+    .fwk-tabs > * { flex: none; display: inline-flex; align-items: center; gap: 7px; min-block-size: 46px; padding: 0 14px; font-weight: 600; color: var(--fw-muted); cursor: pointer; white-space: nowrap; box-shadow: inset 0 -3px 0 var(--on, transparent); }
+    .fwk-tabs > :focus-visible { outline-offset: -3px; }
+    .fwk-tabs > :hover { color: var(--fw-text); text-decoration: none; }
+    .fwk-tabs > :is([aria-selected='true'], [aria-current]) { color: var(--fw-accent); --on: var(--fw-accent); }
+    .fwk-panel { padding-block-start: 16px; }
+
+    .fwk-menu { position: fixed; inset: auto; margin: 0; inline-size: max-content; min-inline-size: 200px; max-inline-size: min(320px, calc(100vw - 16px)); max-block-size: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--fw-line); border-radius: var(--fw-radius); background: var(--fw-surface); color: var(--fw-text); box-shadow: 0 22px 50px -14px rgb(0 0 0 / .5); }
+    .fwk-menu > * { display: flex; align-items: center; gap: 11px; inline-size: 100%; min-block-size: 44px; padding: 8px 13px; border-radius: min(8px, var(--fw-radius)); font-weight: 600; text-align: start; color: inherit; cursor: pointer; }
+    .fwk-menu > * > svg { flex: none; }
+    .fwk-menu > :is(:hover, :focus) { background: var(--fw-accent-soft); color: var(--fw-accent); text-decoration: none; outline: 0; }
+    .fwk-menu > :focus-visible { outline: 2px solid; outline-offset: -2px; }
+    .fwk-menu > .fwk-bad { color: var(--fw-danger); }
+
+    .fwk-dialog { margin: auto; inline-size: min(26rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 20px; padding: 22px; background: var(--fw-surface); color: var(--fw-text); box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
+    .fwk-dialog::backdrop { background: rgb(8 10 16 / .55); } /* look: the shade behind a dialog, as in core */
+    .fwk-dialog-top { display: flex; align-items: flex-start; gap: var(--fw-space-2); }
+    .fwk-dialog-top h2 { outline: 0; flex: 1; min-inline-size: 0; font-size: 1.15rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+    .fwk-dialog-top .fwk-btn { margin: -8px; }
+    .fwk-dialog-in { margin-block-start: var(--fw-space-2); }
+    .fwk-dialog-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--fw-space-3); margin-block-start: var(--fw-space-4); }
+    @media (max-width: 640px) {
+        html:has(.fwk-dialog:modal) { overflow: hidden; }
+        /* --fwk-keys: how much the keyboard covers; --fwk-room: how much it leaves (toolkit.js). */
+        .fwk-dialog { margin-block-end: var(--fwk-keys, 0px); inline-size: 100%; max-inline-size: none; max-block-size: calc(var(--fwk-room, 100dvh) - 2rem); border-radius: 24px 24px 0 0; padding: 10px 18px max(26px, env(safe-area-inset-bottom)); box-shadow: 0 120px 0 var(--fw-surface); /* on, under the keyboard's own bar */ }
+        .fwk-dialog::before { content: ''; display: block; inline-size: 42px; block-size: 5px; border-radius: 9px; background: var(--fw-line); margin: 0 auto 14px; }
+        .fwk-dialog[open] { animation: fwk-up .22s ease-out; }
+    }
+
+    .fwk-pages { display: flex; justify-content: center; align-items: center; gap: 4px; }
+    .fwk-pages > * { display: inline-grid; place-items: center; min-inline-size: 44px; min-block-size: 44px; border-radius: 999px; font-weight: 600; color: var(--fw-text); }
+    .fwk-pages > a:hover { background: var(--fw-accent-soft); text-decoration: none; }
+    .fwk-pages > :is([rel], span) { color: var(--fw-muted); }
+    .fwk-pages > [aria-current] { background: var(--fw-accent); color: var(--fw-on-accent); }
+    @media (max-width: 460px) { .fwk-near { display: none !important; } }
+
+    .fw-toast[popover] { margin-block: 0; inset-block-end: auto; block-size: fit-content; }
+}
+@keyframes fwk-spin { to { transform: rotate(360deg); } }
+@keyframes fwk-up { from { translate: 0 40%; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fwk-btn::before, .fwk-dialog[open] { animation: none !important; } .fwk-switch > i, .fwk-switch > i::after { transition: none; } }

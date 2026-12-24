@@ -1,0 +1,1 @@
+<a href="{{ $tag->url() }}" class="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-fw-bg px-2.5 text-[13px] font-semibold text-fw-text no-underline hover:bg-fw-accent-soft"><span aria-hidden="true" class="size-2 shrink-0 rounded-full" style="background: {{ $tag->color }}"></span>{{ $tag->name }}</a>

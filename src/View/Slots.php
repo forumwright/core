@@ -1,0 +1,87 @@
+<?php
+
+namespace Forumwright\View;
+
+use Closure;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Contracts\View\Factory;
+use Illuminate\Support\HtmlString;
+use Psr\Log\LoggerInterface;
+use Throwable;
+
+/**
+ * Named places in core's views where extensions add markup ("profile.after", "layout.head" …).
+ * Each item renders on its own: one that throws is skipped and logged, and the page still renders.
+ */
+final class Slots
+{
+    /** Every place there is. A test keeps this list and the views together. */
+    public const NAMES = [
+        'article.after', 'article.tools', 'course.access', 'course.builder.tabs', 'course.buy', 'course.finished',
+        'course.stats', 'discussion.card.badges', 'group.locked', 'group.manage', 'home.after_intro', 'knowledge.home.after',
+        'layout.footer', 'layout.head', 'layout.header.end', 'layout.header.start', 'legal.privacy.after', 'profile.after',
+        'profile.certificates', 'profile.tabs', 'search.box', 'settings.erase.goes', 'settings.erase.stays', 'settings.notifications.top',
+        'thread.tools', 'thread.top',
+    ];
+
+    /** @var array<string, list<array{view: string|Closure, priority: int, owner: string}>> */
+    private array $items = [];
+
+    public function __construct(private readonly Factory $views, private readonly LoggerInterface $log) {}
+
+    public function add(string $slot, string|Closure $view, int $priority = 0, string $owner = 'core'): void
+    {
+        if ($owner !== 'core' && ! in_array($slot, self::NAMES, true) && ! str_contains($slot, '::') && config('app.debug')) {
+            $this->log->warning("{$owner} adds something to \"{$slot}\", and there is no such place, so nobody sees it. A place of your own has your name and :: in front.");
+        }
+        $this->items[$slot][] = ['view' => $view, 'priority' => $priority, 'owner' => $owner];
+    }
+
+    public function has(string $slot): bool
+    {
+        return ($this->items[$slot] ?? []) !== [];
+    }
+
+    /** @param array<string, mixed> $data */
+    public function render(string $slot, array $data = []): Htmlable
+    {
+        $items = $this->items[$slot] ?? [];
+        if ($items === []) {
+            return new HtmlString('');
+        }
+        usort($items, static fn (array $a, array $b) => $b['priority'] <=> $a['priority']);
+        $html = '';
+        foreach ($items as $item) {
+            $page = $this->opened();
+            try {
+                $out = $item['view'] instanceof Closure
+                    ? ($item['view'])($data)
+                    : new HtmlString($this->views->make($item['view'], $data)->render()); // a Blade view escapes its own output
+                $html .= $out instanceof Htmlable ? $out->toHtml() : e((string) $out);
+            } catch (Throwable $e) {
+                $this->opened($page);
+                $this->log->error("Slot {$slot} item from {$item['owner']} failed: ".$e->getMessage(), ['exception' => $e]);
+            }
+        }
+
+        return new HtmlString($html);
+    }
+
+    /**
+     * What the page around has open: its sections, stacks, components and loops. When a view throws, Laravel throws all of that
+     * away, the page's too, which then can't end what it began. So it's kept before each item, and put back when one fails.
+     *
+     * @param  array<string, mixed>|null  $back
+     * @return array<string, mixed>
+     */
+    private function opened(?array $back = null): array
+    {
+        return Closure::bind(function () use ($back): array {
+            foreach ($back ?? [] as $what => $was) {
+                $this->{$what} = $was;
+            }
+
+            return get_object_vars($this);
+        }, $this->views, $this->views::class)();
+    }
+}

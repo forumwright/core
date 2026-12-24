@@ -1,0 +1,1 @@
+@php $s ??= 40; @endphp<span class="fwn-logo" style="--c: {{ \Forumwright\Networks\Networks::ALL[$key]['color'] }}; width: {{ $s }}px; height: {{ $s }}px; border-radius: {{ round($s * .28) }}px" aria-hidden="true">{!! \Forumwright\Networks\Networks::mark($key) !!}</span>

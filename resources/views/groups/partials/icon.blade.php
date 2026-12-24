@@ -1,0 +1,2 @@
+@php $size = $size ?? 60; @endphp
+<span aria-hidden="true" class="grid shrink-0 place-items-center font-extrabold text-white" style="inline-size: {{ $size }}px; block-size: {{ $size }}px; border-radius: {{ (int) round($size * 0.3) }}px; background: {{ $group->color }}; font-size: {{ (int) round($size * 0.4) }}px; box-shadow: 0 0 0 {{ $ring ?? 4 }}px var(--fw-surface), 0 8px 18px rgba(15,26,46,.25)">{{ $group->letter() }}</span>

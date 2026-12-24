@@ -1,0 +1,1 @@
+<button type="button" wire:click="togglePoll" aria-pressed="{{ $pollOn ? 'true' : 'false' }}" class="inline-flex min-h-11 items-center gap-2 rounded-full px-3 font-semibold {{ $pollOn ? 'bg-fw-accent-soft text-fw-text' : 'text-fw-muted hover:bg-fw-bg hover:text-fw-text' }}">@include('forumwright::polls.icon')<span>{{ __('forumwright::polls.add') }}</span></button>

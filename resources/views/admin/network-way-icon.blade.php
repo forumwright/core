@@ -1,0 +1,2 @@
+{{-- The dots' colors: amber goes out, green comes in. $way: both, out, in or mixed. --}}
+<svg class="fwn-ar" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">@if ($way === 'out')<path class="is-out" d="M4 12h16l-5-5M20 12l-5 5"/>@elseif ($way === 'in')<path class="is-in" d="M20 12H4l5-5M4 12l5 5"/>@else<path class="is-out" d="M4 8h16l-4-4"/><path class="is-in" d="M20 16H4l4 4"/>@endif</svg>

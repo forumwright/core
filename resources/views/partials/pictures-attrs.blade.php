@@ -1,0 +1,1 @@
+class="fw-pics" data-shows="{{ $shows }}" aria-label="{{ __('forumwright::groups.pictures.list') }}" data-words="{{ json_encode(\Illuminate\Support\Arr::except(__('forumwright::groups.pictures'), ['help', 'more', 'list', 'again', 'elsewhere', 'elsewhere_telegram', 'elsewhere_bluesky']), JSON_UNESCAPED_UNICODE) }}"

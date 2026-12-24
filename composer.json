@@ -1,0 +1,46 @@
+{
+    "name": "forumwright/core",
+    "description": "Forumwright core: self-hosted social + forum software on the open social web.",
+    "type": "library",
+    "license": "FSL-1.1-ALv2",
+    "homepage": "https://forumwright.com",
+    "authors": [
+        {
+            "name": "Ernest Defoe"
+        }
+    ],
+    "support": {
+        "issues": "https://community.forumwright.com/t/bugs",
+        "forum": "https://community.forumwright.com/",
+        "source": "https://github.com/forumwright/core",
+        "docs": "https://forumwright.com",
+        "security": "https://github.com/forumwright/core/security/policy"
+    },
+    "require": {
+        "php": "^8.3",
+        "composer-runtime-api": "^2.2",
+        "laravel/framework": "^13.17",
+        "livewire/livewire": "^4.0",
+        "filament/filament": "^5.0",
+        "composer/composer": "^2.9",
+        "composer/semver": "^3.4",
+        "symfony/html-sanitizer": "^7.4.24|^8.1.12",
+        "laravel/reverb": "^1.15",
+        "zbateson/mail-mime-parser": "^4.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Forumwright\\": "src/",
+            "Forumwright\\Database\\Factories\\": "database/factories/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Forumwright\\ForumwrightServiceProvider",
+                "Forumwright\\Admin\\AdminPanelProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable"
+}

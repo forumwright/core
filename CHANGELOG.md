@@ -1,0 +1,283 @@
+# Changelog
+
+What changed for people who run or use a Forumwright community. Newest first.
+
+## 0.1.0-alpha.305
+
+### Before you update
+
+- **Docker keeps the extensions you copied into `extensions/`.** Until now an update removed them, and the queue and the scheduler never had them. **If you copied any in, save them before this update,** in the folder with your `compose.yaml`: `docker compose cp app:/var/www/app/extensions ./my-extensions`, then `ls my-extensions`. The second line has to show your extension's folder. Only then go on with the update. After it, put them back with `docker compose cp ./my-extensions/. app:/var/www/app/extensions/` and `docker compose restart`. After this they stay. Did you mount a folder of your own there? Nothing changes for you.
+
+### New
+
+- **Install with Composer.** `composer create-project forumwright/forumwright my-site --stability=alpha` makes a new site, and `composer update forumwright/core -W` updates it: the database is backed up first and visitors see “back in a moment”. It has everything but Pro, which comes with the zip file and the Docker image. Sites from those change nothing.
+- **Install extensions from the admin.** Admin → Extensions finds them on Packagist, marks which ones work with your version, and installs, updates, turns off and removes them. No command line is needed, also on hosting that forbids starting programs. Each change is tried out for you alone first; if your site stops answering with it, everything is put back, the database included. You can add places where you bought an extension, with a key. Known security problems are shown, and before a Forumwright update you see which extensions keep working. Only an owner can install, update or remove; whoever may change settings can turn them on and off.
+- **A toolkit for extensions.** People who write extensions get 17 ready-made parts, such as buttons, forms, icons, tables, menus and dialogs, and a small message for "Saved". They take on your community's colors, dark mode, phones and reading direction by themselves, so an extension looks like the rest of your site. Admins find the gallery under Extensions. Developers can run `php artisan forumwright:check-look` on their own pages to find what would look out of place.
+- **The editor shows itself the first time someone writes.** A little editor beside the box plays the shortcuts in about ten seconds: `##` becomes a heading, selected words bring up the bar, `-` starts a list and `/` opens the menu. Phones get their own version for the bar above the keyboard. Typing closes it, and once closed it doesn't come back on any device. Want to see it again? Type `/` and pick **Show me how**. Members who have written here before don't get it.
+- **More of the fediverse and Bluesky, free for everyone.** People there can start a discussion by mentioning your community: pick a tag under Federation in the admin. It's off until you do, someone's first one waits for a moderator, one person can start three a day, and all of them together 30 an hour.
+- **Edits travel both ways.** What someone corrects on Mastodon is corrected here, and what your members edit here is corrected there. An edit is checked for spam again, and one that makes a post private takes it away here.
+- **Members who aren't on Bluesky can answer there too,** through the community's account with their name in front. It's off until you turn it on under Federation in the admin. Each member is asked once, someone new only after their first post was approved, and nothing goes out before they say yes. If you correct a title or an answer within five minutes, Bluesky is told once.
+- **Decide who's in your group and who runs it.** Press ••• beside a name under Members: make someone a moderator or a second owner, hand the group over in one step, or remove them. When you remove someone, you can also keep them out until you allow it again; the list is under Manage. Moderators can remove plain members.
+- **Hear about your groups.** People who run a group are told when someone asks to join: one line for each group, with how many wait, and it goes once all are answered. You're told when your request is answered, when you're given a role and when you're removed. Turn it on or off under Settings, Notifications, for the site and email, and for push with Pro.
+- **A request to join can be taken back.**
+- **Reactions show up there as one like** from the community, without anyone's name. It goes away when the last reaction does.
+- **"Ha" and "Watching this" stay here.** They can be about someone's trouble, so they no longer go out as a like, on any network. A like that went to Discord or Telegram for one of them goes away the next time someone reacts to that post.
+- **Answers from the fediverse follow your tags.** Where a new member of your community can't answer, such as in a tag where only staff reply, answers from other servers no longer come in either.
+- **See when someone reacted.** The list of who reacted has the time beside each name: “2h”, “3d”, then the date. Point at it for the full date and time, in your own time zone.
+
+### Changed
+
+- **The admin's first page follows the same rules as the rest of the site.** Staff see discussions only from places they may read. Who's online is named only when that member lets them see it, and that goes for the owner too. On a member's page in the admin, staff still see when they were last active. The numbers still count everybody.
+- **The Email page needs “Change the site's settings” now,** reading it too: it lists members whose email bounced. Did you give somebody “Open the admin” only? Then they don't see it anymore.
+- **The admin has your site's own accent color,** the one from Appearance. Its main buttons, chosen options, switches and links are the same strong color with white words in light mode, and a lighter one with dark words in dark mode. A very pale accent is darkened there until white words read well, as on the rest of your site.
+- **Notes about a member (admin):** you can only add one about somebody below your own role, like everything else on that page. You can still read the others.
+- **Decide who can charge for a group or course (Pro).** Admin → Roles and permissions has "Charge for groups and courses". Admins have it at first; the site's owner always does. Without it, someone who runs a group or course can take the price off, but can't set or change one. Groups and courses that already have a price keep it and go on selling. **Did moderators or members set prices on your site?** Give their role the permission if they should go on doing so.
+- **Take out someone who paid (Pro).** The list of paying members has Remove, also for "Once, for good". It's the same dialog as under Members, so you can keep them out too, and it says what becomes of their money: their payments stop, and nothing is refunded by itself; you do that in Stripe. A moderator sees that someone pays, not how much.
+
+### Fixed
+
+- **Admin pages load once.** On sites people can install as an app, browsers asked for each admin page twice, and messages like “Updated.” were lost in the copy nobody sees. They show up now, and the server does half the work.
+- **Your own color and logo in three more places.** The Search buttons on the groups page and in the knowledge base have your accent color now, and the live preview under Appearance shows your own logo. They were blue, and it was ours.
+- **Erasing an account reaches extensions that are off or removed.** What an extension kept about a member stayed behind when it wasn't running. Forumwright now remembers what each one said about members' data.
+- **The sitemap has the home page, the groups and the knowledge base in it.** It began with the tags.
+- **Discord and Telegram (Pro) after a restore without the old APP_KEY.** The page says that the saved token can't be read and asks for it again. Paste it, and your channels work as before. Until now the page failed, and a new token couldn't be saved.
+- **Search with OpenSearch, Elasticsearch or Typesense (Pro) finds file names and addresses.** “docker-compose.yml”, “php.ini”, “my.site.com”, a path or an email address are found, and the text that has exactly that comes first (with Typesense not always for a version, like “php 8.3”). Until now many of them found nothing. After the update your index is built again once, by itself, and members can search all the while; Admin → Search shows how far it is. If your engine is too full for that, the index you have stays in use, and the page says what’s missing and when it’s tried again.
+- **The only owner of a group who presses Leave is told what to do.** Before, nothing happened.
+- **Two owners who step down at the same moment can't leave a group without one.**
+- **Unpublishing a course no longer takes it away from its students.** Everyone who has it, bought or free, keeps it with their progress, under Courses, marked "Closed to new students". The dialog says how many people that is. Nobody else can open the course, its preview videos or its files. This counts for courses you unpublished earlier too: to take one away from someone, use **Remove access** under Students.
+- **Adding a moderator to a group:** the message from a failed try goes away once it works.
+- **A group nobody runs shows up in Admin.** That can happen when its only owner deletes their account.
+- **People from the fediverse and Bluesky are forgotten once nothing of theirs is left here.** Their name and address stayed until now, also after “Remove all”. It happens within a day or two. Whoever follows someone here, or is followed, blocked or muted here, stays known, and so does someone a moderator said yes to, for 90 days.
+- **Posts reach every server in the fediverse, also when some don't answer.** Several slow ones together could use up the time a delivery has. It was stopped then, and the servers after them never got the post. The same happened when the server restarted at the wrong moment.
+- **The privacy page says what goes to the fediverse.** Your members' public posts go there from the start, and they can turn that off in their settings. The page now says so, and what your site keeps about people who write or follow from there.
+- **Imports of big communities are much faster.** Adding members took most of the time: 5,000 of them now take seconds instead of about 20 minutes. Members from Flarum were quick already.
+- **An import that's stopped at a bad moment always goes on.** It could bring a post twice, lose a poll's votes, or get stuck for good at a member without an email address.
+- **Boards that had no color of their own get one when they come over.** They were all gray. Boards that are here already keep theirs.
+- **After an import, “Tags and categories” says how many came.** For most forums it said 0.
+- **Discord and Telegram (Pro): the field for the bot's token has its full height again.**
+- **A mention at the end of a line counts.** “Thanks @ben”, and then a new line: Ben's name is a link now, and Ben hears about it. Until now a mention needed a space or a sign after it. That goes for the AI helper too.
+- **A yes to someone from another network stays with them.** After you approved their first message, theirs show up at once, also when that discussion is deleted later. Until now they waited again. Removing something of theirs as spam, or blocking them, takes the yes back.
+- **Turning charging off no longer lets people keep paying unnoticed (Pro).** It says how many subscriptions still run, and you choose: let them run or end them. Leaving a group stops the payments also after charging was turned off, and says so.
+- **A refunded or disputed group payment ends access (Pro),** as it does for courses, and the subscription ends too. Win the dispute and someone who paid once is let back in. **Check your webhook in Stripe:** it needs `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`, and a restricted key needs to read charges, disputes and invoices. Admin → Payments says so when something is waiting.
+- **Members are told when their paid membership changes (Pro),** in the bell and by email: when it ends, also when their card failed or it was canceled in Stripe, when they're removed, and when one more payment slipped through.
+- **A refund takes away only what was paid for (Pro).** Someone who was in a group before they paid, or runs it, stays in. Someone you gave a course to, or who had it for free, keeps it. If a course came with a group they've left since and they buy it, they now get in.
+- **Kept out of a group, and paid all the same (Pro)?** When their payment page was still open, nothing is charged again, they hear why, and the payment stands at the top of your list of payers, so you can refund it.
+- **Search finds “the camera” on MariaDB and MySQL.** One very common word, or one of two letters, was enough to find nothing at all: “camera” worked, “the camera” or “my camera” didn’t. Sites on PostgreSQL or with a search engine weren’t affected.
+- **Your own picture at the top right of the admin.** It showed two letters, also when you have one.
+- **The admin doesn't ask an outside website (ui-avatars.com) for your initials anymore.** That website drew those two letters, so on every page of the admin it was told your initials and your IP address. Forumwright draws them itself now, and nothing in the admin comes from another website.
+- **Someone who answers from Mastodon isn't counted as a member anymore.** The home page counted them and showed them among the newest, and they came up when you looked for someone to message, who would never have read it. The admin's Members list has only your own members now; pick **Other networks** under From to see the others. They get no emails either: we would have written to an address that doesn't exist. What they answered, and their page with it, stays as it was.
+
+## 0.1.0-alpha.251
+
+### Security
+
+- **A gap with rights in the course pages is closed.** All versions before this one are affected. Can other people make courses on your site? Then look through **Students** in each course for anybody who shouldn't be there.
+
+### New
+
+- **Every admin page starts with how things stand.** One band at the top, the same size on every page: what's on, what needs you, a few numbers from your own community and the page's main button. It reads well in light and dark, on a phone and right to left. Extensions can use it for their own pages.
+- **An AI helper that answers new questions from your own guides.** It's off until you switch it on in Admin → AI helper, and you pick the tags it answers in. It reads new posts there and replies with links to the guides it used. When it isn't sure, it asks for one detail or brings in a person. At first your staff approve each answer; you can let it post by itself later. Its replies are marked as AI, and members can keep their own posts out of it. You need your own key from an AI company: Anthropic (Claude), OpenAI, Google or Mistral. They bill you directly, and new posts in those tags are sent to them, with members' names, email addresses and passwords taken out as far as we can recognize them. The page shows what an answer costs about. In our own test it was about 2 cents. You set the most it may cost per month, and it stops before it goes over.
+- **Change a post's pictures when you edit it.** Drag them into another order, or use the arrows, take one off, or add more, up to four. A mark says which ones the list shows, so the one you want is really seen there. Nothing happens before you save. You can set the order while writing a new post too.
+- **Go from picture to picture.** Open one in a discussion and move through all the others on the page, from the post and its replies: with the arrows, the arrow keys or a swipe. You see who posted each one, and a link takes you to that post or reply. On a computer there's a row of small pictures too. Your phone's Back button closes the viewer.
+- **Discord and Telegram feel live (Pro).** Where a queue worker runs, what's written here goes out within seconds. Where the scheduler runs all the time (Docker, `schedule:work`), answers from Discord come in within seconds while people talk. With a cron line everything stays once a minute, as light as before. Admin → Networks says which one your site has.
+- **Discord (Pro): when the bot can't see a channel, the page says which permission is missing.**
+- **Moderators see what waits for them.** A number on your picture at the top says how many things wait in Moderation, and a discussion with replies nobody has approved yet says so at the top, for those who may approve them: "1 reply from Discord waits for you". Both follow without reloading the page.
+- **Your notifications open right under the bell.** Mark one as read, or all of them with the check mark at the top. Delete the ones you're done with: Undo is there for seven seconds, and Delete all asks first. On a phone the list slides up from the bottom. The full page has the same buttons.
+- **Looking at your notifications no longer marks them as read.** The number on the bell goes down when you open one, mark it as read or delete it. Emails leave out what you've already seen in the list.
+
+### Changed
+
+- **A post with more pictures than its card shows says so:** “+1” on the last one.
+- The footer's “Powered by Forumwright” leads to the support community now, and whoever may open the admin sees the version beside it. Nobody else can read the exact version anymore, also not on `/nodeinfo`: it told which sites still miss a security update.
+- **Change the direction right in Admin → Networks (Pro).** Click "Both ways" beside Discord or Telegram and pick "Only out" or "Only in", for all its channels or, in the opened row, for one. Each choice says what it does. A network's own page has the same buttons, with a name over every field.
+- **A name inside a quote doesn't notify anyone,** and doesn't call the AI helper. It's still a link, and whoever wrote those words told them already. A name you type outside the quote works as before, and so do replies.
+- **Change a discussion's tags.** Edit has them now: a new main tag, other extra ones, and the prefixes that go with them. Authors can pick the tags they may start a discussion in. Moderators can do it for others. If others have answered in a tag guests can't read, only a moderator can move the discussion.
+- **No more underlines when you point at titles, names and rows.** They change to your site's color instead. Links inside a sentence are always underlined now, so they can be told apart without color.
+- **Delete a tag that's in use.** Admin → Tags asks where its discussions go. They move in the background, a few at a time, and the tag goes away when it's empty. If the new tag is closed to guests, copies on other networks are taken back. When the AI helper answers there, the question says so.
+
+### Fixed
+
+- **People on Mastodon who follow your community or a group see its new discussions now.** They got nothing until now, on GoToSocial neither: both look for a plain boost, and we only sent the kind that Lemmy reads. It works for discussions from this update on. Nobody has to do anything, and older ones aren't sent again. Following a single member always worked. Tried with a real Mastodon and a real GoToSocial.
+- **“Also goes to” looks right again when you start a discussion.** With Discord, Bluesky or another network connected, picking a tag showed bare checkboxes and loose check marks under the text.
+- **Deleting your own discussion takes its title too.** Only the text went; the title stayed on the page, in its address and in link previews. Now the title, pictures, poll and reactions go as well, and the pictures of a deleted reply. What members deleted before is cleaned up in the background after the update.
+- **Courses on MariaDB 10.6 to 10.9: lessons that open some days after joining open now.** There, the day a student joined moved to today with every visit, so those lessons never opened. The update puts each day right.
+- **Search works on SQLite.** It answered with “Server Error” there, in the knowledge base too, and the AI helper couldn't read anything. Now it finds the same as on the other databases. The installer says what SQLite is good for, and how to move to another database later.
+- **Admin → Networks: the roads end at each network.** On a wide screen they started beside your site and ran on under the networks' names.
+- **Discord and Telegram (Pro): opening a channel again starts from now.** After you switched it from "Only out" back to "Both ways", or disconnected a network and connected it again, everything people had written there in between came in at once. After an outage nobody chose, your site still catches up.
+- **Discord (Pro): what's edited or deleted there follows here while a channel is "Only out" too.** Many deletions at once still wait for your answer.
+- **Discord and Telegram (Pro): two tags in one channel each keep their own direction.** Answers came into both when one of them was open.
+- **Discord (Pro): connecting again after a disconnect works with the channels you had.** The test said "This channel isn't connected any more."
+- **Discord (Pro): a discussion from Discord that you deleted for good isn't looked at there anymore.** Your site kept reading its thread for as long as people wrote in it.
+- **Discord and Telegram (Pro): a settings page left open in another tab doesn't undo your changes.** Every change there saved the whole list as that tab still had it.
+- **Discord and Telegram (Pro): you pick which channel the test uses.** It always took the first one. The page now also says when everyone there will see the test.
+- **Admin → Roles gives the role you're editing its room back.** The form was squeezed into a narrow column beside empty space, and lists on the member page and in the access checker were in a typewriter font.
+- **Admin → Networks opens a network only when you click it.** Discord was open by itself every time.
+- **Photos from a phone are the right way up.** Ones taken upright could be posted lying on their side. Photos already posted stay as they are: add them again to turn them.
+- **Knowledge base: a long list of articles beside the one you're reading** looked cut off at the bottom. It now fades where there's more, keeps its heading in place, and opens at the article you're on.
+- **Admin: Enable and Switch off for extensions, and Use, Export and Delete for saved themes, work again.** Pressing them did nothing.
+- **`FW_TRUSTED_PROXIES` in `.env` works.** It was ignored, so behind Cloudflare every visitor could count as one person, and somebody's wrong passwords could lock out everyone. Give the addresses of your proxies, or the word `cloudflare`. The admin's first page names anything in it that can't be used. Docker: also put the new `compose.yaml` in place.
+
+## 0.1.0-alpha.207
+
+### Fixed
+
+- **Links in emails always use your site’s own address**, the `APP_URL` in `.env`, also when your site can be reached under several names. The admin’s first page tells you when you’re on a different address from that one: check it after this update. Links in emails you already sent keep working. The same goes for what search engines, feed readers and other networks get.
+
+## 0.1.0-alpha.206
+
+### New
+
+- **Certificates for your courses (Pro).** Open a course's builder and pick Certificate: choose a layout and a color, sign it, add your logo, and everyone who finishes is given one with their name on it. They can download it as a PDF, share it and show it on their profile, and anyone can check it's real by its number. Members who finished before can fetch theirs from the course's page. Certificates already given never change, and keep working even without Pro.
+
+### Fixed
+
+- **A lesson that isn't open yet can't be marked as done.** The button was hidden, but a direct request still counted, so a course could be finished early.
+- Updating by hand: `php artisan migrate` clears the pages the version before had prepared, so discussions don't show "Server Error" afterwards.
+- **A brand-new site could answer "Server Error" on every page** when several people or bots opened it at the same moment, before the setup: its settings file (`.env`) came out broken. It's now written in one go. Is a site you haven't set up yet stuck like this? Delete its `.env` file and reload the page.
+- **Docker: Admin → Updates knows its version.** It said "This copy: development" and kept offering the version you already had.
+
+## 0.1.0-alpha.201
+
+This update closes several security holes: in imports, in the admin, and in places members can reach. Please update soon.
+
+### Check after the update
+
+- **Imported a forum before?** Look at the tags the dashboard lists, and at who has the Moderator and Admin roles.
+- **Did someone edit a long imported post** (over about 3,000 words)? Its end may be gone. Your old forum or an earlier backup still has it.
+- **An import that stopped halfway?** Open Admin → Import and press **Carry on**.
+- **Deleted or moved a closed tag that had tags inside, or have tags three levels deep?** Check who can see those in Admin → Tags.
+- **Added a role and then saved a staff-only tag?** Check who can see it.
+- **Does an extension set its own rules for a role in a staff-only tag?** This update resets those; set them again.
+- **Gave a role "Open the admin"?** Decide under Roles whether it may also "Change the site's settings".
+- **Took "Edit and delete their own posts" or "Report posts to moderators" away from a role?** That counts from now on.
+- **Does your community talk with the fediverse?** Look through the answers from other servers, and remove any that weren't meant for everyone.
+- **Did someone else give you your SVG logo?** Upload it again, so it's cleaned.
+- **Ever thought somebody else had your password?** Change it now: that signs out every other device.
+
+### Before you update
+
+- During this update a visitor may see an error page for a moment. Reloading a little later is enough. Later updates show the maintenance page all the way through.
+- **Very big communities on 0.1.0-alpha.120 to alpha.124:** if your host cuts off slow pages, the one-click update may put your old version back while it prepares the database. Nothing is lost, and your site keeps working. If that happens, update by hand with the steps in the install guide. This version fixes it for every update after.
+- Members who had already turned off sharing have their earlier posts taken back from other servers in the first hour after the update. They weren't shown the new warning about this, so you may want to tell them first.
+- **The update page says "Call to undefined function set_time_limit()", or a backup says "Undefined array key 0"?** Update by hand once, with the steps in the install guide. After that, one click works.
+- **Did you pick a font** under Appearance or in the theme editor? It wasn't loaded until now, so your site's text changes with this update.
+
+### Security
+
+- **An import keeps private areas private.** Until now, tags, forums, categories and spaces that guests couldn't read on your old community came over open to everyone, from Flarum, phpBB, XenForo, Discourse and Circle alike. Now only admins see them at first, and you decide who else may. The import page names them before it starts, and at the end each has a button to let moderators in too. If the old community doesn't clearly say that guests can read an area, it counts as private. Discussions that an earlier import left open close when you run it again; the page says how many first. **Did you import with an earlier version?** After the update, the dashboard lists the tags to check. Nothing changes on your site by itself; if you run the import again first, it moves what was private into tags only admins can see.
+- **Moderators of one forum don't become moderators of your whole site.** An import from XenForo or Circle gave everyone who looked after one forum or space there the Moderator role here, and XenForo admins with a few permissions the Admin role. Now only those who had it for the whole community get it, and the import page names the others. **Did you import from one of these before?** Look through the members with these roles under Roles. The import doesn't take a role away.
+- **A tag can be for admins only.** The new choice is beside Staff in a tag's permissions. Reports about posts in it go to admins only as well.
+- **Reports no longer show the wrong private message.** For a report on a post or a reply, Admin → Reports showed moderators the start of a private message that happened to have the same number, or said "The message is gone." It shows the reported post now, with a link to it.
+- **Nobody else can finish your setup.** A new site first asks for a code that only you can see, in your site's `storage` folder. Until now, whoever opened the address first could finish the setup and become the owner. The one-line install shows an address with the code in it.
+- **Forumwright tells you when strangers can open your files.** On some hosts a domain points at the main folder, and anyone could read your settings and database password. The setup checks it, and your site asks itself once a week: you see it under Your site in the admin, with what to do.
+- **A new password signs out every other device.** You get an email about it too, with what to do if it wasn't you. New under Settings → Email and password: change your password while you're signed in. When this update is in, change yours if you ever thought somebody else had it.
+- **A password from your old forum stops working when you choose a new one.**
+- **Nobody can keep guessing one account's password.** After 20 wrong ones in 15 minutes that account waits, from whatever address they come. A browser you signed in with before has a count of its own, so a stranger can't lock you out. No email on your site? `php artisan forumwright:reset-link you@example.com` shows a link to choose a new password.
+- **Signing in asks for your authenticator code.** If you set up an authenticator app for the admin, the site's own sign-in page asks for its code too, or for one of your recovery codes. "Keep me signed in" works as before. Lost both? See "I lost my authenticator app" in the install guide.
+- **Opening the admin and changing the site's settings are two permissions now.** The Admin role keeps both. If you gave another role "Open the admin", it no longer opens the settings pages until you also allow "Change the site's settings" under Roles. Updates, like Backups, are the owner's. Nobody but an owner can give others what they can't do themselves: not by allowing it, by lifting a Never, by handing out a role that can, or by opening a tag that's closed to them. Changing a member's email address and managing other people's groups need "Change the site's settings" too.
+- **Tags inside a closed tag stay closed when that tag goes.** Deleting it, moving one out of it, or having tags three levels deep, as imported forums do, could open them to everyone. They now keep who can see them, start discussions and reply until you choose something else. Did you ever delete or move a staff-only or members-only tag that had tags inside, or import a forum with areas three levels deep? Check who can see those in Admin → Tags.
+- **Titles in closed places stay there.** The Muted page under Settings could show a member the title or name of something they can't open: a discussion in a staff-only tag or a private group, one waiting for approval or hidden, or the tag or group itself. So could reporting a discussion, a course lesson that isn't out yet, notifications, and answers sent by email that wait for a yes. All of them check again each time now. What you muted and can't open anymore stays in the list without its name, so you can still unmute it. There's nothing to repair: just update. We can't tell whether anyone saw such a title.
+- **A tag's feed shows only what visitors can read.** A discussion in a closed tag that also carried an open tag as an extra was in that open tag's feed, with its title and first lines.
+- **Letting a member's role run out sooner counts as taking it away.** Only people who may take a role away can shorten it, and the last owner's role can't end by itself.
+- **"Edit and delete their own posts" and "Report posts to moderators" count now.** Those two did nothing: whatever you set under Roles, everyone could. If you once took one away from a role, it takes effect with this update. Private messages and profiles can always be reported.
+- **Import and Payments are the owner's.** Other admins no longer see them. A saved import password is only used for the server, database and login it was saved for.
+- **Private files stay private.** Upload fields in the admin accept only new files, or the picture that's saved already. Files that aren't meant for the web, such as backups, have no web address, and new backups get names nobody can guess.
+- **Erasing an account erases all of it.** A member's own words, details, files, sign-ins, devices and settings go, and so does what moderators wrote about them. Their paid memberships are canceled in Stripe, and that is tried again until Stripe confirms it. Settings → Your data says what goes and what stays before anyone presses the button. If they own a group, its longest-serving moderator takes over and is told.
+- **Private answers from the fediverse stay private.** When someone on Mastodon or another server answered a discussion for their followers only, or only for the people they mentioned, everyone could read it here. Now only answers meant for everyone come in; the others are never saved. We can't tell which of the answers you already have were private, because that wasn't kept. If your community talks with the fediverse, look through the answers from other servers and remove any that weren't meant for everyone.
+- **Push notifications are only sent to public addresses** (Pro).
+- **One bad post can't stop an import.** A post made to use up the server's memory is converted like any other now, and one whose formatting really can't be read comes over as plain text. The import page lists those.
+- **A site never opens on half a database.** If an update failed and the database then couldn't be put back in full (a full disk, or a host that stopped it), the site opened anyway and the page said all was well. It now stays closed, names the backup everything is in, and tries again from it. The same goes for a restore you start yourself. Nothing opens it by mistake meanwhile, and its page has a “Try again now” button.
+- **Losing the moderator permission closes staff-only tags at once.** A role that could no longer moderate posts could still read and post in staff-only tags until each tag was saved again. Tags follow the role right away now, and this update puts right any that were left behind. If an extension added its own rules for a role to a staff-only tag, this update resets those.
+- **Staff-only tags stay staff-only.** After you added a role, a staff-only tag showed as "Members" in the admin, and saving it opened it to members. If you added a role and then saved a staff-only tag, check who can see it in Admin → Tags.
+- **Uploaded logos and custom CSS are cleaned.** An SVG logo keeps only its drawing. Logos you uploaded before stay as they are: upload an SVG again if someone else gave it to you. Custom CSS can't bring in other stylesheets.
+
+### New
+
+- **A knowledge base.** Write articles with numbered steps, notes, warnings, tables, colored code, and a second picture for dark mode. Group them in sections, and choose who can read each one: everyone, members, staff or admins. Drafts save themselves, earlier versions can be put back, and readers say whether an article helped. Search finds articles too, above the posts, and each person only finds what they may read. It's under Knowledge base in the admin, and people see it once you publish something.
+- **Pro: Discord and Telegram.** Connect your own bot under Networks in the admin and pick which tag goes to which channel or group. New public discussions go there under the member's name, and what people answer there comes back, marked with where it's from. Edits and removals follow both ways. Each member is asked first: nothing of theirs goes there until they say yes. A moderator can check someone's first message, block them, or remove everything they wrote.
+- **Search has filters.** Narrow results by tag, by who wrote it and by date. On a phone they open under the tabs. Results show who wrote each one and how many replies it has.
+- **Pro: bring your own search engine.** Connect OpenSearch, Elasticsearch or Typesense under Search in the admin. Members get results as they type, typing mistakes are put right, and they can filter by group and by answered questions. The page tests the connection, builds the index in short runs from the one-minute cron job, and shows how it's doing. If the engine stops answering, search goes back to the database by itself, and the cron job turns the engine on again once it answers. If your cron job has stopped, search stays on the database for up to a day after such a failure: everything is still found, but typing mistakes aren't put right. From the command line, `php artisan forumwright:search-engine` connects one, says how it's doing, and goes back to the database. The engine gets a copy of every post and reply, private groups included, so only the owner can connect one. Private messages are never sent.
+- **Tags inside tags are easy to find.** A tag's page lists the tags directly inside it, and its path leads back up, however deep they go. The page and the number beside a tag include everything below it. When you choose a tag, on a phone or for a new discussion, it says which tag it's inside.
+- **Reactions, and they're alive.** Hover or press React on a post or a reply and eight little characters stand ready: they watch your pointer, and the one you pick jumps into the post. One reaction each, changed or taken back any time.
+  - **A big one a day.** Hold a reaction until the ring closes, then let go.
+  - **React to exact words.** Select a few words in a post and react to just those. Others can join in, and when the author edits those words away, the reactions on them go too.
+  - **On a phone,** press React, slide, and let go. By keyboard: Enter, the arrows, Enter, and hold Enter for a big one. If your device asks for less motion, everything stays still.
+  - Rest on a number to see who. The author gets one notification for all of them, with its own switch in the notification settings.
+  - Upvotes stay beside them: upvotes say what's useful and decide the order, reactions say how it felt.
+  - Admin → Reactions picks which ones your members get (up to 8), and turns the big ones, the exact words, or all of it off.
+- **Everything is in the popup when you select text.** Turn a line into a heading, a list, a checklist, a quote or code, add underline, and type a link right there. On phones and tablets it sits above the keyboard.
+- **Checklists.** Lines with a box you can tick, in posts, replies and lessons. Type `/check` or use the popup.
+- **Highlighting (Pro).** A marker in yellow, green, blue and pink. The colors stay readable in light, dark and your own theme. If Pro ends, everything already highlighted stays.
+- **Reply by email.** Members answer a notification from their inbox, and it's in the discussion, under the reply it answers, with their pictures and without the quoted text. Turn it on in Admin → Email → By email: any mailbox (IMAP), Postmark, Mailgun, Amazon SES or Mailwright, and a test shows whether replies arrive. Email goes up at once only when it really came from the member's own address. Anything else waits, and the member says whether it was them. Postmark, Mailgun and Amazon SES are new here: some replies may wait for a yes even when all is well, so tell us if yours do. Each discussion gets its own email, and a mail app keeps them in one conversation.
+- **Start a discussion by email (Pro).** Write to the community's address, or to a tag's own. With a mailbox, it goes up at once when your mail server checks DMARC and the sender passes; otherwise the member confirms it first.
+- **Set up email in the admin.** Admin → Email, for the owner: pick your web host's mail, Postmark, Mailgun, Amazon SES or Mailwright, and send yourself a test that shows every step, with a plain reason when one fails. It looks up SPF, DKIM and DMARC on your domain and gives you the exact record to add. The installer has the same step, and you can skip it. A site that is set up in `.env` keeps working as it is.
+- **Emails stop going to addresses that don't exist.** We learn it from your mail server or from the sending service's bounce reports. The member is asked for a new address, and you can write to them again with one click. People who mark an email as spam stop getting digests and notifications, and still get password emails. Admin → Email shows what was sent, what bounced and who was stopped.
+- **Members can change their email.** Settings → Email, with their password, and a link to the new address before anything changes. The old address is told. An owner or admin can change it for someone who can't sign in any more.
+- **Posts that stop being public are taken back.** When someone turns off sharing, deletes a post or their account, or a group goes private, the servers that got a copy are asked to delete it.
+
+### Faster
+
+- **Big communities open quickly.** With 10,000 members and a million posts and replies, the front page, the feed, profiles, search and the moderation queue took from half a second to over a minute. Pages now take about a tenth of a second, and search under half a second. The update prepares your posts for this once: seconds on most sites, a minute or two on a very big one.
+- **Notification emails go out in short batches,** so a thousand digests due at the same moment no longer hold up everything else on shared hosting. Whoever has waited longest goes first, so everyone gets theirs even when mail is slow.
+
+### Fixed
+
+- **Imports started in the admin run to the end.** One that needed more than about 40 seconds stopped there, while the page kept saying it was running. If yours did, open Admin → Import after the update and press **Carry on**: it goes on where it stopped and brings nothing twice.
+- **Very long posts come over too.** On MySQL and MariaDB, one post over 64 KB stopped an import for good. They now come over in full; the longest ones as plain text, and the import page lists those. Their authors can edit them too.
+- **Editing a long imported post no longer cuts it.** The editor cut a post at 20,000 characters (about 3,000 words) when it opened. So if someone edited and saved a longer imported post, everything after that may be gone. The old forum still has the full text, and so does a backup from before that edit. Posts nobody edited are whole.
+- A tag three levels deep, as an imported forum can have, can be edited in the admin again.
+- The path above a discussion and the search results no longer name a tag that's closed to you.
+- The tag card beside a discussion says what the tag is about. The number it had counted closed discussions too.
+- **A backup that was cut off while you copied it** no longer breaks Admin → Backups, the nightly backup's clean-up or the last step of an update. It's in the list with its name, and says that it can't be opened. One your browser renamed, like "… (1).zip", says which name it needs.
+- **Restored a backup without the old site's `APP_KEY`?** Admin → Backups now shows how to put the old key beside the new one, so everything can be read again and nobody is locked out, and what's left to do if you don't have it; it stays there until that's done. A button there makes new keys for the fediverse and push notifications once the old one is gone for good. Until then nothing breaks: a member's account can always be erased, other servers still find your members, and the notification settings open.
+- **Moved your site and nobody gets in?** Without the old site's `APP_KEY`, authenticator codes can't be checked, and signing in showed an error page. Now it says what to do, `php artisan forumwright:reset-authenticator you@example.com` works then too, and Admin → Backups tells you to copy the key before you need it.
+- **The ··· menu of a short discussion shows all of its entries.** The end of it was cut off, with Report and Delete in it.
+- **"Open member" in Moderation opens the member** instead of a "not found" page.
+- **On Docker, the Updates page no longer promises a backup and an undo** that Docker updates don't have.
+- **The import page opens after an import.** It showed an error as long as imported members hadn't signed in yet, so nobody could invite them or run it again.
+- **Long names and descriptions no longer stop an import.** A category with a description over 255 characters, or a name over 60, ended it.
+- **Docker: starting or updating the containers together no longer makes one of them fail.** Each keeps its compiled pages to itself; they used to share one folder and could delete each other's.
+- **Suspended members read why.** The reason you give when suspending someone now shows when they try to sign in, as its field always said.
+- **No Join button while sign-ups are closed.** It led to an error page. The sign-up page now says so in plain words.
+- **A new site says which folder it can't write to.** It was an empty error page.
+- **Backups, digests and clean-ups run on every host.** When your host runs cron jobs every 5 or 15 minutes only, most daily and hourly tasks were skipped. A missed one now runs at the next turn, once. The admin shows the whole line to add, with your site's folder in it.
+- **The setup tells MySQL and MariaDB apart by itself.** Picking the wrong one stopped it at the last step, with half of the tables made.
+- **The setup says when MySQL can't be used** because `pdo_mysql` is off, and the one-line install also shows your server's number, for when its name doesn't open.
+- **The admin shows the version you really have.** It said 0.2.0-alpha.
+- **Runs on PHP 8.3 again.** The download said it needs PHP 8.3 or newer, but stopped with an error on anything older than 8.4.1. It runs on 8.3 now, and every change is tested there. If a server's PHP is too old, the site says so on a plain page, and so do scheduled tasks, instead of showing an error.
+- **A member's download is complete.** It now has everything the site keeps about them: privacy settings, roles, sign-ins, connections, groups, courses, reactions, notifications, polls, reports they sent, what went to other networks, their cover and certificate pictures, and (Pro) what they paid for. A README says what's in each file, what isn't and why. A member with many thousands of posts no longer needs hundreds of megabytes of memory.
+- **An erased member's @handle isn't given to someone else**, so old mentions never point at a stranger. The owner can free one under Admin → Members. This starts with accounts erased after this update.
+- Extensions: say where your tables are in the member's download (`inDownload` / `notInDownload` in `Extend\PersonalData`) and add your file with the `ExportingAccount` event.
+- **The fonts you pick are the fonts people see.** A font chosen in Admin → Appearance, or in the theme editor (Pro), was never loaded, so visitors got their device's own. Pages now load the chosen fonts from your own site, with Polish, Turkish, Vietnamese, Russian and Greek letters where the font has them; the admin says where it doesn't. If you picked Editorial, Friendly or a font in the theme editor, your site's text changes with this update. If you never did, nothing changes: the default is each device's own font, now called that, and Instrument Sans is a choice of its own.
+- **Updates in the browser finish on big communities.** Many hosts give up on a page that says nothing for a minute. The last step now keeps the connection awake while the database is brought up to date, and if the host gives up anyway, the update page waits for it to finish. A database update that's cut off can simply be run again.
+- **Updates and backups work on hosts that switch off `set_time_limit`.** The page stopped with "Call to undefined function set_time_limit()". If you see that message, update by hand once; after that, one click works.
+- **A picture missing from the build no longer stops a page.** If you update by hand and `public/build` is still the old one, pages with reactions show without the pictures instead of an error. Replace `public/build` together with the code.
+- **A backup of a site with extensions can be restored,** also when an extension's files are gone.
+- **Restoring a backup from an older version brings its database up to date.** It used to stay as old as the backup, and pages that needed the newer one failed.
+- **After a restore, Admin → Backups says so.** A restore signs you out, so its message was never seen. It also tells you when a backup from another server still needs that server's `APP_KEY`.
+- **Paying again for a group never leaves two subscriptions running** (Pro). The one before is ended in Stripe, even when Stripe was down when the member left. Admin → Payments shows any that are still being canceled. An old payment page no longer lets anyone back in.
+- **Undo gives you a working site again.** After undoing an update, pages could stay on "Server Error", because the previous version kept using pages the newer one had prepared. This can happen in every version up to 0.1.0-alpha.124, and then nobody can sign in either. They're made again now. Did it happen to you? Delete everything inside `storage/framework/views` (not the folder itself) and wait two minutes. Nothing of yours is in there.
+- **An update or undo that's cut off halfway leaves your site whole.** If the disk fills up, a file can't be moved or the server stops PHP, the old files go back in place before the site opens again. If that can't be done either, the site stays closed, and the update's page goes on from there when you reload it. A new update can't start before the last one is finished.
+- **Updates work on hosts whose disk has no file locks.** There, the update page would have said "already at work" forever.
+- **Visitors see the maintenance page all through an update or an undo.** On hosts that keep PHP's old code in memory, they could get an error page for a moment.
+- **A failed first step no longer leaves your site in maintenance.** Maintenance starts only when the files are swapped.
+- **A notification keeps the time it happened.** Opening your notifications, or getting them by email, changed the time on all of them to that moment.
+- **The sitemap works for any size of community.** A very big one ran out of memory on small hosting. It now comes in parts, and lists every public discussion instead of the newest 50,000.
+- **Backups work when your database user can see other databases.** On MySQL and MariaDB the backup stopped with "Undefined array key 0", and so did one-click updates, which make a backup first. Nothing was changed or lost. If you're on 0.1.0-alpha.120 and see that message, update by hand once, or give your site a database user of its own.
+- **Using the site a lot no longer locks you out of your settings.** Votes, live updates and searches counted toward the limit on changing your email address, downloading your data or erasing your account, so those could answer "Too many requests" for a minute.
+- **Right-to-left sites:** the / menu and the list of people to mention open at your cursor.
+- **The number on Messages sits on its icon,** like the one on the bell. In dark mode both are easier to read.
+- **Small phones:** the header no longer runs past the edge of a 360-pixel screen when you're signed in.
+- **The settings tabs no longer cut off the first one,** and all settings pages are the same width.
+- **One-click updates finish.** The last step was turned away by the site's own maintenance page, so an update put the old version back. On many hosts PHP also kept running the old version for a while after the files were changed. Both are fixed, also for sites updating from an earlier version. If an update does fail, the site you had keeps working.
+- **The plain-text half of emails reads well.** It showed stars, backslashes and brackets in mail apps that don't show HTML.
+- **A picture that's too large for your server's memory is refused.** It used to end in an error page.
+- **Approved posts now reach people.** When a moderator approves a post or reply that was waiting, everyone it mentions or answers is told, it appears on open pages, its links get previews, and it goes out to the fediverse and Bluesky if its author shares there. It is dated when it was approved, so it isn't buried under what was posted while it waited. Posts approved before this update stay as they are, and nobody is told about them now.
+- **The timeline on a profile is readable for any career.** Long stretches with nothing in them fold into a short break, so a current job is no longer a sliver at the edge. Names that don't fit in a bar sit beside it, and the years line up with the bars.
+- **A reply waiting for a moderator no longer moves its discussion up.** It isn't counted in the number of replies either, until it's approved. One that is turned down never counts, and leaves no "removed" note behind for readers.
+- **Moderators only see and decide what they're trusted with.** Someone who may only moderate members could also keep or remove posts, and read held posts and reported private messages, in the moderation queue. Posts, replies and messages now need "Approve, hide and move posts"; members and reported profiles need "Approve, warn and suspend members". The queue can no longer be used to suspend someone who isn't waiting for approval or who ranks above the moderator.
+- **A moderator who is blocked in a tag or group no longer sees what's reported or waiting there.** That goes for the moderation queue, its number, past decisions and Admin → Reports.
+- **The moderation queue opens again when someone is waiting for approval.** It showed an error page as soon as a new member was in it.
+- **Reported profiles can be closed in the moderation queue.** They showed as gone, without a way to decide on them.
+- **A stopped background worker no longer holds everything up for a day.** When a host ends it the hard way, the next one starts within 15 minutes. The same goes for email digests and the other regular jobs: they're back within minutes, or a couple of hours for the nightly clean-ups. Jobs that take long are never done twice.
+- **The typing dots move on the Messages page too.**
