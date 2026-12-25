@@ -7,41 +7,49 @@ use Forumwright\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rules\Password as PasswordRule;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Layout('forumwright::layouts.app')]
+#[Layout('forumwright::layouts.app', ['door' => true])]
 #[Title('Choose a new password')]
 final class ResetPassword extends Component
 {
     #[Locked]
     public string $token = '';
 
+    #[Locked]
     public string $email = '';
+
+    /** The link has run out or was used. Said the same when nobody has that address. */
+    #[Locked]
+    public bool $late = false;
 
     public string $password = '';
 
     public function mount(string $token): void
     {
         $this->token = $token;
-        $this->email = (string) request()->query('email', '');
+        $email = request()->query('email');
+        $this->email = is_string($email) ? strtolower(trim($email)) : '';
+        $user = $this->email === '' ? null : Password::getUser(['email' => $this->email]);
+        $this->late = $user === null || ! Password::tokenExists($user, $token);
     }
 
     public function resetPassword(): mixed
     {
         $this->validate([
-            'email' => 'required|string|email|max:255',
             'password' => ['required', 'string', PasswordRule::min(10), 'max:1000'],
-        ]);
+        ], ['required' => __('forumwright::auth.fill_in'), 'password.min' => __('forumwright::auth.password_short')]);
         $status = Password::reset(
-            ['email' => strtolower(trim($this->email)), 'password' => $this->password, 'token' => $this->token],
+            ['email' => $this->email, 'password' => $this->password, 'token' => $this->token],
             fn (User $user, string $password) => app(NewPassword::class)->set($user, $password),
         );
-        if ($status !== Password::PASSWORD_RESET) {
-            throw ValidationException::withMessages(['email' => __($status)]);
+        if ($status !== Password::PASSWORD_RESET) { // it ran out while they were choosing
+            $this->late = true;
+
+            return null;
         }
         session()->flash('status', __('forumwright::auth.password_reset'));
 

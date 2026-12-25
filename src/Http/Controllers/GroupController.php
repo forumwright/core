@@ -68,8 +68,8 @@ final class GroupController extends Controller
     public function show(Request $request, Group $group, GroupAccess $access): View|RedirectResponse
     {
         // A course's own group has no page of its own: it is the course.
-        if ($group->course_id !== null && ($course = Course::query()->find($group->course_id)) !== null) {
-            return redirect()->to($course->url());
+        if ($group->course_id !== null) {
+            return redirect()->to(Course::query()->findOrFail($group->course_id)->url()); // none: the course is being deleted
         }
         $viewer = $request->user() instanceof User ? $request->user() : null;
         $tab = in_array($request->query('tab'), ['posts', 'members', 'about', 'manage'], true) ? (string) $request->query('tab') : 'posts';

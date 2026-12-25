@@ -20,6 +20,8 @@ use Forumwright\Mail\Delivery;
 use Forumwright\Members\Anonymizer;
 use Forumwright\Members\Connections;
 use Forumwright\Members\EmailAddress;
+use Forumwright\Members\Payers;
+use Forumwright\Members\Zones;
 use Forumwright\Messaging\Messenger;
 use Forumwright\Models\Role;
 use Forumwright\Models\User;
@@ -50,6 +52,8 @@ final class MemberConsole extends Page
     public string $giveUntil = '';
 
     public string $suspendReason = '';
+
+    public bool $endPayments = false;
 
     public string $trustLevel = '0';
 
@@ -121,7 +125,7 @@ final class MemberConsole extends Page
 
             return;
         }
-        $until = $this->giveUntil !== '' ? Carbon::parse($this->giveUntil)->endOfDay() : null;
+        $until = $this->giveUntil !== '' ? app(Zones::class)->dayEnds($this->giveUntil) : null;
         if ($until !== null && $until->isPast()) {
             $this->addError('giveUntil', 'Pick a date in the future, or leave it empty.');
 
@@ -215,8 +219,18 @@ final class MemberConsole extends Page
 
             return;
         }
-        $this->act(fn () => MembersResource::suspend($this->record, mb_substr($reason, 0, 500)), 'Suspended.');
+        $this->act(fn () => MembersResource::suspend($this->record, mb_substr($reason, 0, 500), $this->endPayments), 'Suspended.');
         $this->suspendReason = '';
+        $this->endPayments = false;
+    }
+
+    /** Suspended a while ago, and still paying. */
+    public function endMemberships(): void
+    {
+        $this->act(function () {
+            abort_if($this->record->suspended_at === null, 403);
+            app(Payers::class)->end($this->me(), $this->record);
+        }, 'Their memberships ended.');
     }
 
     public function unsuspend(): void
@@ -382,7 +396,7 @@ final class MemberConsole extends Page
     private static function describe(string $action, array $d): string
     {
         return match ($action) {
-            'member.role_give' => 'Given the '.($d['role'] ?? '?').' role'.(! empty($d['expires_at']) ? ' until '.Carbon::parse($d['expires_at'])->isoFormat('LL') : ''),
+            'member.role_give' => 'Given the '.($d['role'] ?? '?').' role'.(! empty($d['expires_at']) ? ' until '.Zones::atSite($d['expires_at'])?->isoFormat('LL') : ''),
             'member.role_take' => 'The '.($d['role'] ?? '?').' role was taken away',
             'member.trust' => 'Trust level set to '.($d['level'] ?? '?').(! empty($d['locked']) ? ' (locked)' : ''),
             'member.suspend' => 'Suspended: '.($d['reason'] ?? ''),

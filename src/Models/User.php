@@ -11,6 +11,7 @@ use Filament\Panel;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Database\Factories\UserFactory;
 use Forumwright\Helper\Setup;
+use Forumwright\Mail\Owed;
 use Forumwright\Members\Avatars;
 use Forumwright\Settings\Settings;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -48,6 +49,8 @@ use Illuminate\Support\Str;
  * @property int $banner_focus
  * @property Carbon|null $last_seen_at
  * @property string|null $locale
+ * @property string|null $time_zone read it through Members\Zones: this server may not know the name
+ * @property bool $time_zone_fixed they chose it: not asked again when their device is somewhere else
  * @property int $followers_count
  * @property int $following_count
  * @property int $trust_level
@@ -94,11 +97,13 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         'show_online' => true,
         'online_to' => 'everyone',
         'ai_posts' => true,
+        'time_zone' => null,
+        'time_zone_fixed' => false,
     ];
 
     protected $fillable = ['handle', 'display_name', 'email', 'password', 'bio', 'locale'];
 
-    protected $hidden = ['legacy_password', 'password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes', 'email', 'pending_email', 'email_problem', 'email_problem_kind', 'email_problem_said', 'email_problem_at'];
+    protected $hidden = ['legacy_password', 'password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes', 'email', 'pending_email', 'email_problem', 'email_problem_kind', 'email_problem_said', 'email_problem_at', 'time_zone', 'time_zone_fixed'];
 
     /** A new member starts with the site's defaults for who may message them and see them online (Admin → Connections). */
     protected static function booted(): void
@@ -144,6 +149,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'show_online' => 'boolean',
             'trust_locked' => 'boolean',
             'ai_posts' => 'boolean',
+            'time_zone_fixed' => 'boolean',
             'awaiting_approval_at' => 'datetime',
             'followers_count' => 'integer',
             'following_count' => 'integer',
@@ -155,6 +161,17 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     protected static function newFactory(): UserFactory
     {
         return UserFactory::new();
+    }
+
+    /** Both go through Mail\Owed: when the mail server says "not now", they're sent later. */
+    public function sendEmailVerificationNotification()
+    {
+        app(Owed::class)->send($this, Owed::CONFIRM);
+    }
+
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token)
+    {
+        app(Owed::class)->send($this, Owed::RESET, token: $token);
     }
 
     public function getRouteKeyName(): string
@@ -188,6 +205,23 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function scopeActive(Builder $query): void
     {
         $query->whereNull('suspended_at')->whereNull('anonymized_at');
+    }
+
+    /** Until somebody approves them, only they themselves and whoever may do that know them. */
+    public function showsTo(?User $viewer): bool
+    {
+        return $this->awaiting_approval_at === null || ($viewer !== null && ($viewer->is($this) || $viewer->can('moderate.members')));
+    }
+
+    /**
+     * Members to show around: their address is confirmed, and nobody still has to approve them. With active(), nobody who's
+     * suspended or has erased their account either.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeArrived(Builder $query): void
+    {
+        $query->whereNotNull('users.email_verified_at')->whereNull('users.awaiting_approval_at');
     }
 
     /**

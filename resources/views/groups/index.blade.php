@@ -1,7 +1,7 @@
 @php $siteName = (string) app(\Forumwright\Settings\Settings::class)->get('site.name', config('app.name')); @endphp
 @extends('forumwright::layouts.app', [
     'title' => __('forumwright::groups.groups'),
-    'description' => __('forumwright::groups.find_help', ['count' => $groups->count(), 'site' => $siteName]),
+    'description' => trans_choice('forumwright::groups.find_help', $groups->count(), ['site' => $siteName]),
     'canonical' => route('forumwright.groups'),
     'wide' => true,
 ])
@@ -13,7 +13,7 @@
             <div class="min-w-0 flex-[1_1_26rem]">
                 <p class="text-[13px] font-bold tracking-[.1em] text-[#9fb7ec] uppercase">{{ __('forumwright::groups.groups') }}</p>
                 <h1 class="mt-1.5 text-4xl font-extrabold leading-tight text-white">{{ __('forumwright::groups.find_title') }}</h1>
-                <p class="mt-2.5 text-[17px] text-[#c9d3e6]">{{ __('forumwright::groups.find_help', ['count' => $groups->count(), 'site' => $siteName]) }}</p>
+                <p class="mt-2.5 text-[17px] text-[#c9d3e6]">{{ trans_choice('forumwright::groups.find_help', $groups->count(), ['site' => $siteName]) }}</p>
                 <form method="GET" action="{{ route('forumwright.groups') }}" role="search" class="mt-5 flex max-w-xl items-center gap-2.5 rounded-2xl bg-white p-1.5 ps-4 shadow-[0_10px_30px_rgba(0,0,0,.25)]">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5a6474" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
                     <label for="gq" class="sr-only">{{ __('forumwright::groups.search') }}</label>
@@ -22,7 +22,7 @@
                 </form>
             </div>
             <div class="flex flex-wrap gap-3">
-                <div class="min-w-32 rounded-2xl border border-white/20 bg-white/10 px-4 py-3.5"><p class="text-2xl font-extrabold">{{ number_format($totalMembers) }}</p><p class="mt-0.5 text-[13px] text-[#c9d3e6]">{{ __('forumwright::groups.members_in_groups') }}</p></div>
+                <div class="min-w-32 rounded-2xl border border-white/20 bg-white/10 px-4 py-3.5"><p class="text-2xl font-extrabold">{{ number_format($totalMembers) }}</p><p class="mt-0.5 text-[13px] text-[#c9d3e6]">{{ trans_choice('forumwright::groups.members_in_groups', $totalMembers) }}</p></div>
                 @if ($canCreate)
                     <a href="{{ route('forumwright.groups.create') }}" class="flex min-h-16 items-center rounded-2xl bg-white px-5 font-extrabold text-[#14254a] no-underline shadow-lg">+ {{ __('forumwright::groups.start_one') }}</a>
                 @endif

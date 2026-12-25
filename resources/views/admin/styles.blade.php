@@ -251,6 +251,13 @@
 .fwa-bsky-switch[aria-checked=true]{background:var(--primary-600)}.fwa-bsky-switch[aria-checked=true] span{inset-inline-start:21px}
 .fwa-bsky :is(a,button):focus-visible{outline:3px solid var(--primary-500);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.fwa-bsky-switch span{transition:none}}
+/* On an extension's page: Extensions › Badges, and its other pages. */
+.fwa-way{display:flex;flex-direction:column;gap:10px;margin-block:20px -14px;min-width:0}.fwa-way>nav:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:0 9px;font-size:14.5px;color:var(--fwa-muted)}
+.fwa-way>nav:first-child a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary-600);font-weight:650;text-decoration:none}.dark .fwa-way>nav:first-child a{color:var(--primary-400)}.fwa-way>nav:first-child span{overflow-wrap:anywhere}
+.fwa-way-tabs{display:flex;flex-wrap:wrap;gap:8px}.fwa-way-tabs a{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:0 17px;border:1px solid var(--fwa-line);border-radius:999px;background:var(--fwa-card);color:var(--fwa-text);font-weight:650;font-size:14px;text-decoration:none}
+.fwa-way-tabs [aria-current]{background:var(--fwa-text);color:var(--fwa-card);border-color:transparent}.dark .fwa-way-tabs [aria-current]{color:#111827}.fwa-way-n{display:grid;place-items:center;min-width:22px;height:22px;padding-inline:6px;border-radius:99px;background:#ffc857;color:#241800;font-size:12px;font-weight:800}
+.fwa-way a:focus-visible{outline:3px solid var(--primary-500);outline-offset:2px;border-radius:99px}
+@media (max-width:640px){.fwa-way-tabs{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:3px 16px;scrollbar-width:none}}
 </style>
 <script>Object.assign(document.documentElement.dataset,{fwOk:'OK',fwCancel:'Cancel',fwSure:'Are you sure?'})</script>
 @vite('resources/js/admin.js')

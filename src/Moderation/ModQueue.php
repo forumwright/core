@@ -159,15 +159,46 @@ final class ModQueue
         return ['last' => (int) ($r->last ?? 0), 'waits' => $n === 0 ? null : ['n' => $n, 'first' => (int) $r->first, 'via' => (int) $r->outside === $n && $r->one === $r->other ? $r->one : null]];
     }
 
+    /**
+     * What any change of what waits shows in, wherever it is: for the one question of a live check, which signs it and tells nobody.
+     *
+     * @return array<string, QueryBuilder>
+     */
+    public static function signs(): array
+    {
+        $out = [];
+        foreach ([
+            'reports' => fn () => DB::table('reports')->where('status', 'open'),
+            'held_posts' => fn () => DB::table('posts')->where('hidden_reason', self::HELD),
+            'held_replies' => fn () => DB::table('replies')->where('hidden_reason', self::HELD),
+            'asking' => fn () => DB::table('users')->whereNotNull('awaiting_approval_at'),
+        ] as $name => $rows) {
+            $out[$name] = $rows()->selectRaw('count(*)');
+            $out[$name.'_which'] = $rows()->selectRaw('sum(id)');
+        }
+
+        return $out;
+    }
+
     /** How many things wait that this person may decide. */
     public function count(User $viewer): int
     {
         $held = $this->waiting($viewer);
         $reported = fn (string $type) => DB::table('reports')->select('subject_id')->where('status', 'open')->where('subject_type', $type); // one that waits and is reported is one thing
 
-        return DB::query()->fromSub(DB::table('reports')->where('status', 'open')->tap($this->seenBy($viewer))->select('subject_type', 'subject_id')->distinct(), 'open_reports')->count()
-            + ($held === null ? 0 : $held['post']->whereNotIn('id', $reported('post'))->count() + $held['reply']->whereNotIn('id', $reported('reply'))->count())
-            + (self::may($viewer, 'member') ? User::query()->whereNotNull('awaiting_approval_at')->whereNull('anonymized_at')->count() : 0);
+        $all = [DB::query()->fromSub(DB::table('reports')->where('status', 'open')->tap($this->seenBy($viewer))->select('subject_type', 'subject_id')->distinct(), 'open_reports')];
+        if ($held !== null) {
+            array_push($all, $held['post']->whereNotIn('id', $reported('post')), $held['reply']->whereNotIn('id', $reported('reply')));
+        }
+        if (self::may($viewer, 'member')) {
+            $all[] = User::query()->whereNotNull('awaiting_approval_at')->whereNull('anonymized_at');
+        }
+        $one = DB::query(); // it's on every page they open, and in every live check
+        foreach ($all as $i => $part) {
+            $one->selectSub($part->selectRaw('count(*)'), 'n'.$i);
+        }
+
+        return (int) array_sum((array) $one->first());
     }
 
     /** @return list<array<string, mixed>> what needs a look by this person, oldest first */

@@ -13,6 +13,7 @@ use Forumwright\Mail\Delivery;
 use Forumwright\Mail\InboxCheck;
 use Forumwright\Mail\MailSetup;
 use Forumwright\Mail\MailTest;
+use Forumwright\Mail\Owed;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Illuminate\Support\Facades\RateLimiter;
@@ -240,7 +241,7 @@ final class Email extends Page
         $data = [
             'me' => $this->me(), 'isOwner' => $this->isOwner(), 'services' => MailSetup::SERVICES, 'regions' => MailSetup::SES_REGIONS, 'onSetup' => $onSetup, 'setup' => $setup,
             'works' => $mail->goes() === 'real' && (! $mail->chosen() || $settings->get('mail.tested_at') !== null), 'goes' => $mail->goes(), 'chosen' => $mail->chosen(),
-            'envSends' => $mail->envSends(), 'keeps' => $this->keepsSecret(), 'passed' => MailTest::passed($this->steps), 'failing' => is_array($settings->get('mail.failing')) ? $settings->get('mail.failing') : null,
+            'envSends' => $mail->envSends(), 'keeps' => $this->keepsSecret(), 'passed' => MailTest::passed($this->steps), 'failing' => is_array($settings->get('mail.failing')) ? $settings->get('mail.failing') : null, 'rest' => app(Owed::class)->state(),
         ];
         if ($onSetup) {
             return $data + ['hero' => $this->setupHero($data['works'], $data['passed'], $data['goes'] === 'real')];
@@ -251,7 +252,7 @@ final class Email extends Page
         $sum = app(Delivery::class)->summary();
 
         return $data + [
-            'hero' => $this->hero($setup, $sum, $data['failing'] !== null), 'sum' => $sum, 'name' => $mail->name(), 'inbox' => $settings->get('mail.inbox'),
+            'hero' => $this->hero($setup, $sum, $data['failing'] !== null || $data['rest'] !== null), 'sum' => $sum, 'name' => $mail->name(), 'inbox' => $settings->get('mail.inbox'),
             'stoppedCount' => (clone $stopped)->count(), 'stopped' => $stopped->orderByDesc('email_problem_at')->orderByDesc('id')->limit($this->show)->get(),
             'reportsOn' => $reports->on($setup['service']), 'canReport' => in_array($setup['service'], BounceReports::POSSIBLE, true),
             'automatic' => in_array($setup['service'], BounceReports::AUTOMATIC, true),

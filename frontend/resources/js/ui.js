@@ -34,7 +34,7 @@ const style = () => {
 const word = (key, fallback) => document.documentElement.dataset[key] || fallback;
 
 // A dialog: resolves true/false (confirm) or the typed text/null (ask).
-function dialog({ message, ok, danger = false, input = null }) {
+function dialog({ message, ok, no: keep = null, danger = false, input = null }) {
     style();
     const back = document.activeElement;
     const d = document.createElement('dialog');
@@ -56,7 +56,7 @@ function dialog({ message, ok, danger = false, input = null }) {
     const row = document.createElement('form');
     row.method = 'dialog';
     row.className = 'fwui-row';
-    const no = Object.assign(document.createElement('button'), { type: 'button', className: 'fwui-btn fwui-cancel', textContent: word('fwCancel', 'Cancel') });
+    const no = Object.assign(document.createElement('button'), { type: 'button', className: 'fwui-btn fwui-cancel', textContent: keep || word('fwCancel', 'Cancel') });
     const yes = Object.assign(document.createElement('button'), { type: 'submit', className: `fwui-btn fwui-ok${danger ? ' is-danger' : ''}`, textContent: ok || word('fwOk', 'OK') });
     row.append(no, yes);
     d.append(row);
@@ -77,6 +77,7 @@ function dialog({ message, ok, danger = false, input = null }) {
 export const confirmFor = (el) => dialog({
     message: el.getAttribute('data-fw-confirm') || word('fwSure', 'Are you sure?'),
     ok: el.getAttribute('data-fw-confirm-ok'),
+    no: el.getAttribute('data-fw-confirm-no'), // where "Cancel" could be read as the action itself
     danger: el.hasAttribute('data-fw-confirm-danger'),
 });
 export const ask = (message, value = '', ok = null, type = 'text') => dialog({ message, ok, input: { value, type } });

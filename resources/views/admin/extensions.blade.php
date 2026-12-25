@@ -42,7 +42,7 @@
                         $last = array_key_last(array_diff_key($went, ['undo' => 1]));
                     @endphp
                     @foreach ($went as $step => $when)
-                        <li @class(['is-done' => $step !== $last, 'is-bad' => $step === $last])><span class="fwx-dot">{{ $icon($step === $last ? 'close' : ($step === 'undo' ? 'undo' : 'check'), 16) }}</span><div><b>{{ $step === $last ? 'Stopped at: '.lcfirst($words[$step][0]) : $words[$step][0] }}</b><small>{{ $words[$step][1] }}</small></div><time class="fwx-took">{{ \Illuminate\Support\Carbon::createFromTimestamp($when)->format('H:i:s') }}</time></li>
+                        <li @class(['is-done' => $step !== $last, 'is-bad' => $step === $last])><span class="fwx-dot">{{ $icon($step === $last ? 'close' : ($step === 'undo' ? 'undo' : 'check'), 16) }}</span><div><b>{{ $step === $last ? 'Stopped at: '.lcfirst($words[$step][0]) : $words[$step][0] }}</b><small>{{ $words[$step][1] }}</small></div><time class="fwx-took">{{ \Forumwright\Members\Zones::atSite((int) $when)->format('H:i:s') }}</time></li>
                     @endforeach
                     @if (! isset($went['undo']))<li class="is-done"><span class="fwx-dot">{{ $icon('undo', 16) }}</span><div><b>Everything put back</b><small>As it was before</small></div></li>@endif
                 </ol>
@@ -68,17 +68,25 @@
                 <div class="fwa-card fwx-row">{{ $face('warning', '#a33b0d', 'is-soft') }}<div class="fwx-say"><p><b>{{ implode(', ', $gone) }}</b> <span class="fwx-tag is-wait">Files missing</span></p><p class="fwa-muted">{{ count($gone) === 1 ? 'It’s on, but its files aren’t on this server, so it doesn’t run.' : 'They’re on, but their files aren’t on this server, so they don’t run.' }} {{ $canRebuild ? 'The backup you restored knows which versions you had.' : 'Install it again, or copy its folder back into “extensions”.' }} What members made is still in the database.</p></div>
                     <div class="fwx-do">@if ($owner && $canRebuild)<button type="button" class="fwx-btn is-main" wire:click="rebuild">Install them again</button>@endif<button type="button" class="fwx-btn" wire:click="forgetGone">Leave {{ count($gone) === 1 ? 'it' : 'them' }} off</button></div></div>
             @endif
-            @php [$look, $fine] = collect($rows)->partition(fn ($r) => $r['failure'] || $r['incompatible'] || $r['risks'] !== [])->all(); @endphp
+            @php
+                [$look, $fine] = collect($rows)->partition(fn ($r) => $r['failure'] || $r['incompatible'] || $r['risks'] !== [] || $r['newer'] || $r['number'] !== null || ($r['waiting'] > 0 && ! $r['running']))->all();
+                $many = count($rows) > 8; // then a field finds one faster than looking does
+                $words = fn ($r): string => $r['ext']->name.' '.$r['ext']->description.' '.$r['ext']->id;
+            @endphp
+            <div class="fwx-all" @if ($many) x-data="{ find: '', plain: (t) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''), fits(t) { t = this.plain(t); return this.plain(this.find).split(/\s+/).every((w) => t.includes(w)) } }" @endif>
+            @if ($many)
+                <label class="fwx-search is-list">{{ $icon('search', 20) }}<span class="sr-only">Find one of your extensions</span><input type="search" x-model="find" placeholder="Find one of your {{ count($rows) }} extensions" autocomplete="off" spellcheck="false"></label>
+            @endif
             @foreach (['Need a look' => $look, '' => $fine] as $heading => $group)
                 @if ($group->isNotEmpty())
-                    <div class="fwa-card fwx-list">
+                    <div class="fwa-card fwx-list" @if ($many) x-show="@js($group->map($words)->values()).some((t) => fits(t))" @endif>
                         @if ($heading !== '')<h3 class="fwa-h fwx-top">{{ $heading }}</h3>@endif
                         @foreach ($group as $r)
                             @php $e = $r['ext']; @endphp
-                            <div class="fwx-row" wire:key="ext-{{ $e->id }}">
+                            <div class="fwx-row" wire:key="ext-{{ $e->id }}" @if ($many) x-show="fits(@js($words($r)))" @endif>
                                 {{ $face($e->icon, $e->color) }}
                                 <div class="fwx-say">
-                                    <p><b>{{ $e->name }}</b> <span class="fwa-muted">{{ $e->version }}</span>
+                                    <p><b>{{ $e->name }}</b> <span class="fwa-muted">{{ $e->version }}</span>@if ($r['number'] !== null) <a class="fwx-n" href="{{ $r['settings'] }}" title="{{ $r['tip'] ?? 'Waiting in '.$e->name }}">{{ $r['number'] }}</a>@endif
                                         @if ($r['risks'] !== [])<span class="fwx-tag is-bad">Security problem</span>@endif @if ($r['failure'])<span class="fwx-tag is-bad">Turned off by Forumwright</span>@elseif ($r['incompatible'])<span class="fwx-tag is-wait">Not compatible</span>@elseif ($r['newer'])<span class="fwx-tag is-new">Update to {{ $r['newer']['version'] }}</span>@endif</p>
                                     <p class="fwa-muted">{{ $r['failure'] ? 'It caused an error, so it was turned off. The rest of your site kept working.' : ($r['incompatible'] ?? ($e->description ?: 'Version '.$e->version)) }}</p>
                                     @foreach (array_slice($r['risks'], 0, 3) as $risk)<p class="fwx-risk">{{ $icon('warning', 16) }}<span>{{ $risk['title'] }}{{ $risk['in'] === $r['package'] ? '' : ' (in '.$risk['in'].', which it uses)' }}@if ($risk['link']) <a href="{{ $risk['link'] }}" target="_blank" rel="noopener noreferrer">Read more</a>@endif</span></p>@endforeach
@@ -86,8 +94,8 @@
                                     @if ($r['failure'])<details class="fwx-why"><summary>See the error</summary><pre class="fwx-code" dir="ltr">{{ $bare($r['failure']) }}</pre></details>@endif
                                 </div>
                                 <div class="fwx-do">
-                                    @if ($r['newer'] && $owner)<button type="button" class="fwx-btn" wire:click="update([{{ \Illuminate\Support\Js::from($r['package']) }}])">Update</button>
-                                    @elseif ($r['settings'])<a class="fwx-btn" href="{{ $r['settings'] }}">Settings</a>@endif
+                                    @if ($r['newer'] && $owner)<button type="button" class="fwx-btn" wire:click="update([{{ \Illuminate\Support\Js::from($r['package']) }}])">Update</button>@endif
+                                    @if ($r['settings'])<a class="fwx-btn" href="{{ $r['settings'] }}">Settings<span class="sr-only"> of {{ $e->name }}</span></a>@endif
                                     <button type="button" role="switch" class="fwx-switch" aria-checked="{{ $r['enabled'] ? 'true' : 'false' }}" aria-label="{{ $e->name }}" @disabled(! $r['enabled'] && $r['incompatible']) wire:click="{{ $r['enabled'] ? 'turnOff' : 'turnOn' }}({{ \Illuminate\Support\Js::from($e->id) }})" wire:loading.attr="disabled"><i></i></button>
                                     @if ($r['package'])
                                         {{-- CloseWatcher: Back on an Android phone closes the menu, not the page. --}}
@@ -95,7 +103,6 @@
                                             <button type="button" class="fwx-more-b" x-ref="more" x-on:click="open = ! open" x-bind:aria-expanded="open" aria-label="More for {{ $e->name }}">{{ $icon('more', 20) }}</button>
                                             <div x-show="open" x-cloak>
                                                 <button type="button" x-on:click="open = false" wire:click="details('{{ $r['package'] }}')">{{ $icon('info', 18) }}Details</button>
-                                                @if ($r['newer'] && $r['settings'])<a href="{{ $r['settings'] }}">{{ $icon('gear', 18) }}Settings</a>@endif
                                                 @if ($owner)<button type="button" class="is-bad" x-on:click="open = false; ask({{ \Illuminate\Support\Js::from($r['package']) }}, {{ \Illuminate\Support\Js::from($e->name) }})">{{ $icon('trash', 18) }}Remove</button>@endif
                                             </div>
                                         </div>
@@ -106,6 +113,10 @@
                     </div>
                 @endif
             @endforeach
+            @if ($many)
+                <div class="fwa-card fwx-none" x-show="! @js(collect($rows)->map($words)->values()).some((t) => fits(t))" x-cloak role="status"><h3>None of yours fits that</h3><p class="fwa-muted">Look for it among the ones you can add.</p><button type="button" class="fwx-btn" x-on:click="$wire.set('words', find, false); $wire.show('browse')">Search in Browse</button></div>
+            @endif
+            </div>
             @if ($rows === [])
                 <div class="fwa-card fwx-none">{{ $face('grid', '#177a4a', 'is-big') }}<h3>Add something to your community</h3><p class="fwa-muted">Badges, albums, a map of your members, another language: people write these for Forumwright, and you install them here.</p></div>
             @endif
@@ -191,7 +202,7 @@
             @endif
         @elseif ($screen === 'updates')
             <x-forumwright::admin.hero :hero="$hero">@if ($owner && count($rows) > 1)<button type="button" class="fh-do" wire:click="update([])">Update {{ count($rows) === 2 ? 'both' : 'all '.count($rows) }}</button>@endif
-                @if ($rows === [] && $canLook)<button type="button" class="fh-do" wire:click="lookAgain" wire:loading.attr="disabled" wire:target="lookAgain, load, show"><span wire:loading.remove wire:target="lookAgain">Look again</span><span wire:loading wire:target="lookAgain">Looking…</span></button>@endif</x-forumwright::admin.hero>
+                @if ($rows === [] && $canLook)<button type="button" class="fh-do" wire:click="lookAgain" @if ($this->soon > 0) disabled wire:poll.{{ $this->soon }}s="lookAgain" wire:key="soon-{{ $this->soon }}" @endif wire:loading.attr="disabled" wire:target="lookAgain, load, show"><span wire:loading.remove wire:target="lookAgain">Look again</span><span wire:loading wire:target="lookAgain">Looking…</span></button>@endif</x-forumwright::admin.hero>
             @if ($rows !== [])
                 <div class="fwa-card fwx-list">
                     @foreach ($rows as $r)
@@ -202,7 +213,7 @@
                 </div>
             @endif
             @if ($rows !== [])
-                <div class="fwa-card fwx-row"><div class="fwx-say"><p class="fwa-muted" role="status">{{ $looked }}</p></div><button type="button" class="fwx-btn" wire:click="lookAgain" wire:loading.attr="disabled" wire:target="lookAgain, load, show"><span wire:loading.remove wire:target="lookAgain">Look again</span><span wire:loading wire:target="lookAgain">Looking…</span></button></div>
+                <div class="fwa-card fwx-row"><div class="fwx-say"><p class="fwa-muted" role="status">{{ $looked }}</p></div><button type="button" class="fwx-btn" wire:click="lookAgain" @if ($this->soon > 0) disabled wire:poll.{{ $this->soon }}s="lookAgain" wire:key="soon-{{ $this->soon }}" @endif wire:loading.attr="disabled" wire:target="lookAgain, load, show"><span wire:loading.remove wire:target="lookAgain">Look again</span><span wire:loading wire:target="lookAgain">Looking…</span></button></div>
             @endif
             @if ($lately !== [])
                 <div class="fwa-card fwx-list"><h3 class="fwa-h fwx-top">Lately</h3>

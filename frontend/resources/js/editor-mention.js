@@ -1,5 +1,6 @@
 // The @ list: type @ and a few letters, pick a member, and they're mentioned (a link to their profile, which
 // also tells them). Arrows or the mouse pick, Enter or Tab inserts, Escape closes. Inside code it never opens.
+import { placeMenu } from './editor-room.js';
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
@@ -54,15 +55,7 @@ export function mentionMenu({ shell, url, label }) {
                     { type: 'text', text: ' ' },
                 ]).run();
             };
-            const place = () => {
-                const at = editor.view.coordsAtPos(range.from);
-                const box = shell.getBoundingClientRect();
-                const height = menu.offsetHeight;
-                const roomBelow = (window.visualViewport?.height ?? window.innerHeight) - at.bottom;
-                const above = roomBelow < height + 12 && at.top > height + 12;
-                menu.style.insetBlockStart = `${(above ? at.top - height - 6 : at.bottom + 6) - box.top}px`;
-                menu.style.left = `${Math.min(Math.max(0, at.left - box.left), Math.max(0, box.width - menu.offsetWidth))}px`;
-            };
+            const place = () => placeMenu(menu, shell, () => editor.view.coordsAtPos(range.from));
             const render = (people) => {
                 shown = people;
                 if (!people.length || !range) return close();

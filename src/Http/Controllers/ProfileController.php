@@ -141,7 +141,7 @@ final class ProfileController extends Controller
         // Keyset pagination on the follows row id, newest first: page 5000 costs what page 1 costs.
         $people = $user->{$which}()
             ->select(['users.id', 'users.handle', 'users.display_name', 'users.avatar_path', 'users.bio', 'users.followers_count'])
-            ->whereNull('users.suspended_at')->whereNull('users.anonymized_at')
+            ->whereNull('users.suspended_at')->whereNull('users.anonymized_at')->whereNull('users.awaiting_approval_at')
             ->orderByDesc('follows.id')
             ->cursorPaginate(self::PER_PAGE, ['*'], 'cursor')
             ->withQueryString();
@@ -154,7 +154,8 @@ final class ProfileController extends Controller
     private function find(string $handle): User
     {
         $user = User::query()->where('handle', Handle::normalize($handle))->first();
-        abort_if($user === null || $user->anonymized_at !== null || $user->email_verified_at === null, 404);
+        $viewer = request()->user();
+        abort_if($user === null || $user->anonymized_at !== null || $user->email_verified_at === null || ! $user->showsTo($viewer instanceof User ? $viewer : null), 404);
         abort_if($user->isSuspended(), 410, __('forumwright::members.suspended_profile'));
 
         return $user;

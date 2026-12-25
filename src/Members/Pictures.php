@@ -3,6 +3,8 @@
 namespace Forumwright\Members;
 
 use GdImage;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -39,6 +41,40 @@ final class Pictures
         }
 
         return $img;
+    }
+
+    /**
+     * On the disk, or not at all: a full disk is ordinary on a small host. Point to the file only after this, and delete an old one last.
+     *
+     * @throws ValidationException when it couldn't be saved
+     */
+    public static function keep(string $disk, string $path, string $bytes, string $field): void
+    {
+        if (! Storage::disk($disk)->put($path, $bytes)) {
+            Storage::disk($disk)->delete($path); // the half that did fit
+            throw self::notSaved($field);
+        }
+    }
+
+    /**
+     * The same for an upload Livewire or Filament has stored: they return its path also when the disk was full.
+     *
+     * @return string the path
+     */
+    public static function kept(string $disk, ?string $path, UploadedFile $file, string $field): string
+    {
+        $on = Storage::disk($disk);
+        if ($path === null || ! $on->exists($path) || $on->size($path) !== $file->getSize()) {
+            $path === null || $on->delete($path);
+            throw self::notSaved($field);
+        }
+
+        return $path;
+    }
+
+    private static function notSaved(string $field): ValidationException
+    {
+        return ValidationException::withMessages([$field => __('forumwright::members.file_not_saved')]);
     }
 
     /**

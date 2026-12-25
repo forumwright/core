@@ -1,5 +1,6 @@
 // The "/" menu: type / at the start of a line (or after a space) and pick a heading, a list, a quote… Typing on
 // filters it; arrows or the mouse pick, Enter or Tab inserts, Escape closes. Inside code it never opens.
+import { placeMenu } from './editor-room.js';
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
@@ -48,16 +49,7 @@ export function slashMenu({ shell, label, items }) {
                 if (!r) return;
                 item.run(editor.chain().focus().deleteRange(r)).run();
             };
-            const place = (view) => {
-                const at = view.coordsAtPos(range.from);
-                const box = shell.getBoundingClientRect();
-                const height = menu.offsetHeight;
-                const roomBelow = (window.visualViewport?.height ?? window.innerHeight) - at.bottom;
-                const above = roomBelow < height + 12 && at.top > height + 12;
-                menu.style.insetBlockStart = `${(above ? at.top - height - 6 : at.bottom + 6) - box.top}px`;
-                const left = Math.min(Math.max(0, at.left - box.left), Math.max(0, box.width - menu.offsetWidth));
-                menu.style.left = `${left}px`;
-            };
+            const place = (view) => placeMenu(menu, shell, () => view.coordsAtPos(range.from));
             const render = (view) => {
                 menu.replaceChildren(...shown.map((item, i) => {
                     const opt = document.createElement('button');

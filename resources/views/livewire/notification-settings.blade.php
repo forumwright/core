@@ -53,5 +53,7 @@
         @if ($accepted)<p class="mt-1 text-sm"><a href="{{ route('forumwright.replies.waiting') }}" class="inline-flex min-h-11 items-center font-semibold text-fw-accent underline">{{ __('forumwright::inbound.accepted_title') }}</a></p>@endif
     </section>
 
+    <livewire:forumwright.time-zone />
+
     <p class="mt-3 h-5 text-sm font-semibold text-fw-ok" role="status" aria-live="polite">@if ($saved){{ __('forumwright::notifications.saved') }}@endif</p>
 </div>

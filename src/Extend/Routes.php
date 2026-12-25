@@ -46,22 +46,23 @@ final class Routes extends BaseExtender
         }
         // Check on a scratch router first, so a refused route never reaches the real one.
         $scratch = new Router($app['events'], $app instanceof Container ? $app : null);
-        $this->define($scratch);
+        $this->define($scratch, $extension);
         foreach ($scratch->getRoutes()->getRoutes() as $route) {
             if (preg_match(self::ASSET, $route->uri())) {
                 throw new \LogicException("Route /{$route->uri()} ends in an asset extension; web servers serve those from disk, so it would never run.");
             }
         }
-        $this->define($app['router']);
+        $this->define($app['router'], $extension);
         $app['router']->getRoutes()->refreshNameLookups();
     }
 
-    private function define(Router $router): void
+    private function define(Router $router, Extension $extension): void
     {
         $previous = Route::getFacadeRoot();
         Route::swap($router);
         try {
-            $router->middleware($this->middlewareGroup)->group(function () {
+            // Its name stays with the route, so the admin can say whose an address is.
+            $router->group(['middleware' => $this->middlewareGroup, 'extension' => $extension->name], function () {
                 foreach ($this->files as $file) {
                     require $file;
                 }

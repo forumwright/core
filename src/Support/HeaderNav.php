@@ -17,7 +17,7 @@ use Throwable;
 
 /**
  * The header's links. A site with a product website (FW_SITE_URL, like community.forumwright.com) shows the
- * same six links as that website, so the two read as one place; any other install shows its own two.
+ * same links as that website, so the two read as one place; any other install shows only its own.
  */
 final class HeaderNav
 {
@@ -38,24 +38,24 @@ final class HeaderNav
 
     private const ADDED = 'forumwright.menu.added';
 
-    /** @param array{label: string, route: string, when: (\Closure(?User): bool)|null, owner: string} $link from an extension */
+    /** @param array{label: string, route: string, when: (\Closure(?User): bool)|null, icon: string|null, owner: string} $link from an extension */
     public static function add(array $link): void
     {
         app()->instance(self::ADDED, [...(app()->bound(self::ADDED) ? (array) app(self::ADDED) : []), $link]);
     }
 
-    /** @return list<array{label: string, url: string, active: bool}> */
+    /** @return list<array{label: string, url: string, active: bool, icon: string|null}> */
     private static function added(?User $me): array
     {
         $out = [];
-        /** @var array{label: string, route: string, when: (\Closure(?User): bool)|null, owner: string} $link */
+        /** @var array{label: string, route: string, when: (\Closure(?User): bool)|null, icon: string|null, owner: string} $link */
         foreach (app()->bound(self::ADDED) ? (array) app(self::ADDED) : [] as $link) {
             try {
                 if (! Route::has($link['route']) || ($link['when'] !== null && ! ($link['when'])($me))) {
                     continue;
                 }
                 $label = trim((string) __($link['label']));
-                $out[] = ['label' => $label, 'url' => route($link['route']), 'active' => request()->routeIs($link['route'], str_contains($link['route'], '.') ? Str::beforeLast($link['route'], '.').'.*' : $link['route'])];
+                $out[] = ['label' => $label, 'url' => route($link['route']), 'active' => request()->routeIs($link['route'], str_contains($link['route'], '.') ? Str::beforeLast($link['route'], '.').'.*' : $link['route']), 'icon' => $link['icon']];
             } catch (Throwable $e) {
                 report(new RuntimeException("The menu link of {$link['owner']} failed: ".$e->getMessage(), previous: $e));
             }
@@ -64,7 +64,26 @@ final class HeaderNav
         return $out;
     }
 
-    /** @return list<array{label: string, url: string, active: bool, more?: bool}> more: under "More", there's no room in the row */
+    /**
+     * The forum's own places, as somebody who isn't signed in sees them. Only settings are read, and nothing of an extension
+     * runs, so an error page can show them.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    public static function forStrangers(): array
+    {
+        $links = [[__('forumwright::discussions.discussions'), route('forumwright.discussions')], [__('forumwright::groups.groups'), route('forumwright.groups')]];
+        if (self::hasCourses()) {
+            $links[] = [__('forumwright::courses.courses'), route('forumwright.courses')];
+        }
+        if (app(Sections::class)->shown(null)) {
+            $links[] = [self::knowledgeName(), route('forumwright.kb')];
+        }
+
+        return [...$links, ...array_map(fn (array $page): array => [$page[0], url('/'.$page[1])], app(Pages::class)->menu(null))];
+    }
+
+    /** @return list<array{label: string, url: string, active: bool, icon: string|null, more?: bool}> icon: in the Menu on phones; more: under "More", there's no room in the row */
     public static function items(): array
     {
         $req = request();
@@ -76,20 +95,20 @@ final class HeaderNav
         $inForum = $req->routeIs('forumwright.discussions*') || $req->routeIs('forumwright.tags*') || ($onFront && $frontIsForum);
         $inGroups = $req->routeIs('forumwright.groups*') || $req->routeIs('forumwright.posts*');
         $forum = [
-            ['label' => __('forumwright::discussions.discussions'), 'url' => route('forumwright.discussions'), 'active' => $inForum],
-            ['label' => __('forumwright::groups.groups'), 'url' => route('forumwright.groups'), 'active' => $inGroups],
+            ['label' => __('forumwright::discussions.discussions'), 'url' => route('forumwright.discussions'), 'active' => $inForum, 'icon' => 'chat'],
+            ['label' => __('forumwright::groups.groups'), 'url' => route('forumwright.groups'), 'active' => $inGroups, 'icon' => 'users'],
         ];
         // Courses: once the site has a published one (or a closed one that students still have), or for whoever may make the first.
         if (self::hasCourses() || ($me instanceof User && app(Settings::class)->get('courses.any_closed', false)) || ($me instanceof User && app(Courses::class)->canCreate($me))) {
-            $forum[] = ['label' => __('forumwright::courses.courses'), 'url' => route('forumwright.courses'), 'active' => $req->routeIs('forumwright.courses*')];
+            $forum[] = ['label' => __('forumwright::courses.courses'), 'url' => route('forumwright.courses'), 'active' => $req->routeIs('forumwright.courses*'), 'icon' => 'cap'];
         }
         // The knowledge base: once it has something to read, or for whoever may write the first article.
         if (app(Sections::class)->shown($me instanceof User ? $me : null) || ($me instanceof User && app(Articles::class)->canWrite($me))) {
-            $forum[] = ['label' => self::knowledgeName(), 'url' => route('forumwright.kb'), 'active' => $req->routeIs('forumwright.kb*')];
+            $forum[] = ['label' => self::knowledgeName(), 'url' => route('forumwright.kb'), 'active' => $req->routeIs('forumwright.kb*'), 'icon' => 'handbook'];
         }
         // Built pages in the menu, each only for who may open it.
         foreach (app(Pages::class)->menu($me) as [$name, $slug]) {
-            $forum[] = ['label' => $name, 'url' => url('/'.$slug), 'active' => $req->is($slug)];
+            $forum[] = ['label' => $name, 'url' => url('/'.$slug), 'active' => $req->is($slug), 'icon' => 'page'];
         }
         $added = self::added($me instanceof User ? $me : null);
         $site = rtrim((string) config('forumwright.site_url'), '/');
@@ -98,18 +117,17 @@ final class HeaderNav
         }
 
         return [
-            ['label' => __('forumwright::ui.nav_features'), 'url' => $site.'/#features', 'active' => false],
+            ['label' => __('forumwright::ui.nav_features'), 'url' => $site.'/#features', 'active' => false, 'icon' => 'globe'],
             ...$forum,
-            ...self::fit($added, self::ROOM - count($forum) - 4),
-            ['label' => __('forumwright::ui.nav_roadmap'), 'url' => $site.'/roadmap', 'active' => false],
-            ['label' => __('forumwright::ui.nav_founding'), 'url' => $site.'/#preorder', 'active' => false],
-            ['label' => __('forumwright::ui.nav_community'), 'url' => route('forumwright.home'), 'active' => $onFront && ! $frontIsForum],
+            ...self::fit($added, self::ROOM - count($forum) - 3),
+            ['label' => __('forumwright::ui.nav_roadmap'), 'url' => $site.'/roadmap', 'active' => false, 'icon' => 'globe'],
+            ['label' => __('forumwright::ui.nav_founding'), 'url' => $site.'/#preorder', 'active' => false, 'icon' => 'globe'],
         ];
     }
 
     /**
-     * @param  list<array{label: string, url: string, active: bool}>  $links
-     * @return list<array{label: string, url: string, active: bool, more?: bool}>
+     * @param  list<array{label: string, url: string, active: bool, icon: string|null}>  $links
+     * @return list<array{label: string, url: string, active: bool, icon: string|null, more?: bool}>
      */
     private static function fit(array $links, int $room): array
     {

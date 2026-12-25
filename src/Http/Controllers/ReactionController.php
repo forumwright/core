@@ -2,6 +2,8 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Errors\NotHere;
+use Forumwright\Forum\PostAccess;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
 use Forumwright\Models\User;
@@ -36,7 +38,11 @@ final class ReactionController extends Controller
         try {
             $used = $reactions->react($me, $subject, $kind, (bool) ($data['big'] ?? false), $data['words'] ?? null, (int) ($data['nth'] ?? 0));
         } catch (AuthorizationException) {
-            return $json ? response()->json(['message' => __('forumwright::reactions.not_here')], 403) : abort(403);
+            if (! $json || ! app(PostAccess::class)->knows($me, $subject instanceof Post ? $subject : $subject->post)) {
+                NotHere::orRefused($me, $subject);
+            }
+
+            return response()->json(['message' => __('forumwright::reactions.not_here')], 403);
         } catch (ValidationException $e) {
             return $json ? response()->json(['message' => $e->getMessage()], 422) : back()->withErrors($e->errors());
         }

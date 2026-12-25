@@ -3,6 +3,7 @@
 namespace Forumwright\Profiles;
 
 use Forumwright\Members\Connections;
+use Forumwright\Members\Pictures;
 use Forumwright\Models\Dossier;
 use Forumwright\Models\DossierEntry;
 use Forumwright\Models\DossierSkill;
@@ -12,7 +13,6 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -360,7 +360,7 @@ final class Dossiers
         }
         $bytes = (string) ob_get_clean();
         $path = 'dossier/'.$owner->id.'-'.Str::lower(Str::random(16)).($webp ? '.webp' : '.png');
-        Storage::disk('public')->put($path, $bytes);
+        Pictures::keep('public', $path, $bytes, 'picture');
 
         return $path;
     }

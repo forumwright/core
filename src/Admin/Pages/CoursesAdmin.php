@@ -11,7 +11,9 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Admin\Concerns\ChangesTheSite;
 use Forumwright\Admin\Hero;
+use Forumwright\Courses\CourseRemoval;
 use Forumwright\Models\Course;
+use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 
 /**
@@ -60,9 +62,18 @@ final class CoursesAdmin extends Page implements HasSchemas
         Notification::make()->title('Saved.')->success()->send();
     }
 
+    /** A deleted course keeps its title for sales and certificates, unless it has to go too. */
+    public function blankTitle(int $course, CourseRemoval $removal): void
+    {
+        $me = auth()->user();
+        abort_unless($me instanceof User, 403);
+        $removal->blank($me, $course);
+    }
+
     protected function getViewData(): array
     {
-        return ['hero' => $this->hero(), 'courses' => Course::query()->with('creator:id,handle,display_name')->orderByDesc('id')->limit(200)->get()];
+        return ['hero' => $this->hero(), 'deleted' => Course::query()->withoutGlobalScope(Course::DELETED)->where('status', Course::DELETED)->where('title', '!=', '')->orderByDesc('updated_at')->limit(50)->get(['id', 'title', 'updated_at']),
+            'courses' => Course::query()->with('creator:id,handle,display_name')->orderByDesc('id')->limit(200)->get()];
     }
 
     private function bytes(string $v): int

@@ -93,7 +93,9 @@ final class HomeScreen
         ob_start();
         imagepng($canvas, null, 9);
         $png = (string) ob_get_clean();
-        $disk->put($path, $png);
+        if (! $disk->put($path, $png)) {
+            $disk->delete($path); // drawn again next time, instead of half a picture for good
+        }
 
         return $png;
     }

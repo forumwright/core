@@ -3,16 +3,19 @@
     $trail = array_values(array_filter([$parent, $section]));
     $about = $text['summary'] ?: \Illuminate\Support\Str::limit(\Forumwright\Content\ArticleText::plain($text['body']), 160);
     $ask = route('forumwright.discussions.create', ['article' => $article->id]);
+    // Put together here, not in the script below: there, Blade takes "@context" for one of its own directives.
+    $steps = [[$name, route('forumwright.kb')], ...array_map(fn ($s) => [$s->name, $s->url()], $trail), [$text['title'], $article->url()]];
+    $jsonLd = ['@context' => 'https://schema.org', '@graph' => [
+        array_filter(['@type' => 'TechArticle', 'headline' => $text['title'], 'description' => $about, 'url' => $article->url(), 'mainEntityOfPage' => $article->url(), 'datePublished' => $article->published_at?->toAtomString(), 'dateModified' => $article->changed_at?->toAtomString(),
+            'author' => $article->author && ! $article->author->anonymized_at ? ['@type' => 'Person', 'name' => $article->author->display_name] : null]),
+        ['@type' => 'BreadcrumbList', 'itemListElement' => array_map(fn (int $i, array $x) => ['@type' => 'ListItem', 'position' => $i + 1, 'name' => $x[0], 'item' => $x[1]], array_keys($steps), $steps)],
+    ]];
 @endphp
 @extends('forumwright::layouts.app', ['title' => $text['title'] ?: __('forumwright::knowledge.untitled'), 'description' => $about, 'canonical' => $article->url(), 'ogType' => 'article', 'wide' => true, 'noindex' => ! $public || $preview])
 @push('head')
     @vite('resources/css/article.css')
     @if ($public && ! $preview)
-        <script type="application/ld+json">{!! json_encode(['@context' => 'https://schema.org', '@graph' => [
-            array_filter(['@type' => 'TechArticle', 'headline' => $text['title'], 'description' => $about, 'url' => $article->url(), 'mainEntityOfPage' => $article->url(), 'datePublished' => $article->published_at?->toAtomString(), 'dateModified' => $article->changed_at?->toAtomString(),
-                'author' => $article->author && ! $article->author->anonymized_at ? ['@type' => 'Person', 'name' => $article->author->display_name] : null]),
-            ['@type' => 'BreadcrumbList', 'itemListElement' => array_map(fn (int $i, array $x) => ['@type' => 'ListItem', 'position' => $i + 1, 'name' => $x[0], 'item' => $x[1]], array_keys($steps = [[$name, route('forumwright.kb')], ...array_map(fn ($s) => [$s->name, $s->url()], $trail), [$text['title'], $article->url()]]), $steps)],
-        ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+        <script type="application/ld+json">{!! json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
     @endif
 @endpush
 

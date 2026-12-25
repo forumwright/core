@@ -77,7 +77,7 @@ const font = (family, weights) => bunny(family, {
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/css/article.css', 'resources/js/app.js', 'resources/js/admin.js', 'resources/css/notifications.css', 'resources/css/pages.css', 'resources/css/page-editor.css', 'resources/js/page-editor.js', 'resources/js/page-parts.js', 'packages/pro/resources/css/certificates.css'].filter((f) => existsSync(f)),
+            input: ['resources/css/app.css', 'resources/css/article.css', 'resources/js/app.js', 'resources/js/admin.js', 'resources/css/notifications.css', 'resources/css/zone.css', 'resources/css/pages.css', 'resources/css/page-editor.css', 'resources/js/page-editor.js', 'resources/js/page-parts.js', 'packages/pro/resources/css/certificates.css', 'packages/pro/resources/js/buy.js'].filter((f) => existsSync(f)),
             // The reactions' drawings, for the counts a page shows before any script runs (Vite::asset).
             assets: ['resources/reactions/*.svg'],
             refresh: true,

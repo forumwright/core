@@ -29,6 +29,14 @@ final class SiteAddress
         return $local((string) parse_url($url, PHP_URL_HOST)) && $local(request()->getHost()) ? request()->root() : ($url ?: 'http://localhost');
     }
 
+    /** Whether a full address is on this site, with or without "www." or a dot at its end, and however it's written. */
+    public static function isOwn(string $url): bool
+    {
+        $host = fn (string $u): string => (string) preg_replace('~^www\.~', '', rtrim(strtolower((string) parse_url($u, PHP_URL_HOST)), '.'));
+
+        return $host($url) !== '' && $host($url) === $host(self::root());
+    }
+
     /**
      * Every link made in here is on the site's own address.
      *

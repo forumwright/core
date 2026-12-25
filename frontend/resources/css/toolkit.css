@@ -40,7 +40,18 @@
     :is(.fwk-field > label, .fwk-choice > legend) { display: block; padding: 0; font-weight: 600; margin-block-end: 6px; }
     .fwk-field > :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range']) { min-block-size: 46px; }
     .fwk-input, .fwk-field > :is(input, select, textarea) { font-size: 1rem; }
-    .fwk-field > [aria-invalid='true'] { border-color: var(--fw-danger); }
+    .fwk-field > [aria-invalid='true'], .fwk-search > [aria-invalid='true'] { border-color: var(--fw-danger); }
+
+    .fwk-zone > select, .fwk-search > input { min-block-size: 46px; }
+    .fwk-zone:has(> .fwk-search > input) > select { display: none; }
+    .fwk-found { overflow: hidden; margin-block-start: 6px; border: 1px solid var(--fw-line); border-radius: min(14px, var(--fw-radius)); background: var(--fw-surface); }
+    .fwk-found ul { max-block-size: 262px; overflow-y: auto; }
+    .fwk-found li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-block-size: 50px; padding: 6px 16px; cursor: pointer; }
+    .fwk-found li[aria-selected='true'] { background: var(--fw-accent-soft); }
+    .fwk-found span { min-inline-size: 0; overflow-wrap: anywhere; }
+    .fwk-found :is(small, p) { display: block; font-size: .85rem; color: var(--fw-muted); }
+    .fwk-found em { flex: none; font-style: normal; font-weight: 600; }
+    .fwk-found p { padding: 9px 16px; border-block-start: 1px solid var(--fw-line); }
     .fwk-help { color: var(--fw-muted); font-size: .85rem; margin-block-start: 5px; }
     .fwk-error { margin-block-start: 6px; }
 
@@ -115,6 +126,17 @@
     .fwk-tabs > :hover { color: var(--fw-text); text-decoration: none; }
     .fwk-tabs > :is([aria-selected='true'], [aria-current]) { color: var(--fw-accent); --on: var(--fw-accent); }
     .fwk-panel { padding-block-start: 16px; }
+
+    /* A row of a menu. A plain link an extension puts among them gets the quiet page in front, so the words stay in one column. */
+    :is(.fwk-link, .fwk-links > :is(a, button)) { display: flex; align-items: center; gap: 12px; inline-size: 100%; min-block-size: 44px; padding: 10px 12px; border-radius: 8px; font-weight: 600; line-height: 1.5; text-align: start; text-decoration: none; color: var(--fw-text); cursor: pointer; }
+    .fwk-link > svg { flex: none; color: var(--fw-muted); stroke-width: 1.9; }
+    .fwk-link > span:first-of-type { min-inline-size: 0; overflow-wrap: anywhere; }
+    .fwk-link-end { flex: none; margin-inline-start: auto; font-size: .84375rem; color: var(--fw-muted); }
+    :is(.fwk-link, .fwk-links > :is(a, button)):hover { background: var(--fw-bg); }
+    :is(.fwk-link, .fwk-links > :is(a, button))[aria-current='page'] { background: var(--fw-accent-soft); color: var(--fw-accent); }
+    .fwk-link[aria-current='page'] :is(svg, .fwk-link-end) { color: inherit; }
+    .fwk-links > :is(a, button):not(.fwk-link, :has(svg, img))::before { content: ''; flex: none; inline-size: 20px; block-size: 20px; background: var(--fw-muted);
+        mask: center / 20px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h4'/%3E%3C/svg%3E"); }
 
     .fwk-menu { position: fixed; inset: auto; margin: 0; inline-size: max-content; min-inline-size: 200px; max-inline-size: min(320px, calc(100vw - 16px)); max-block-size: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--fw-line); border-radius: var(--fw-radius); background: var(--fw-surface); color: var(--fw-text); box-shadow: 0 22px 50px -14px rgb(0 0 0 / .5); }
     .fwk-menu > * { display: flex; align-items: center; gap: 11px; inline-size: 100%; min-block-size: 44px; padding: 8px 13px; border-radius: min(8px, var(--fw-radius)); font-weight: 600; text-align: start; color: inherit; cursor: pointer; }

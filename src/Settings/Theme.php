@@ -45,6 +45,9 @@ final class Theme
 
     private const DARK_SURFACE = '#171e29';
 
+    /** The built-in gray words (--fw-muted), in light and in dark mode. */
+    public const GRAY = ['light' => '#5a6474', 'dark' => '#9aa4b5'];
+
     /** @var array<string, mixed>|null */
     private ?array $values = null;
 
@@ -101,15 +104,50 @@ final class Theme
     /** @return array{light: array<string, string>, dark: array<string, string>, contrast: array<string, float>} */
     public function palette(): array
     {
-        $accent = $this->values()['accent'];
-        $light = self::readableOn($accent, self::LIGHT_SURFACE);
-        $dark = self::readableOn($accent, self::DARK_SURFACE);
+        return self::paletteOf($this->values()['accent']);
+    }
+
+    /** @return array{light: array<string, string>, dark: array<string, string>, contrast: array<string, float>} */
+    public static function paletteOf(string $accent): array
+    {
+        $light = self::tones($accent, self::LIGHT_SURFACE, self::GRAY['light'], 10);
+        $dark = self::tones($accent, self::DARK_SURFACE, self::GRAY['dark'], 20);
 
         return [
-            'light' => ['accent' => $light, 'accent-soft' => self::mix($light, self::LIGHT_SURFACE, .10), 'on-accent' => self::textOn($light)],
-            'dark' => ['accent' => $dark, 'accent-soft' => self::mix($dark, self::DARK_SURFACE, .20), 'on-accent' => self::textOn($dark)],
-            'contrast' => ['light' => round(self::contrast($light, self::LIGHT_SURFACE), 1), 'dark' => round(self::contrast($dark, self::DARK_SURFACE), 1)],
+            'light' => $light,
+            'dark' => $dark,
+            'contrast' => ['light' => round(self::contrast($light['accent'], self::LIGHT_SURFACE), 1), 'dark' => round(self::contrast($dark['accent'], self::DARK_SURFACE), 1)],
         ];
+    }
+
+    /**
+     * A color for this surface, with its soft tone and the words that go on it. The soft tone is made of the color, and the
+     * color has to read on both: a marked link stands on it, and a member's initials do. So do gray words, so a very bright
+     * color gives less of itself to it.
+     *
+     * @param  int  $soft  how much of the color is in its soft tone, in percent, at most
+     * @return array{accent: string, accent-soft: string, on-accent: string}
+     */
+    public static function tones(string $hex, string $surface, string $gray, int $soft): array
+    {
+        $at = self::luminance($surface);
+        if ($at > .06 && $at < .4) {
+            // A mid-tone leaves no room for a stronger color: it stays as it is, and the soft tone goes the other way.
+            $accent = self::readableOn($hex, $surface);
+
+            return ['accent' => $accent, 'accent-soft' => self::mix(self::luminance($accent) > $at ? '#000000' : '#ffffff', $surface, $soft / 100), 'on-accent' => self::textOn($accent)];
+        }
+        [$h, $s, $l] = self::hsl($hex);
+        do {
+            $accent = self::fromHsl($h, $s, $l);
+            $part = $soft;
+            while (self::contrast($gray, $tone = self::mix($accent, $surface, $part / 100)) < 4.5 && $part > 6) {
+                $part -= 2;
+            }
+            $l = $at < .2 ? $l + .02 : $l - .02;
+        } while (self::contrast($accent, $tone) < 4.5 && $l > 0 && $l < 1);
+
+        return ['accent' => $accent, 'accent-soft' => $tone, 'on-accent' => self::textOn($accent)];
     }
 
     /**
@@ -120,9 +158,9 @@ final class Theme
      */
     public function shades(): array
     {
-        $accent = $this->values()['accent'];
-        $light = self::readableOn($accent, self::LIGHT_SURFACE);
-        $dark = $accent === self::DEFAULT_ACCENT ? self::DEFAULT_DARK_ACCENT : self::readableOn($accent, self::DARK_SURFACE);
+        $p = $this->palette();
+        $light = $p['light']['accent'];
+        $dark = $this->values()['accent'] === self::DEFAULT_ACCENT ? self::DEFAULT_DARK_ACCENT : $p['dark']['accent'];
         foreach ([.5, .6, .4, .7, .3, .8, .2, .9, .1] as $part) {
             $between = self::mix($light, $dark, $part);
             if (min(self::contrast($between, self::LIGHT_SURFACE), self::contrast($between, self::DARK_SURFACE)) >= 3.2) {
@@ -159,7 +197,7 @@ final class Theme
         }
         // A coloured header keeps one colour in both schemes (the light shade); a dark one uses the dark shade.
         if ($v['header'] === 'brand') {
-            $root .= '--fw-brand-bg:'.$p['light']['accent'].';--fw-brand-fg:'.$p['light']['on-accent'].';';
+            $root .= $vars(self::header($p['light']['accent'], $p['light']['on-accent']));
         } elseif ($v['header'] === 'dark') {
             $darkAccent = $v['accent'] === self::DEFAULT_ACCENT ? self::DEFAULT_DARK_ACCENT : $p['dark']['accent'];
             $root .= '--fw-header-accent:'.$darkAccent.';--fw-header-on-accent:'.self::textOn($darkAccent).';';
@@ -173,6 +211,24 @@ final class Theme
         }
 
         return $css;
+    }
+
+    /**
+     * A header in the site's own color: what a marked link is tinted with (the words' own color, or black where they wouldn't
+     * read on that) and the gray words, as gray as they can be.
+     *
+     * @return array<string, string>
+     */
+    private static function header(string $bg, string $fg): array
+    {
+        $tint = self::contrast($fg, self::mix($fg, $bg, .16)) >= 4.5 ? $fg : '#000000';
+        for ($part = .78; $part < 1; $part += .02) {
+            if (self::contrast($gray = self::mix($fg, $bg, $part), $bg) >= 4.5 && self::contrast($gray, self::mix($tint, $bg, .16)) >= 4.5) {
+                break;
+            }
+        }
+
+        return ['brand-bg' => $bg, 'brand-fg' => $fg, 'brand-tint' => $tint, 'brand-gray' => $part < 1 ? $gray : $fg];
     }
 
     /** The chosen pairing's @font-face rules. The built-in look adds none: it stays on each device's own font. */

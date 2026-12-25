@@ -3,6 +3,7 @@
 namespace Forumwright\Extend;
 
 use Forumwright\Extensions\Extension;
+use Forumwright\Support\WhenMade;
 use Illuminate\Contracts\Foundation\Application;
 
 /** Translations under the extension's id: (new Locales(__DIR__.'/lang')) → __('hello::messages.wave'). */
@@ -12,11 +13,6 @@ final class Locales extends BaseExtender
 
     public function register(Application $app, Extension $extension): void
     {
-        $app->afterResolving('translator', function ($translator) use ($extension) {
-            $translator->addNamespace($this->namespace ?? $extension->id, $this->path);
-        });
-        if ($app->resolved('translator')) {
-            $app['translator']->addNamespace($this->namespace ?? $extension->id, $this->path);
-        }
+        WhenMade::tell($app, 'translator', fn ($translator) => $translator->addNamespace($this->namespace ?? $extension->id, $this->path));
     }
 }

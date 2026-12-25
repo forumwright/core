@@ -3,6 +3,7 @@
 namespace Forumwright\Extend;
 
 use Forumwright\Extensions\Extension;
+use Forumwright\Support\WhenMade;
 use Illuminate\Console\Scheduling\Schedule as Scheduler;
 use Illuminate\Contracts\Foundation\Application;
 
@@ -24,7 +25,7 @@ final class Schedule extends BaseExtender
 
     public function boot(Application $app, Extension $extension): void
     {
-        $app->afterResolving(Scheduler::class, function (Scheduler $schedule) {
+        WhenMade::tell($app, Scheduler::class, function (Scheduler $schedule) {
             foreach ($this->definitions as $define) {
                 $define($schedule);
             }

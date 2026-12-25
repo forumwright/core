@@ -6,6 +6,7 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -27,6 +28,8 @@ use Forumwright\Admin\Resources\Members\Pages\ManageMembers;
 use Forumwright\Federation\Fed;
 use Forumwright\Federation\SentNotes;
 use Forumwright\Members\Anonymizer;
+use Forumwright\Members\Payers;
+use Forumwright\Members\Zones;
 use Forumwright\Models\Role;
 use Forumwright\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -34,6 +37,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
 
 /** Members: find anyone, act on one or many. Every action checks rank: nobody acts on someone at or above them. */
 final class MembersResource extends Resource
@@ -134,7 +138,7 @@ final class MembersResource extends Resource
                         ->visible(fn (User $u) => self::grantableRoles($u)->isNotEmpty())
                         ->schema(fn (User $u) => [
                             Select::make('role')->label('Role')->required()->options(self::grantableRoles($u)->pluck('name', 'id')->all()),
-                            DateTimePicker::make('until')->label('Until (leave empty for good)')->native(false)->minDate(now()),
+                            DateTimePicker::make('until')->label('Until (leave empty for good)')->native(false)->timezone(app(Zones::class)->site())->minDate(now()),
                         ])
                         ->action(function (User $u, array $data) {
                             $role = Role::query()->findOrFail((int) $data['role']);
@@ -158,8 +162,17 @@ final class MembersResource extends Resource
                     Action::make('suspend')->icon(Heroicon::OutlinedNoSymbol)->color('danger')
                         ->visible(fn (User $u) => $u->suspended_at === null && self::mayActOn($u))
                         ->modalDescription(fn (User $u) => ($n = app(SentNotes::class)->count($u)) > 0 ? trans_choice('forumwright::members.fed_takeback_suspend', $n, ['count' => number_format($n)]) : null)
-                        ->schema([Textarea::make('reason')->label('Reason (the member sees this)')->required()->maxLength(500)])
-                        ->action(fn (User $u, array $data) => self::suspend($u, (string) $data['reason'])),
+                        ->modalSubmitActionLabel('Suspend')
+                        ->schema(fn (User $u) => [
+                            Textarea::make('reason')->label('Reason (the member sees this)')->required()->maxLength(500),
+                            ...(($pays = app(Payers::class)->of($u))['count'] === 0 ? [] : [
+                                Checkbox::make('end_payments')->label('End these memberships now')
+                                    ->belowLabel(self::ENDING)
+                                    ->aboveLabel(new HtmlString(view('forumwright::admin.pays-for', ['name' => $u->display_name, 'pays' => $pays])->render()))
+                                    ->belowContent(self::NOT_ENDING),
+                            ]),
+                        ])
+                        ->action(fn (User $u, array $data) => self::suspend($u, (string) $data['reason'], (bool) ($data['end_payments'] ?? false))),
                     Action::make('unsuspend')->label('Lift suspension')->icon(Heroicon::OutlinedCheckCircle)
                         ->visible(fn (User $u) => $u->suspended_at !== null && self::mayActOn($u))->requiresConfirmation()
                         ->action(function (User $u) {
@@ -261,14 +274,21 @@ final class MembersResource extends Resource
         return $access->rolesFor($member)->filter(fn (Role $r) => ! $r->isAutomatic() && $access->canManageRole(self::me(), $r) && $access->beyond(self::me(), $r, taking: true) === [])->values();
     }
 
-    public static function suspend(User $u, string $reason): void
+    public const ENDING = 'They end today and nothing more is charged. Nothing is refunded by itself: money for the time that’s left is yours to give back in Stripe.';
+
+    public const NOT_ENDING = 'Not ticked, they go on paying for groups they can’t open. For a short suspension that’s fine, and they keep their place. Then the email about the suspension has a link to cancel.';
+
+    public static function suspend(User $u, string $reason, bool $endPayments = false): void
     {
         if (! self::mayActOn($u)) {
             return;
         }
-        $u->forceFill(['suspended_at' => now(), 'suspended_reason' => $reason])->save();
+        app(Payers::class)->suspending($endPayments, fn () => $u->forceFill(['suspended_at' => now(), 'suspended_reason' => $reason])->save());
         DB::table('sessions')->where('user_id', $u->id)->delete();
         app(AuditLog::class)->record(self::me(), 'member.suspend', 'user', $u->id, ['reason' => $reason]);
+        if ($endPayments) {
+            app(Payers::class)->end(self::me(), $u);
+        }
     }
 
     private static function guarded(\Closure $do): void

@@ -5,21 +5,29 @@ namespace Forumwright\Console;
 use Forumwright\Mail\Delivery;
 use Forumwright\Mail\Inbound\ThreadNewsFor;
 use Forumwright\Mail\NotificationDigest;
+use Forumwright\Mail\Owed;
 use Forumwright\Mail\WatchedTransport;
+use Forumwright\Members\Zones;
 use Forumwright\Models\MemberNotification;
 use Forumwright\Models\User;
 use Forumwright\Notifications\Inbox;
 use Forumwright\Notifications\Preferences;
+use Forumwright\Settings\Settings;
 use Generator;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 
 /**
  * Notification emails, every five minutes. "Right away" gathers what came in (waiting until it's been quiet for
- * two minutes, at most one email every ten), "daily" and "weekly" are digests. Only what's new and unread, and
- * only the types each member wants by email.
+ * two minutes, at most one email every ten). "Daily" and "weekly" are digests, and go out from 8 in the morning where the
+ * member is: to whoever had none yet on that day of their own calendar (weekly: in the last seven), if something came in
+ * before 8. Nothing is planned ahead, so there's nothing to put right when they move, when the clocks change or after a
+ * morning without mail. Two runs never overlap: the schedule's lock sees to it. Only what's new and unread, and only the
+ * types each member wants by email.
  */
 final class SendDigests extends Command
 {
@@ -40,19 +48,47 @@ final class SendDigests extends Command
     /** Members read at a time. */
     private const PAGE = 200;
 
+    /** Days something counts as news: a week for weekly emails, and one more for a mail server that was down. */
+    private const NEWS = 14;
+
+    /** More than any run gets through. */
+    private const MOST = 20000;
+
+    /** In the morning where they are. */
+    private const HOUR = 8;
+
+    /** Each member has a minute of their own after that, always the same one: a small host's mail goes out over an hour. */
+    private const MINUTES = 60;
+
+    /** When we first sent by people's mornings. For a day after that it goes by the time of their last one, as before: so nobody gets two that day, or none. */
+    private const BEGAN = 'mail.mornings_since';
+
     protected $signature = 'forumwright:digests';
 
     protected $description = 'Email members a digest of their new, unread notifications';
 
-    public function handle(Inbox $inbox, Delivery $delivery, ThreadNewsFor $threads): int
+    public function __construct(private readonly Zones $zones)
+    {
+        parent::__construct();
+    }
+
+    public function handle(Inbox $inbox, Delivery $delivery, ThreadNewsFor $threads, Settings $settings, Owed $owed): int
     {
         $sent = $refused = 0;
         $started = now();
+        if (($began = $settings->get(self::BEGAN)) === null) {
+            $settings->set(self::BEGAN, $began = $started->toIso8601String());
+        }
+        $mornings = Carbon::parse($began)->addDay()->lessThanOrEqualTo($started);
         $seconds = self::SECONDS[config('forumwright.cron_queue') ? 'cron' : 'server'];
         // how => [minutes between emails, minutes of quiet before sending, how far into the run it may go: a busy one never keeps the others waiting]
         foreach (['instant' => [10, 2, .5], 'daily' => [1440, 30, .8], 'weekly' => [10080, 30, 1]] as $how => [$every, $quiet, $share]) {
             $tried = 0;
-            foreach ($this->waiting($how, $every) as $user) {
+            $morning = $mornings && $how !== 'instant';
+            foreach ($this->waiting($how, $every, $morning) as $user) {
+                if ($delivery->resting() || $owed->first()) {
+                    return self::SUCCESS; // the mail server says "not now", or somebody waits for a password: they go first
+                }
                 $gone = $started->diffInMilliseconds(now()) / 1000;
                 if ($gone > $seconds * $share && ($tried > 0 || $gone > $seconds * 2)) {
                     break; // even behind slow mail, each kind gets at least one out
@@ -60,13 +96,14 @@ final class SendDigests extends Command
                 $types = Preferences::byEmail($user);
                 $new = MemberNotification::query()->where('user_id', $user->id)->whereNull('read_at')->whereNull('emailed_at');
                 $fresh = (clone $new)->whereIn('kind', $types);
-                if (! (clone $fresh)->exists()) {
-                    // Nothing they want by email: ticked off, so the next runs don't look at them again for these.
+                $early = (clone $fresh)->when($morning, fn ($q) => $q->where('created_at', '<=', $this->eight($this->zones->of($user), $started)));
+                if (! $early->exists()) {
+                    // Nothing they want by email (yet): the rest is ticked off, so the next runs don't look at them again for these.
                     (clone $new)->whereNotIn('kind', $types)->toBase()->update(['emailed_at' => now()]);
 
                     continue;
                 }
-                if ((clone $fresh)->where('updated_at', '>', now()->subMinutes($quiet))->exists()) {
+                if (! $morning && (clone $fresh)->where('updated_at', '>', now()->subMinutes($quiet))->exists()) {
                     continue; // still busy: wait for it to settle
                 }
                 $tried++;
@@ -81,6 +118,9 @@ final class SendDigests extends Command
                 } catch (UnexpectedResponseException $e) {
                     $about = WatchedTransport::refused($e);
                     $refused = $about === 'message' ? $refused + 1 : 0;
+                    if (Delivery::saysNotNow($e, WatchedTransport::said($e->getMessage()))) {
+                        return self::SUCCESS; // over the host's limit, whoever this one was for: everyone still gets theirs
+                    }
                     if ($about === 'us' || $delivery->braked() || $refused >= self::REFUSED) {
                         throw $e; // it's about us: stop here, and everyone still gets theirs once it's fixed
                     }
@@ -112,30 +152,87 @@ final class SendDigests extends Command
      *
      * @return Generator<int, User>
      */
-    private function waiting(string $how, int $every): Generator
+    private function waiting(string $how, int $every, bool $morning): Generator
     {
-        $due = now()->subMinutes($every)->addMinutes(2);
-        $last = null; // [last_digest_at, id] of the one before
-        $never = true; // those who never had one come first
-        while (true) {
-            $page = User::query()->active()->fromHere()->whereNotNull('email_verified_at')->whereNull('email_problem')->where('notify_digest', $how)
-                ->whereExists(fn ($q) => $q->from('member_notifications')->whereColumn('member_notifications.user_id', 'users.id')
-                    ->whereNull('read_at')->whereNull('emailed_at'))
-                ->when($never, fn ($q) => $q->whereNull('last_digest_at')->when($last, fn ($w) => $w->where('id', '>', $last[1])))
-                ->when(! $never, fn ($q) => $q->where('last_digest_at', '<=', $due)->when($last, fn ($w) => $w->where(
-                    fn ($o) => $o->where('last_digest_at', '>', $last[0])->orWhere(fn ($t) => $t->where('last_digest_at', $last[0])->where('id', '>', $last[1])))))
-                ->orderBy('last_digest_at')->orderBy('id')->limit(self::PAGE)->get();
-            foreach ($page as $user) {
-                $last = [$user->last_digest_at, $user->id]; // before it's emailed, which changes it
-                yield $user;
-            }
-            if ($page->count() < self::PAGE) {
-                if (! $never) {
-                    return;
+        $turns = $morning ? $this->turns(intdiv($every, 1440)) : [];
+        if ($morning && $turns === []) {
+            return; // nowhere is it morning yet
+        }
+        // Asked once, from what waits to be emailed: that's little, however many members there are. What's older waits for good: from
+        // before we stopped keeping it for people who get no emails (Preferences::waitsForEmail).
+        $news = DB::table('member_notifications')->whereNull('emailed_at')->whereNull('read_at')->where('updated_at', '>', now()->subDays(self::NEWS))->groupBy('user_id')->select('user_id')->selectRaw('min(created_at) as since');
+        $ids = $this->readers($how)->joinSub($news, 'news', 'news.user_id', '=', 'users.id')
+            ->when(! $morning, fn ($q) => $q->where(fn ($q) => $q->whereNull('last_digest_at')->orWhere('last_digest_at', '<=', now()->subMinutes($every)->addMinutes(2))))
+            ->when($morning, fn ($q) => $q->where(function ($q) use ($turns): void {
+                foreach ($turns as $turn) {
+                    $q->orWhere(fn ($q) => $this->theirTurn($q, $turn));
                 }
-                [$never, $last] = [false, null];
+            }))
+            ->orderByRaw($this->column('last_digest_at').' is null desc') // those who never had one come first
+            ->orderBy('last_digest_at')->orderBy('users.id')->limit(self::MOST)->pluck('users.id');
+        foreach ($ids->chunk(self::PAGE) as $some) {
+            $page = $this->readers($how)->whereKey($some)->get()->keyBy('id'); // as they are now: a run takes a while
+            foreach ($some as $id) {
+                if (($user = $page->get($id)) !== null) {
+                    yield $user;
+                }
             }
         }
+    }
+
+    /** @return Builder<User> */
+    private function readers(string $how): Builder
+    {
+        return User::query()->active()->fromHere()->whereNotNull('email_verified_at')->whereNull('email_problem')->where('notify_digest', $how);
+    }
+
+    private function column(string $name): string
+    {
+        return DB::connection()->getQueryGrammar()->wrap('users.'.$name);
+    }
+
+    /**
+     * The places where it's past 8 now, those with the same morning together, and since when they'd have to have had none.
+     *
+     * @return list<array{zones: list<string>, rest: bool, eight: Carbon, day: Carbon, minute: int}> rest: also everyone whose zone we don't know
+     */
+    private function turns(int $days): array
+    {
+        $now = now();
+        $same = [];
+        foreach (Zones::names() as $zone) {
+            if (($eight = $this->eight($zone, $now))->lessThanOrEqualTo($now)) {
+                $day = $now->copy()->setTimezone($zone)->subDays($days - 1)->startOfDay()->utc();
+                $same[$eight->getTimestamp().' '.$day->getTimestamp()][] = $zone; // the clocks may change between the two
+            }
+        }
+        $site = $this->zones->site();
+        $turns = [];
+        foreach ($same as $when => $zones) {
+            [$eight, $day] = array_map(fn (string $at) => Carbon::createFromTimestamp((int) $at, 'UTC'), explode(' ', $when));
+            $turns[] = ['zones' => $zones, 'rest' => in_array($site, $zones, true), 'eight' => $eight, 'day' => $day, 'minute' => (int) $eight->diffInMinutes($now)];
+        }
+
+        return $turns;
+    }
+
+    /** 8 in the morning, today, in this zone. */
+    private function eight(string $zone, Carbon $now): Carbon
+    {
+        return $now->copy()->setTimezone($zone)->setTime(self::HOUR, 0)->utc();
+    }
+
+    /**
+     * @param  Builder<User>  $q
+     * @param  array{zones: list<string>, rest: bool, eight: Carbon, day: Carbon, minute: int}  $turn
+     */
+    private function theirTurn(Builder $q, array $turn): void
+    {
+        $q->where(fn ($q) => $q->whereIn('time_zone', $turn['zones'])
+            ->when($turn['rest'], fn ($q) => $q->orWhereNull('time_zone')->orWhereNotIn('time_zone', Zones::names())))
+            ->where(fn ($q) => $q->whereNull('last_digest_at')->orWhere('last_digest_at', '<', $turn['day']))
+            ->when($turn['minute'] < self::MINUTES, fn ($q) => $q->whereRaw($this->column('id').' % ? <= ?', [self::MINUTES, $turn['minute']]))
+            ->where('news.since', '<=', $turn['eight']);
     }
 
     /**

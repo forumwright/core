@@ -793,7 +793,9 @@ final class Posting
         if ($files !== []) {
             Storage::disk('local')->delete($files);
         }
-        $this->log->record($moderator, 'content.purge', 'post', $post->id, $subject instanceof Reply ? ['reply' => $subject->id] : []);
+        // Nothing else says afterwards whose it was, or where: who may see this line depends on that.
+        $this->log->record($moderator, 'content.purge', 'post', $post->id, ($subject instanceof Reply ? ['reply' => $subject->id] : [])
+            + ($post->group_id !== null ? ['group' => $post->group_id] : ['tag' => $post->main_tag_id]), $authorId);
         $this->federation->removed($subject, $authorId);
     }
 

@@ -3,7 +3,8 @@
     @if (! $hidden)
         @include('forumwright::partials.vote', ['type' => 'reply', 'id' => $reply->id, 'score' => $reply->score, 'voted' => $votedReplies[$reply->id] ?? false, 'compact' => true])
         @if ($canPost && ! $post->locked_at)
-            <button type="button" x-on:click="replying = ! replying; $nextTick(() => $refs.box?.focus())" class="rounded-full px-2.5 py-1 font-semibold text-fw-muted hover:bg-fw-bg hover:text-fw-text">{{ __('forumwright::groups.reply') }}</button>
+            {{-- Shown and focused within the tap itself: a moment later an iPhone keeps its keyboard down. --}}
+            <button type="button" x-on:click="replying = ! replying; if (replying) { $refs.form.style.display = ''; $refs.box.focus() }" class="rounded-full px-2.5 py-1 font-semibold text-fw-muted hover:bg-fw-bg hover:text-fw-text">{{ __('forumwright::groups.reply') }}</button>
         @endif
         @include('forumwright::partials.react', ['subject' => $reply, 'compact' => true])
         @include('forumwright::partials.share')
@@ -13,7 +14,7 @@
     @endif
     @if ($viewer)@include('forumwright::posts.partials.tools', ['reply' => $reply])@endif
     @if ($canPost && ! $post->locked_at && ! $hidden)
-        <form x-show="replying" x-cloak method="POST" data-fw-reply-box="{{ $reply->id }}" action="{{ $post->replyUrl() }}" class="mt-2 w-full">
+        <form x-ref="form" x-show="replying" x-cloak method="POST" data-fw-posts data-fw-reply-box="{{ $reply->id }}" action="{{ $post->replyUrl() }}" class="mt-2 w-full">
             @csrf
 @include('forumwright::partials.bot-trap')<input type="hidden" name="parent_id" value="{{ $reply->id }}">
             <label class="sr-only" for="rb-{{ $reply->id }}">{{ __('forumwright::groups.replying_to', ['name' => $author?->display_name ?? '']) }}</label>

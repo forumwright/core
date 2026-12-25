@@ -2,7 +2,10 @@
 
 namespace Forumwright\Notifications;
 
+use Forumwright\Mail\HostTakesMail;
 use Forumwright\Mail\MemberNews;
+use Forumwright\Mail\WaitsForHost;
+use Forumwright\Members\Payers;
 use Forumwright\Models\MemberNotification;
 use Forumwright\Models\User;
 use Illuminate\Bus\Queueable;
@@ -17,13 +20,19 @@ use Illuminate\Support\Facades\Mail;
  */
 final class TellMember implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable;
-
-    public int $tries = 3;
-
-    public int $backoff = 120;
+    use Dispatchable, InteractsWithQueue, Queueable, WaitsForHost;
 
     public function __construct(public readonly int $userId, public readonly string $kind, public readonly string $detail) {}
+
+    /**
+     * The bell doesn't wait for the mail host: only the email does.
+     *
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [];
+    }
 
     public function handle(Notifier $notifier, Inbox $inbox): void
     {
@@ -39,6 +48,6 @@ final class TellMember implements ShouldQueue
         }
         $n = (new MemberNotification)->forceFill(['user_id' => $user->id, 'kind' => $this->kind, 'detail' => $this->detail, 'count' => 1, 'actors' => []]);
         $shown = $inbox->present($user, collect([$n]))[0];
-        Mail::to($user->email, $user->display_name)->send(new MemberNews($user, $this->kind, $shown['text'], $shown['url']));
+        HostTakesMail::through($this, fn () => Mail::to($user->email, $user->display_name)->send(new MemberNews($user, $this->kind, $shown['text'], $shown['url'], str_ends_with($this->detail, ':failed') ? app(Payers::class)->link($user) : null)));
     }
 }

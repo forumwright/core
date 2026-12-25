@@ -12,9 +12,9 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Admin\Concerns\ChangesTheSite;
 use Forumwright\Admin\Hero;
+use Forumwright\Members\Zones;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\Pro;
-use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -103,7 +103,7 @@ final class ProLicense extends Page implements HasSchemas
             match (true) {
                 config('forumwright.pro') === 'all' => 'Every Pro feature is licensed on this site by its server settings.',
                 $days === null => $plan,
-                default => $plan.' This key is valid until '.Carbon::createFromTimestamp($license['expires'])->toFormattedDateString().'.',
+                default => $plan.' This key is valid until '.Zones::atSite((int) $license['expires'])?->toFormattedDateString().'.',
             },
             ['ok', 'Active'], [
                 ['v' => $on.'/'.$all, 'p' => intdiv(100 * $on, $all), 'c' => $on === $all ? 'ok' : '', 't' => 'Pro features on'],

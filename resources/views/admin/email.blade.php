@@ -101,7 +101,8 @@
         <x-forumwright::admin.hero :hero="$hero">
             <button type="button" class="fh-do" wire:click="sendTest" wire:loading.attr="disabled" wire:target="sendTest"><span wire:loading.remove wire:target="sendTest">Send me a test</span><span wire:loading wire:target="sendTest">Sending…</span></button>
         </x-forumwright::admin.hero>
-        @if ($failing)<p class="fwa-alert" role="alert"><b>The last email didn’t leave, {{ \Illuminate\Support\Carbon::parse($failing['at'])->diffForHumans() }}.</b> @if ($failing['brake'] ?? false) Nearly every address was refused, {{ \Forumwright\Mail\Delivery::BRAKE }} of the last {{ \Forumwright\Mail\Delivery::LOOK_BACK }}. That usually means something is wrong with your mail account, not with their addresses, so we haven’t stopped emailing any of them. @endif The server said: {{ $failing['said'] }}</p>@endif
+        @if ($rest)@include('forumwright::admin.email-rest')
+        @elseif ($failing)<p class="fwa-alert" role="alert"><b>The last email didn’t leave, {{ \Illuminate\Support\Carbon::parse($failing['at'])->diffForHumans() }}.</b> @if ($failing['brake'] ?? false) Nearly every address was refused, {{ \Forumwright\Mail\Delivery::BRAKE }} of the last {{ \Forumwright\Mail\Delivery::LOOK_BACK }}. That usually means something is wrong with your mail account, not with their addresses, so we haven’t stopped emailing any of them. @endif The server said: {{ $failing['said'] }}</p>@endif
         <div class="fwa-bsky-cols">
             <div class="fwa-stack">
                 <section class="fwa-card fwa-bsky-pad">

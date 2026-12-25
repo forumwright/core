@@ -14,7 +14,7 @@ final class MemberNews extends Mailable
 {
     use Queueable;
 
-    public function __construct(public readonly User $recipient, public readonly string $kind, public readonly string $text, public readonly string $url) {}
+    public function __construct(public readonly User $recipient, public readonly string $kind, public readonly string $text, public readonly string $url, public readonly ?string $cancel = null) {}
 
     public function envelope(): Envelope
     {
@@ -26,7 +26,7 @@ final class MemberNews extends Mailable
         return new Content(markdown: 'forumwright::mail.member-news', with: [
             'name' => NewMessageNotice::plain($this->recipient->display_name),
             'news' => NewMessageNotice::plain($this->text),
-            'url' => $this->url,
+            'url' => $this->url, 'cancel' => $this->cancel,
         ]);
     }
 }

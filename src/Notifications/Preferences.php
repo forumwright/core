@@ -19,7 +19,7 @@ final class Preferences
     public const TYPES = ['reply', 'reply_to_reply', 'mention', 'best_answer', 'vote', 'reaction', 'follow', 'connect_request', 'connect_accept', GroupNews::KIND];
 
     /** Their money or their access changed, someone may be writing as them, or they've been given a group to look after, an article they look after needs them, or the AI helper does: always shown, no switch. */
-    private const ALWAYS = ['mail_waiting', 'group_owner', 'group_payment', Sources::NOTICE, ...Owners::KINDS];
+    private const ALWAYS = ['mail_waiting', 'group_owner', 'group_payment', 'course', 'gift', Sources::NOTICE, ...Owners::KINDS];
 
     public const TIMING = ['instant', 'daily', 'weekly', 'off'];
 
@@ -70,10 +70,16 @@ final class Preferences
         return $user->notify_digest === 'off' ? [] : [...array_keys(array_filter(self::for($user), fn ($p) => $p['email'])), 'group_owner'];
     }
 
+    /** Whether a new one of this type waits for an email. Not for someone who gets none anyway: it would wait for good. */
+    public static function waitsForEmail(User $user, string $type): bool
+    {
+        return in_array($type, self::byEmail($user), true) && $user->email_verified_at !== null && $user->email_problem === null;
+    }
+
     /** Whether this type goes to their devices as a push (Forumwright Pro, on devices they turned it on for). */
     public static function byPush(User $user, string $type): bool
     {
-        return in_array($type, ['group_owner', 'group_payment'], true) || (self::for($user)[$type]['push'] ?? false);
+        return in_array($type, ['group_owner', 'group_payment', 'course', 'gift'], true) || (self::for($user)[$type]['push'] ?? false);
     }
 
     /** Whether to keep a notification of this type at all (it's shown, emailed, pushed, or all three). */

@@ -64,6 +64,11 @@ function button(name, label, onClick, isActive) {
     return b;
 }
 
+/** What's in the box: our own HTML, or what someone typed before the editor was here (on a slow line). That's kept to the letter: "a < b", new lines, the space they just typed. */
+const written = (value) => (value === '' || /^\s*<[a-z]/i.test(value) ? value : {
+    type: 'doc', content: value.split('\n').map((line) => ({ type: 'paragraph', content: line === '' ? [] : [{ type: 'text', text: line }] })),
+});
+
 /** @param extra what an article's box adds (editor-article.js); a post has none */
 export function mount(textarea, extra = null) {
     textarea.dataset.fwEditorReady = '';
@@ -92,7 +97,8 @@ export function mount(textarea, extra = null) {
 
     if (!drawn) textarea.insertAdjacentElement('beforebegin', shell);
     shell.prepend(surface);
-    shell.append(formatBar, bottom, popup.el);
+    shell.append(formatBar, bottom, ...(docked ? [popup.el] : [])); // over a selection the editor adds it itself; hidden, it would widen a narrow page
+    if (drawn && textarea.offsetHeight) surface.style.cssText = `display: grid; grid-template-columns: minmax(0, 1fr); min-block-size: ${textarea.offsetHeight}px`; // what's below stays where it is
     shell.appendChild(textarea); // the real field, hidden but submitted
     textarea.hidden = true;
     const wasRequired = textarea.required;
@@ -101,13 +107,24 @@ export function mount(textarea, extra = null) {
     const max = Number(textarea.getAttribute('maxlength')) || null;
     // Drafts: kept in this browser per page and box, until posted (cleared on sign-out by app.js). An article saves its own.
     const draftKey = textarea.id && textarea.dataset.fwArticle === undefined ? `fw-draft:${location.pathname}#${textarea.id}` : null;
-    const saved = draftKey ? localStorage.getItem(draftKey) : null;
-    if (saved && textarea.value.trim() === '') textarea.value = saved;
+    const sentKey = `${draftKey}~sent`;
+    let saved = draftKey ? localStorage.getItem(draftKey) : null;
+    let unsent = saved !== null && localStorage.getItem(sentKey) !== null; // sent, and no page has said that it arrived
+    const said = (html) => new DOMParser().parseFromString(html, 'text/html').body.textContent.replace(/\s+/g, '');
+    // It did arrive after all, and only the word of it got lost: it stands right here, by them. Nobody posts it twice.
+    if (unsent && said(saved) !== '' && [...document.querySelectorAll('[data-fw-own] .fw-prose')].some((p) => said(p.innerHTML) === said(saved))) {
+        [draftKey, sentKey].forEach((k) => localStorage.removeItem(k));
+        saved = null; unsent = false;
+    }
+    if (saved && (unsent || textarea.value.trim() === '')) textarea.value = saved; // an edit's box is never empty
     let saveTimer = null;
     const saveDraft = (markdown) => {
         if (!draftKey) return;
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => (markdown === '' ? localStorage.removeItem(draftKey) : localStorage.setItem(draftKey, markdown)), 400);
+        saveTimer = setTimeout(() => {
+            localStorage.removeItem(sentKey); // something else now
+            if (markdown === '') localStorage.removeItem(draftKey); else localStorage.setItem(draftKey, markdown);
+        }, 400);
     };
     const label = textarea.labels?.[0];
     // The "/" menu's choices; its words come from the page (data-slash), with English fallbacks.
@@ -162,7 +179,7 @@ export function mount(textarea, extra = null) {
             ...(textarea.dataset.uploadUrl ? [Picture] : []),
             ...(textarea.dataset.mentionUrl ? [mentionMenu({ shell, url: textarea.dataset.mentionUrl, label: t('labelMention', 'Mention someone') })] : []),
         ],
-        content: textarea.value,
+        content: written(textarea.value),
         editorProps: {
             // The line being written never hides under the docked toolbar, or under an article's bars.
             ...(docked || extra ? { scrollThreshold: { top: extra ? 160 : 8, right: 0, bottom: docked ? 64 : 120, left: 0 }, scrollMargin: { top: extra ? 168 : 8, right: 0, bottom: docked ? 72 : 128, left: 0 } } : {}),
@@ -184,7 +201,7 @@ export function mount(textarea, extra = null) {
                 class: 'fw-ed-surface',
                 role: 'textbox',
                 'aria-multiline': 'true',
-                ...(label ? { 'aria-labelledby': label.id || (label.id = `${textarea.id}-label`) } : { 'aria-label': textarea.getAttribute('placeholder') || 'Write' }),
+                ...(label ? { 'aria-labelledby': label.id || (label.id = `${textarea.id}-label`) /* Livewire views carry it themselves: an update would take this one away */ } : { 'aria-label': textarea.getAttribute('placeholder') || 'Write' }),
             },
         },
         onUpdate: ({ editor: ed }) => {
@@ -217,9 +234,10 @@ export function mount(textarea, extra = null) {
     status.setAttribute('role', 'status');
     let uploading = 0;
     const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('is-bad', bad); };
+    if (unsent) say(t('labelUnsent', 'This wasn’t sent. It’s still here.'), true);
     const send = async (file) => {
         if (window.fwEditPicture && ['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-            const edited = await window.fwEditPicture(file, t('labelInsertPicture', 'Insert picture'), t('labelAsIs', 'Close (×) to add it as it is.'));
+            const edited = await window.fwEditPicture(file, t('labelInsertPicture', 'Insert picture'), t('labelAsIs', 'To add it as it is, choose Cancel.'));
             if (edited) file = edited;
         }
         if (file.size > 10 * 1024 * 1024) { say(t('labelTooBig', 'That picture is over 10 MB.'), true); return null; }
@@ -362,7 +380,16 @@ export function mount(textarea, extra = null) {
             return;
         }
         clearTimeout(saveTimer);
-        if (draftKey) localStorage.removeItem(draftKey);
+        if (!draftKey) return;
+        if (form.dataset.fwPosts === undefined) return void localStorage.removeItem(draftKey); // saved right here, the page stays
+        // Posting leads to another page, and only that one knows whether it worked: the session may have ended meanwhile, or the
+        // connection. So the draft stays, with a ticket that comes back once the text is saved (app.js, Support\Drafts).
+        const ticket = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+        try { localStorage.setItem(draftKey, textarea.value); localStorage.setItem(sentKey, ticket); } catch { return; } // no room: the text is on its way all the same
+        const parts = form.hasAttribute('wire:submit') && form.closest('[wire\\:id]');
+        if (parts) return void window.Livewire.find(parts.getAttribute('wire:id')).set('ticket', ticket, false);
+        const field = form.elements.fw_draft ?? form.appendChild(Object.assign(document.createElement('input'), { type: 'hidden', name: 'fw_draft' }));
+        field.value = ticket;
     }, true);
     // Ctrl/⌘ + Enter posts, like most social apps.
     surface.addEventListener('keydown', (e) => {

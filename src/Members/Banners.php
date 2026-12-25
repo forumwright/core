@@ -29,7 +29,7 @@ final class Banners
         [$bytes, $ext] = Pictures::encode($dst, 82);
 
         $path = 'banners/'.($owner instanceof Group ? 'g' : '').$owner->id.'-'.Str::lower(Str::random(16)).'.'.$ext;
-        Storage::disk('public')->put($path, $bytes);
+        Pictures::keep('public', $path, $bytes, 'banner');
         $old = $owner->banner_path;
         $owner->forceFill(['banner_path' => $path])->save();
         if ($old) {

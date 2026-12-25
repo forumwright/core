@@ -12,7 +12,7 @@ use ReflectionClass;
  * straight from this list, and a test fails when a table or a users column that refers to a member isn't on it: nothing
  * new can be stored about people without someone deciding what happens to it.
  *
- * Core's answers are in CoreData. Pro and extensions add theirs with Extend\PersonalData (or afterResolving). The list
+ * Core's answers are in CoreData. Pro and extensions add theirs with Extend\PersonalData (or Support\WhenMade). The list
  * is only built when an account is erased, so it costs a page nothing.
  */
 final class PersonalData

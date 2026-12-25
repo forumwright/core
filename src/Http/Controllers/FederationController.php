@@ -9,6 +9,7 @@ use Forumwright\Federation\Fed;
 use Forumwright\Federation\Inbox;
 use Forumwright\Federation\ProcessInbox;
 use Forumwright\Federation\Verifier;
+use Forumwright\Forum\Visible;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Models\Group;
 use Forumwright\Models\Post;
@@ -21,7 +22,6 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 /** The ActivityPub side of the site: discovery (WebFinger, NodeInfo), actors, notes, outboxes and inboxes. */
 final class FederationController extends Controller
@@ -72,12 +72,13 @@ final class FederationController extends Controller
 
     public function nodeinfo(): JsonResponse
     {
+        $open = fn () => app(Visible::class)->for(null, mutes: false)['posts']->whereNull('fed_object'); // only what guests may read
         $usage = Cache::remember('fed:nodeinfo', 300, fn () => [
             'users' => [
-                'total' => User::query()->people()->fromHere()->whereNull('anonymized_at')->count(),
-                'activeMonth' => DB::table('posts')->where('created_at', '>=', now()->subMonth())->distinct()->count('user_id'),
+                'total' => User::query()->active()->people()->fromHere()->arrived()->count(),
+                'activeMonth' => $open()->where('created_at', '>=', now()->subMonth())->distinct()->count('user_id'),
             ],
-            'localPosts' => Post::query()->whereNull('hidden_at')->whereNull('fed_object')->count(),
+            'localPosts' => $open()->count(),
         ]);
 
         return response()->json([
@@ -146,7 +147,11 @@ final class FederationController extends Controller
     /** Who follows: the count, not the list (that's theirs to share). */
     public function followers(string $type, int $id): JsonResponse
     {
-        abort_unless($this->fed->enabled(), 404);
+        abort_unless($this->fed->enabled() && match ($type) {
+            'site' => true,
+            'group' => ($g = Group::query()->find($id)) !== null && $this->groups->canView(null, $g),
+            default => $this->fed->shares(User::query()->find($id)),
+        }, 404);
         $base = $type === 'site' ? $this->fed->siteUrl() : $this->fed->base().'/ap/'.($type === 'user' ? 'users' : 'groups').'/'.$id;
 
         return $this->ap(['@context' => 'https://www.w3.org/ns/activitystreams', 'id' => $base.'/followers', 'type' => 'OrderedCollection', 'totalItems' => $this->docs->followerCount($type, $id)]);

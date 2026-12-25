@@ -6,23 +6,24 @@ use Forumwright\Groups\PostImages;
 use Forumwright\Groups\Posting;
 use Forumwright\Livewire\Concerns\DraftsPoll;
 use Forumwright\Livewire\Concerns\OrdersPhotos;
+use Forumwright\Livewire\TakesUploads;
 use Forumwright\Models\Group;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
 use Forumwright\Moderation\BotTrap;
+use Forumwright\Support\Drafts;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
-use Livewire\WithFileUploads;
 
 /** "Share something" or "Start a thread", with up to four photos. */
 final class PostComposer extends Component
 {
     use DraftsPoll;
     use OrdersPhotos;
-    use WithFileUploads;
+    use TakesUploads;
 
     #[Locked]
     public int $groupId;
@@ -39,6 +40,9 @@ final class PostComposer extends Component
 
     /** Left empty by people; bots fill every field (BotTrap). */
     public string $website = '';
+
+    /** Which of the browser's drafts this is (Support\Drafts). */
+    public string $ticket = '';
 
     #[Locked]
     public int $startedAt = 0;
@@ -90,6 +94,7 @@ final class PostComposer extends Component
         }
         $this->attachPoll($post);
         $post->setRelation('group', $group);
+        Drafts::arrived($this->ticket);
 
         return $this->redirect($post->isThread() ? $post->url() : $group->url().'?sort=new', navigate: false);
     }

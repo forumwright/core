@@ -11,7 +11,10 @@ use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Database\Connection;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mime\Address;
 
 /**
@@ -35,8 +38,20 @@ final class Delivery
 
     private const RECENT = 'forumwright.mail.recent';
 
+    /** Since when the mail server says "not now", and when we ask it again. */
+    public const REST = 'mail.rest';
+
+    /** Until when we don't try what waits, after a no to us (a wrong password, a certificate). */
+    public const AWAY = 'mail.turned_away';
+
+    /** Minutes until we ask again, when it doesn't say. */
+    private const ASK_AGAIN = [2, 4, 8, 10];
+
     /** The last thing we tried to send in this request didn't leave. */
     public bool $lastFailed = false;
+
+    /** How often the mail server said "not now". */
+    private int $notNows = 0;
 
     private ?string $lastSaid = null;
 
@@ -104,6 +119,13 @@ final class Delivery
     public function bounced(string $email, string $said): void
     {
         $this->stop($email, 'gone', null, $said);
+        event(new NotDelivered(Str::lower(trim($email)), true));
+    }
+
+    /** The sending service has given up on this one email: a filter's no, a full mailbox, five days without an answer. The address stays. */
+    public function givenUp(string $email): void
+    {
+        event(new NotDelivered(Str::lower(trim($email)), false));
     }
 
     /**
@@ -158,6 +180,90 @@ final class Delivery
         $this->settings->set('mail.failing', ['at' => now()->toIso8601String(), 'said' => $said]);
     }
 
+    /** It said "not now": leave it alone for a while. Asking again and again would only use up what it lets through. */
+    public function rest(string $said, bool $answers): void
+    {
+        $this->notNows++;
+        $was = $this->settings->get(self::REST);
+        $tries = is_array($was) ? (int) $was['tries'] + 1 : 0;
+        $this->settings->set(self::REST, ['since' => is_array($was) ? $was['since'] : now()->toIso8601String(), 'tries' => $tries, 'said' => $said, 'answers' => $answers,
+            'next' => now()->addSeconds(self::askedToWait($said) ?? self::ASK_AGAIN[min($tries, count(self::ASK_AGAIN) - 1)] * 60)->toIso8601String()]);
+    }
+
+    /** Send something. False when the mail server said "not now": the same email can go later. In the background, any other no is thrown, as ever. */
+    public function leaves(Closure $send): bool
+    {
+        $before = $this->notNows;
+        try {
+            $send();
+        } catch (TransportExceptionInterface $e) {
+            if ($this->notNows === $before) {
+                throw $e;
+            }
+        }
+
+        return $this->notNows === $before;
+    }
+
+    public function resting(): bool
+    {
+        $rest = $this->settings->get(self::REST);
+
+        return is_array($rest) && Carbon::parse($rest['next'])->isFuture();
+    }
+
+    /** Seconds until it's worth asking again, a minute at least. */
+    public function restsFor(): int
+    {
+        $rest = $this->settings->get(self::REST);
+
+        return max(60, is_array($rest) ? (int) now()->diffInSeconds(Carbon::parse($rest['next'])) : 0);
+    }
+
+    public function turnAway(): void
+    {
+        $this->settings->set(self::AWAY, now()->addMinutes(10)->toIso8601String());
+    }
+
+    public function turnedAway(): bool
+    {
+        $until = $this->settings->get(self::AWAY);
+
+        return is_string($until) && Carbon::parse($until)->isFuture();
+    }
+
+    /** Does this answer mean the same email can go later? Over a limit, too fast, or no answer at all; never a wrong password or address. */
+    public static function saysNotNow(TransportExceptionInterface $e, string $said): bool
+    {
+        if (str_contains($e->getMessage(), 'authenticat')) {
+            return false; // the password: asking again doesn't make it right, and hosts lock out whoever does
+        }
+        if (preg_match('/\bquota\b|too many (?:e-?mails|messages|connections|requests|recipients)|rate.?limit|throttl|slow down|exceeded\b.{0,60}\b(?:limit|max|maximum|per (?:second|minute|hour|day))|(?:limit|maximum)\b.{0,40}\b(?:exceeded|reached)|\bper (?:minute|hour|day)\b/i', $said)) {
+            return ! preg_match('/\b[45]\.2\.2\b|mailbox|tried to reach/i', $said); // theirs is full, not ours
+        }
+        if ($e instanceof UnexpectedResponseException) {
+            return $e->getCode() === 421; // "service not available, closing": it's about the server, whoever the email is for
+        }
+        if ($e->getCode() !== 0) {
+            return $e->getCode() === 429 || $e->getCode() >= 500; // a sending service's own number
+        }
+
+        return (bool) preg_match('/could not be (?:established|reached)|timed? ?out|closed unexpectedly|connection (?:reset|refused|to )|broken pipe|unable to (?:connect|read|write)/i', $e->getMessage())
+            && ! preg_match('/certificate|STARTTLS|\bSSL\b/i', $e->getMessage());
+    }
+
+    /** "try again in 15 minutes", in seconds: between one minute and one hour. */
+    private static function askedToWait(string $said): ?int
+    {
+        if (! preg_match('/(?:again|retry|wait)\D{0,12}\b(?:in|after|for)[: ]+(\d{1,5}) ?(s|m|h)/i', $said, $m)) {
+            return null;
+        }
+
+        return max(60, min(3600, (int) $m[1] * match (strtolower($m[2])) {
+            'm' => 60, 'h' => 3600, default => 1,
+        }));
+    }
+
     public function worked(): void
     {
         $this->lastFailed = false;
@@ -165,6 +271,11 @@ final class Delivery
         $this->braked() ? $this->cache->forget(self::RECENT) : $this->remember(0);
         if ($this->settings->get('mail.failing') !== null) {
             $this->settings->forget('mail.failing');
+        }
+        foreach ([self::REST, self::AWAY] as $key) {
+            if ($this->settings->get($key) !== null) {
+                $this->settings->forget($key);
+            }
         }
     }
 

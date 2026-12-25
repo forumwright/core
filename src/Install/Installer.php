@@ -2,8 +2,11 @@
 
 namespace Forumwright\Install;
 
+use Forumwright\Errors\Face;
 use Forumwright\Import\ImportedAreas;
 use Forumwright\Mail\MailSetup;
+use Forumwright\Members\Zones;
+use Forumwright\Settings\Settings;
 use Forumwright\Support\Release;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -224,7 +227,7 @@ final class Installer
      * The install: settings, database, owner. Returns null, or what went wrong.
      *
      * @param  array<string, mixed>  $db
-     * @param  array{name: string, url: string, handle: string, display_name: string, email: string, password_hash: string}  $site
+     * @param  array{name: string, url: string, handle: string, display_name: string, email: string, password_hash: string, time_zone?: string|null}  $site
      * @param  array<string, mixed>|null  $mail  how to send email (Mail\MailSetup's shape, its password encrypted), or null: skipped
      */
     public static function install(array $db, array $site, ?array $mail = null): ?string
@@ -274,7 +277,7 @@ final class Installer
                         'color' => '#2b59c3', 'position' => 0, 'created_at' => now(), 'updated_at' => now()]);
                     $conn->table('settings')->updateOrInsert(['key' => ImportedAreas::FIRST_TAG], ['value' => json_encode($first)]);
                 }
-                $settings = ['site.name' => $site['name'], self::MARK => self::mark()] + ($mail === null ? [] : [MailSetup::KEY => $mail, 'mail.tested_at' => now()->toIso8601String()]);
+                $settings = ['site.name' => $site['name'], self::MARK => self::mark()] + (($site['time_zone'] ?? null) === null ? [] : [Zones::SITE => $site['time_zone']]) + ($mail === null ? [] : [MailSetup::KEY => $mail, 'mail.tested_at' => now()->toIso8601String()]);
                 foreach ($settings as $key => $value) {
                     $conn->table('settings')->updateOrInsert(['key' => $key], ['value' => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
                 }
@@ -285,6 +288,7 @@ final class Installer
                 // Some shared hosts forbid symlinks: uploads then need public/storage copied by hand (the README says how).
             }
             Release::settle(); // the database is this version's
+            Face::keep(new Settings($conn));
             self::writeEnv(['FW_INSTALLING' => 'false']);
             $conn->table('settings')->where('key', self::MARK)->delete();
             SetupCode::forget();

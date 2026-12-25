@@ -2,13 +2,13 @@
 
 namespace Forumwright\Admin\Pages;
 
+use Filament\Navigation\NavigationManager;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Admin\Concerns\ChangesTheSite;
 use Forumwright\Admin\Hero;
 use Forumwright\Backup\Backups;
-use Forumwright\Extend\Admin;
 use Forumwright\Extensions\Catalog;
 use Forumwright\Extensions\Extension;
 use Forumwright\Extensions\ExtensionManager;
@@ -28,6 +28,7 @@ use Forumwright\View\Icons;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use RuntimeException;
 use Throwable;
@@ -125,11 +126,18 @@ final class Extensions extends Page
         };
     }
 
+    /** Pressed too soon after the last look: this many seconds later the page looks by itself. */
+    #[Locked]
+    public int $soon = 0;
+
     /** "Look again": Packagist is asked at most once a minute, however many of the staff press it. */
     public function lookAgain(): void
     {
         $this->ready = true;
-        app(Watch::class)->look(older: 60);
+        $this->soon = Sets::current() === null ? 0 : app(Watch::class)->wait(60);
+        if ($this->soon === 0) {
+            app(Watch::class)->look(older: 60);
+        }
     }
 
     public function show(string $tab): void
@@ -137,6 +145,7 @@ final class Extensions extends Page
         $this->tab = in_array($tab, ['installed', 'browse', 'updates', 'server'], true) ? $tab : 'installed';
         $this->open = '';
         $this->page = 1;
+        $this->soon = 0;
         $this->load();
     }
 
@@ -352,25 +361,28 @@ final class Extensions extends Page
         abort_unless(self::owner(), 403);
     }
 
-    /** Its own page in the admin, when it's running and has one this person may open. */
-    private function settingsOf(ExtensionManager $manager, Extension $ext): ?string
+    /**
+     * Its own place in the admin, when it's running and has one this person may open.
+     *
+     * @return array{settings: ?string, number: ?string, tip: ?string}
+     */
+    private function settingsOf(ExtensionManager $manager, Extension $ext): array
     {
+        $out = ['settings' => null, 'number' => null, 'tip' => null];
         if (! isset($manager->running()[$ext->id])) {
-            return null;
+            return $out;
         }
         try {
-            foreach ($ext->extenders() as $extender) {
-                foreach ($extender instanceof Admin ? $extender->pages() : [] as $page) {
-                    if (is_subclass_of($page, Page::class) && $page::canAccess()) {
-                        return $page::getUrl();
-                    }
-                }
-            }
+            $menu = app(NavigationManager::class);
+            $out['settings'] = $menu->settings($ext->id);
+            $with = array_values(array_filter($menu->of($ext->id), fn (array $p): bool => filled($p['badge'])));
+            $out['number'] = implode(' + ', array_column($with, 'badge')) ?: null;
+            $out['tip'] = implode(', ', array_filter(array_column($with, 'tip'))) ?: null;
         } catch (Throwable $e) {
             report($e); // its page is broken, this one isn't
         }
 
-        return null;
+        return $out;
     }
 
     /** @return array<string, array<string, mixed>> id => what the live set says about it */
@@ -416,7 +428,7 @@ final class Extensions extends Page
             $n = count($newer);
             $canLook = Sets::current() !== null;
             $silent = app(Watch::class)->unanswered();
-            $looked = trim(($silent ? 'Packagist doesn’t answer right now. ' : '').(! $found['at'] ? '' : 'Last looked '.($found['at'] > now()->getTimestamp() - 60 ? 'just now' : Carbon::createFromTimestamp($found['at'])->diffForHumans()).'.'));
+            $looked = $this->soon > 0 ? 'Looked less than a minute ago. In '.($this->soon === 1 ? '1 second' : $this->soon.' seconds').' it looks again by itself.' : trim(($silent ? 'Packagist doesn’t answer right now. ' : '').(! $found['at'] ? '' : 'Last looked '.($found['at'] > now()->getTimestamp() - 60 ? 'just now' : Carbon::createFromTimestamp($found['at'])->diffForHumans()).'.'));
 
             return $data + ['screen' => 'updates', 'canLook' => $canLook, 'looked' => $looked, 'rows' => array_filter($rows, fn (array $r) => $r['newer'] !== null), 'lately' => $this->lately(), 'canUndo' => Sets::previous() !== null, 'hero' => $n === 0
                 ? ($silent && ! $found['at'] ? new Hero('idle', 'clock', 'We couldn’t look for updates yet', $looked)
@@ -433,7 +445,7 @@ final class Extensions extends Page
     /**
      * @param  array<string, array<string, mixed>>  $newer
      * @param  array<string, list<array{title: string, link: ?string, in: string}>>  $risks
-     * @return list<array{waiting: int, ext: Extension, package: ?string, enabled: bool, running: bool, failure: ?string, incompatible: ?string, newer: ?array<string, mixed>, risks: list<array{title: string, link: ?string, in: string}>, settings: ?string}>
+     * @return list<array{waiting: int, ext: Extension, package: ?string, enabled: bool, running: bool, failure: ?string, incompatible: ?string, newer: ?array<string, mixed>, risks: list<array{title: string, link: ?string, in: string}>, settings: ?string, number: ?string, tip: ?string}>
      */
     private function rows(ExtensionManager $manager, array $newer, array $risks): array
     {
@@ -445,9 +457,11 @@ final class Extensions extends Page
         foreach ($manager->all() as $id => $ext) {
             $package = $installed[$id]['package'] ?? null;
             $rows[] = ['waiting' => $waiting[$id] ?? 0, 'ext' => $ext, 'package' => $package, 'enabled' => in_array($id, $enabled, true), 'running' => isset($manager->running()[$id]), 'failure' => $failures[$id] ?? null,
-                'incompatible' => $manager->incompatibility($ext), 'newer' => $newer[$package ?? ''] ?? null, 'risks' => $risks[$package ?? ''] ?? [], 'settings' => $this->settingsOf($manager, $ext)];
+                'incompatible' => $manager->incompatibility($ext), 'newer' => $newer[$package ?? ''] ?? null, 'risks' => $risks[$package ?? ''] ?? [], ...$this->settingsOf($manager, $ext)];
         }
-        usort($rows, fn (array $a, array $b) => strnatcasecmp($a['ext']->name, $b['ext']->name));
+        // What's wrong first, then what waits for somebody, each by name.
+        $first = fn (array $r): int => $r['failure'] || $r['incompatible'] || $r['risks'] !== [] ? 0 : ($r['newer'] !== null || $r['number'] !== null || ($r['waiting'] > 0 && ! $r['running']) ? 1 : 2);
+        usort($rows, fn (array $a, array $b) => ($first($a) <=> $first($b)) ?: strnatcasecmp($a['ext']->name, $b['ext']->name));
 
         return $rows;
     }
@@ -461,7 +475,7 @@ final class Extensions extends Page
         return array_values($lines->map(function (object $l) use ($who): array {
             $d = (array) json_decode((string) $l->details, true);
             $names = implode(', ', array_map(fn (array $c) => ($c['name'] ?? '?').(isset($c['from'], $c['to']) && $c['from'] !== $c['to'] ? " {$c['from']} to {$c['to']}" : ''), (array) ($d['changed'] ?? [])));
-            $say = ['extension.install' => 'installed', 'extension.update' => 'updated', 'extension.remove' => 'removed', 'extension.turn-on' => 'turned on', 'extension.put-back' => 'put back by itself', 'extension.undo-last' => 'The last change, undone', 'extension.rebuild' => 'Built again from a backup', 'extension.erase-data' => 'its data deleted'][$l->action] ?? '';
+            $say = ['extension.install' => 'installed', 'extension.update' => 'updated', 'extension.remove' => 'removed', 'extension.turn-on' => 'turned on', 'extension.turn-off' => 'turned off', 'extension.put-back' => 'put back by itself', 'extension.undo-last' => 'The last change, undone', 'extension.rebuild' => 'Built again from a backup', 'extension.erase-data' => 'its data deleted'][$l->action] ?? '';
             $when = Carbon::parse($l->created_at);
 
             return ['ok' => $l->action !== 'extension.put-back', 'what' => trim(($names === '' ? '' : $names.', ').$say, ', '), 'when' => $when->isoFormat('LL').(isset($who[$l->actor_id]) ? ' by '.$who[$l->actor_id] : '').(isset($d['message']) ? ': '.$d['message'] : '')];

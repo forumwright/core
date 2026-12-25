@@ -2,6 +2,7 @@
 
 namespace Forumwright\Settings;
 
+use Forumwright\Errors\Face;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 
@@ -40,6 +41,9 @@ final class Settings
             ['value'],
         );
         $this->values = $this->values === null ? null : [$key => $value] + $this->values;
+        if (in_array($key, Face::KEYS, true)) {
+            Face::keep($this);
+        }
     }
 
     public function forget(string $key): void
@@ -48,6 +52,14 @@ final class Settings
         if ($this->values !== null) {
             unset($this->values[$key]);
         }
+    }
+
+    /** Whether they could be read at all. With the database away, get() answers with defaults. */
+    public function wereRead(): bool
+    {
+        $this->load();
+
+        return $this->values !== null;
     }
 
     /** Drop the in-memory copy (tests, long-running workers between jobs). */

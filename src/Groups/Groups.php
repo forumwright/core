@@ -64,8 +64,8 @@ final class Groups
         $this->log->record($actor, 'group.update', 'group', $group->id);
     }
 
-    /** Public: in at once. Private: a request the moderators approve (with the answer to the group's question). */
-    public function join(User $user, Group $group, ?string $answer = null): string
+    /** Public: in at once. Private: a request the moderators approve (with the answer to the group's question). $code: a discount, where joining costs something. */
+    public function join(User $user, Group $group, ?string $answer = null, string $code = ''): string
     {
         if (! $user->hasVerifiedEmail() || $user->isSuspended()) {
             throw new AuthorizationException;
@@ -80,7 +80,7 @@ final class Groups
         if ($m?->state === 'active') {
             return 'active';
         }
-        if (($url = app(JoinGates::class)->start($user, $group)) !== null) {
+        if (($url = app(JoinGates::class)->start($user, $group, $code)) !== null) {
             throw new JoinRedirect($url); // e.g. a paid group: the checkout first
         }
         $state = $group->isPrivate() ? 'pending' : 'active';

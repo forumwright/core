@@ -15,7 +15,7 @@
     <header class="fw-poll-head px-5 py-4">
         <p class="flex items-center gap-1.5 text-xs font-extrabold tracking-[.08em] uppercase opacity-75">@include('forumwright::polls.icon'){{ __('forumwright::polls.label') }}</p>
         <h2 id="poll-q-{{ $poll->id }}" class="mt-1 text-xl leading-snug font-extrabold break-words sm:text-[22px]">{{ $poll->question }}</h2>
-        <p class="mt-1 text-sm opacity-75">{{ $multi ? trans_choice('forumwright::polls.choose_up_to', $poll->max_choices, ['count' => $poll->max_choices]) : __('forumwright::polls.choose_one') }}@if ($poll->ends_at) · {{ $poll->ended() ? __('forumwright::polls.ended_on', ['date' => $poll->ends_at->toFormattedDateString()]) : __('forumwright::polls.ends_in', ['when' => $poll->ends_at->diffForHumans(null, true)]) }}@endif</p>
+        <p class="mt-1 text-sm opacity-75">{{ $multi ? trans_choice('forumwright::polls.choose_up_to', $poll->max_choices, ['count' => $poll->max_choices]) : __('forumwright::polls.choose_one') }}@if ($poll->ends_at) · {{ $poll->ended() ? __('forumwright::polls.ended_on', ['date' => \Forumwright\Members\Zones::reader($poll->ends_at)->toFormattedDateString()]) : __('forumwright::polls.ends_in', ['when' => $poll->ends_at->diffForHumans(null, true)]) }}@endif</p>
     </header>
     <div class="fw-poll-body p-3 sm:p-4">
         <div data-fw-poll-results @if (! $results) hidden @endif>

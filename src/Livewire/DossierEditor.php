@@ -19,7 +19,6 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 
 /**
  * Editing a professional profile (Dossiers): a member's own, or anyone's for staff who look after members
@@ -29,7 +28,7 @@ use Livewire\WithFileUploads;
 #[Title('Your professional profile')]
 final class DossierEditor extends Component
 {
-    use WithFileUploads;
+    use TakesUploads;
 
     private const MAX_ENTRIES = 30;
 

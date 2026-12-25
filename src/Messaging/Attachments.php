@@ -2,6 +2,7 @@
 
 namespace Forumwright\Messaging;
 
+use Forumwright\Members\Pictures;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -45,7 +46,7 @@ final class Attachments
         }
         $bytes = (string) ob_get_clean();
         $path = 'messages/'.$conversationId.'/'.Str::lower(Str::random(24)).($webp ? '.webp' : '.jpg');
-        Storage::disk('local')->put($path, $bytes);
+        Pictures::keep('local', $path, $bytes, 'picture');
 
         return ['path' => $path, 'width' => $nw, 'height' => $nh];
     }

@@ -2,6 +2,7 @@
 
 namespace Forumwright\Privacy;
 
+use Forumwright\Access\AuditLog;
 use Forumwright\Federation\Bluesky;
 use Forumwright\Federation\Deliver;
 use Forumwright\Federation\Documents;
@@ -9,6 +10,7 @@ use Forumwright\Federation\Fed;
 use Forumwright\Federation\Keys;
 use Forumwright\Federation\SentNotes;
 use Forumwright\Groups\GroupNews;
+use Forumwright\Helper\Helper;
 use Forumwright\Import\LegacyPasswords;
 use Forumwright\Members\RetiredHandles;
 use Forumwright\Models\GroupMember;
@@ -80,6 +82,7 @@ final class CoreData
             ->table('member_notifications', ['user_id' => $delete, 'actor_id' => 'In someone else’s list. '.self::EMPTIED, 'actors' => 'As actor_id: numbers only.'])
             ->table('import_invites', ['user_id' => $delete])
             ->table('mail_reply_tokens', ['user_id' => $delete])
+            ->table('mail_owed', ['user_id' => $delete, 'address' => 'Goes with the row.'])
             ->table('mail_senders', ['user_id' => $delete, 'email' => 'Goes with the row.'])
             ->table('mail_waiting', ['user_id' => $delete, 'sender' => 'Goes with the row.'])
             ->table('course_enrollments', ['user_id' => $delete])
@@ -122,7 +125,7 @@ final class CoreData
             'subject_user_id' => 'What moderators decided stays on record; what was written about them goes. '.self::EMPTIED,
             'resolved_by' => self::EMPTIED,
         ])
-            ->table('audit_log', ['actor_id' => 'Who did what as staff stays on record; the details about the member are blanked. '.self::EMPTIED])
+            ->table('audit_log', ['actor_id' => 'Who did what as staff stays on record. '.self::EMPTIED, 'about_id' => 'That something was decided about them stays; what staff wrote in their own words goes. '.self::EMPTIED])
             ->table('spam_signals', ['learned_from' => $clear])
             ->table('import_map', ['target_id' => 'So importing the old forum again can’t bring them back. Two numbers, no name.'])
             ->table('fed_remote_actors', ['user_id' => 'Someone from another server: their name, address and picture go; the row stays so their server’s next message can’t make them a member again.', 'handle' => $step])
@@ -168,6 +171,8 @@ final class CoreData
             'location' => [null],
             'website' => [null],
             'locale' => [null],
+            'time_zone' => [null],
+            'time_zone_fixed' => [false],
             'followers_count' => [0],
             'following_count' => [0],
             'trust_level' => [0],
@@ -221,7 +226,8 @@ final class CoreData
             $others = fn (string $role): Builder => DB::table('group_members')->where('group_id', $group)->where('user_id', '!=', $user->id)->where('state', 'active')->where('role', $role);
             if (! $others(GroupMember::OWNER)->exists() && ($next = $others(GroupMember::MODERATOR)->orderBy('created_at')->orderBy('id')->first(['id', 'user_id'])) !== null) {
                 DB::table('group_members')->where('id', $next->id)->update(['role' => GroupMember::OWNER]);
-                app(Notifier::class)->ownsGroup((int) $next->user_id, (int) $group);
+                $course = DB::table('groups')->where('id', $group)->value('course_id');
+                $course === null ? app(Notifier::class)->ownsGroup((int) $next->user_id, (int) $group) : app(Notifier::class)->tell((int) $next->user_id, 'course', $course.':own');
             }
         }
     }
@@ -254,17 +260,21 @@ final class CoreData
             $said = preg_match('/^(keep|remove|spam): \w+/', (string) $r->resolution, $m) === 1 ? $m[0] : ($r->resolution === null ? null : Str::before($r->resolution, ':'));
             DB::table('reports')->where('id', $r->id)->update(['note' => null, 'resolution' => $said]);
         }
-        $theirs = ['post' => 'posts', 'reply' => 'replies', 'message' => 'messages'];
-        $log = DB::table('audit_log')->whereNotNull('details')->where(fn ($q) => $q->where('action', 'like', 'mod.%')->orWhere('action', 'like', 'report.%')->orWhere('action', 'message.delete'))
-            ->where(function ($q) use ($user, $theirs): void {
-                foreach ($theirs as $type => $table) {
-                    $q->orWhere(fn ($q) => $q->where('subject_type', $type)->whereExists(fn ($q) => $q->selectRaw('1')->from($table)->whereColumn($table.'.id', 'audit_log.subject_id')->where($table.'.user_id', $user->id)));
-                }
-                $q->orWhere(fn ($q) => $q->where('subject_type', 'report')->whereExists(fn ($q) => $q->selectRaw('1')->from('reports')->whereColumn('reports.id', 'audit_log.subject_id')->where('reports.subject_user_id', $user->id)));
-            });
-        foreach ($log->get(['id', 'details']) as $r) {
-            $details = array_diff_key((array) json_decode((string) $r->details, true), ['note' => 1, 'why' => 1, 'resolution' => 1]);
-            DB::table('audit_log')->where('id', $r->id)->update(['details' => $details === [] ? null : json_encode($details, JSON_UNESCAPED_UNICODE)]);
+        // Each line says whom it's about, also when what they wrote is long gone.
+        AuditLog::forgetWords(DB::table('audit_log')->where('about_id', $user->id));
+        self::forgetWhyHidden([(int) $user->id]);
+    }
+
+    /**
+     * Why a moderator hid something, in their own words, is kept on the post or reply itself too.
+     *
+     * @param  list<int>|Builder  $authors
+     */
+    public static function forgetWhyHidden(array|Builder $authors): void
+    {
+        $ours = [ModQueue::HELD, 'deleted by author', Helper::FOLDED, 'hidden on the old forum', __('forumwright::groups.hidden_default'), ...array_map(fn (string $reason) => 'removed: '.$reason, ModQueue::REASONS)];
+        foreach (['posts', 'replies'] as $table) {
+            DB::table($table)->whereIn('user_id', $authors)->whereNotNull('hidden_reason')->whereNotIn('hidden_reason', $ours)->update(['hidden_reason' => __('forumwright::groups.hidden_default')]);
         }
     }
 

@@ -16,13 +16,12 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 
 #[Layout('forumwright::layouts.app')]
 #[Title('Your profile')]
 final class ProfileSettings extends Component
 {
-    use WithFileUploads;
+    use TakesUploads;
 
     public string $display_name = '';
 

@@ -19,7 +19,6 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 
 /**
  * The inbox: conversation list, the open conversation and "new message", in one page. The snapshot holds
@@ -29,7 +28,7 @@ use Livewire\WithFileUploads;
 #[Title('Messages')]
 final class Messages extends Component
 {
-    use WithFileUploads;
+    use TakesUploads;
 
     #[Url(as: 'show', except: 'all')]
     public string $tab = 'all';
@@ -115,7 +114,7 @@ final class Messages extends Component
     /** @return Builder<User> who a message can be addressed to */
     private static function findable(): Builder
     {
-        return User::query()->active()->people()->fromHere()->whereNotNull('email_verified_at');
+        return User::query()->active()->people()->fromHere()->arrived();
     }
 
     public function addRecipient(int $id): void

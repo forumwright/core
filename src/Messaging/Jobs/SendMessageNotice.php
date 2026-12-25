@@ -3,6 +3,7 @@
 namespace Forumwright\Messaging\Jobs;
 
 use Forumwright\Mail\NewMessageNotice;
+use Forumwright\Mail\WaitsForHost;
 use Forumwright\Models\Message;
 use Forumwright\Models\Participant;
 use Illuminate\Bus\Queueable;
@@ -10,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Mail;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
  * Emails one participant about a new message, a few minutes after it arrived, only if:
@@ -20,9 +22,7 @@ use Illuminate\Support\Facades\Mail;
  */
 final class SendMessageNotice implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable;
-
-    public int $tries = 3;
+    use Dispatchable, InteractsWithQueue, Queueable, WaitsForHost;
 
     public function __construct(public readonly int $participantId, public readonly int $messageId) {}
 
@@ -45,6 +45,12 @@ final class SendMessageNotice implements ShouldQueue
         if ($claimed === 0) {
             return; // already emailed since they last read, or they've read it meanwhile
         }
-        Mail::to($user->email, $user->display_name)->send(new NewMessageNotice($user, $participant, $message));
+        try {
+            Mail::to($user->email, $user->display_name)->send(new NewMessageNotice($user, $participant, $message));
+        } catch (TransportExceptionInterface $e) {
+            // It didn't leave, so they haven't been told: the next try may.
+            Participant::query()->whereKey($participant->id)->where('emailed_message_id', $message->id)->update(['emailed_message_id' => $participant->emailed_message_id]);
+            throw $e;
+        }
     }
 }

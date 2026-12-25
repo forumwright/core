@@ -3,6 +3,7 @@
 namespace Forumwright\Mail\Inbound;
 
 use Forumwright\Mail\NewMessageNotice;
+use Forumwright\Mail\WaitsForHost;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
@@ -16,7 +17,7 @@ use Illuminate\Support\Str;
 /** "We couldn't post your reply", why, and what they wrote, so nothing is lost. Only ever to the member's own address. */
 final class NotPosted extends Mailable
 {
-    use Queueable;
+    use Queueable, WaitsForHost;
 
     public function __construct(public readonly User $recipient, public readonly string $why, public readonly string $wrote, public readonly ?Post $post) {}
 

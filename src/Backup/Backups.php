@@ -2,10 +2,12 @@
 
 namespace Forumwright\Backup;
 
+use Forumwright\Errors\Face;
 use Forumwright\Extensions\Extension;
 use Forumwright\Extensions\ExtensionManager;
 use Forumwright\Extensions\Job;
 use Forumwright\Extensions\Sets;
+use Forumwright\Settings\Settings;
 use Forumwright\Support\SafeFile;
 use Forumwright\Update\Updates;
 use Generator;
@@ -318,6 +320,7 @@ final class Backups
                 Artisan::call('migrate', ['--force' => true]);
             }
             Artisan::call('cache:clear');
+            Face::keep(new Settings($this->db)); // the rows came in past Settings::set(): the name and color are the backup's now
             $key = $this->keyFits();
         } catch (Throwable $e) {
             if (isset($mark)) {

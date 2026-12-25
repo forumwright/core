@@ -71,12 +71,11 @@ final class Look
             $accent = $look['accent'] ?? app(Theme::class)->values()['accent'];
             foreach (['light' => '#ffffff', 'dark' => '#171e29'] as $side => $surface) {
                 $on = $look['bg'] ?? $surface;
-                $a = Theme::readableOn($accent, $on);
-                $words = Theme::textOn($a);
-                $words = Theme::contrast($words, $a) < 4.5 ? '#000000' : $words; // the usual near-black isn't dark enough on some mid tones
+                $tones = Theme::tones($accent, $on, $muted ?? Theme::GRAY[$side], $side === 'light' ? 12 : 20);
+                $words = Theme::contrast($tones['on-accent'], $tones['accent']) < 4.5 ? '#000000' : $tones['on-accent']; // the usual near-black isn't dark enough on some mid tones
                 // The color that stands out on a dark part of the page: the accent, or the page's own when that's the bright one.
                 $pop = isset($look['bg']) && Theme::luminance($accent) < .1 && Theme::luminance($look['bg']) < .9 ? $look['bg'] : $accent;
-                $set = ['pop' => Theme::readableOn($pop, '#14181f'), 'accent' => $a, 'accent-soft' => Theme::mix($a, $on, $side === 'light' ? .12 : .2), 'on-accent' => $words];
+                $set = ['pop' => Theme::readableOn($pop, '#14181f'), 'on-accent' => $words] + $tones;
                 $side === 'light' ? $light += $set : $dark += $set;
             }
         }

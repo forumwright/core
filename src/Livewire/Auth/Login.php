@@ -3,9 +3,11 @@
 namespace Forumwright\Livewire\Auth;
 
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Forumwright\Access\Approvals;
 use Forumwright\Access\PasswordGuesses;
 use Forumwright\Import\LegacyPasswords;
 use Forumwright\Models\User;
+use Forumwright\View\Beside;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\View\View;
@@ -18,7 +20,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Layout('forumwright::layouts.app')]
+#[Layout('forumwright::layouts.app', ['door' => true])]
 #[Title('Sign in')]
 final class Login extends Component
 {
@@ -45,7 +47,7 @@ final class Login extends Component
 
     public function authenticate(): mixed
     {
-        $this->validate(['login' => 'required|string|max:255', 'password' => 'required|string|max:1000']);
+        $this->validate(['login' => 'required|string|max:255', 'password' => 'required|string|max:1000'], ['required' => __('forumwright::auth.fill_in')]);
         $key = 'login:'.Str::lower($this->login).'|'.request()->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
             event(new Lockout(request()));
@@ -102,7 +104,7 @@ final class Login extends Component
     /** The second step: the authenticator app's code, or one of the recovery codes. */
     public function confirmCode(): mixed
     {
-        $this->validate(['code' => 'required|string|max:60'], attributes: ['code' => __('forumwright::auth.code')]);
+        $this->validate(['code' => 'required|string|max:60'], ['required' => __('forumwright::auth.fill_in')], ['code' => __('forumwright::auth.code')]);
         $waiting = (array) session(self::WAITING);
         $user = ($waiting['until'] ?? 0) >= now()->getTimestamp() ? User::query()->find($waiting['id']) : null;
         $secret = $user?->getAppAuthenticationSecret();
@@ -158,6 +160,6 @@ final class Login extends Component
 
     public function render(): View
     {
-        return view('forumwright::auth.login');
+        return view('forumwright::auth.login', ['inside' => app(Beside::class)->open(), 'signUps' => app(Approvals::class)->signUpsOpen()]);
     }
 }

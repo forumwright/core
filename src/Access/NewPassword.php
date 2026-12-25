@@ -2,12 +2,11 @@
 
 namespace Forumwright\Access;
 
-use Forumwright\Mail\PasswordChanged;
+use Forumwright\Mail\Owed;
 use Forumwright\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 
@@ -29,6 +28,8 @@ final class NewPassword
             DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))->where('user_id', $user->id)->where('id', '!=', session()->getId())->delete();
         }
         event(new PasswordReset($user));
-        Mail::to($user->email)->send(new PasswordChanged($user));
+        $owed = app(Owed::class);
+        $owed->forget($user, Owed::RESET, Owed::NEW_ADDRESS);
+        $owed->send($user, Owed::PASSWORD_CHANGED);
     }
 }

@@ -28,6 +28,13 @@
                 </div>
             @endif
         </x-filament::section>
+ @if ($deleted->isNotEmpty())
+            <x-filament::section collapsible collapsed>
+                <x-slot name="heading">Deleted courses</x-slot>
+                <p class="fwa-note">Everything in them is gone. The title stays, so sales and certificates still say what they were for. If the title has to go too, because it names someone, say, remove it here. Certificates people already have keep their words.</p>
+                @foreach ($deleted as $d)<div wire:key="d-{{ $d->id }}" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:12px;font-size:14px;overflow-wrap:anywhere"><span>{{ $d->title }} · {{ \Forumwright\Members\Zones::atSite($d->updated_at)?->toFormattedDateString() }}</span><x-filament::button size="sm" color="danger" outlined type="button" wire:click="blankTitle({{ $d->id }})" data-fw-confirm="Remove the title of this deleted course? Sales then say “a deleted course”, and its old address no longer answers. This can’t be undone." data-fw-confirm-ok="Remove the title" data-fw-confirm-danger>Remove the title</x-filament::button></div>@endforeach
+            </x-filament::section>
+        @endif
         <form wire:submit="save" class="fwa-stack">
             <x-filament::section>
                 <x-slot name="heading">Uploads</x-slot>

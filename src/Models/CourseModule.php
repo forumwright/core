@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
  * @property string $title
  * @property int $position
  * @property string $unlock now | date | days | after (the previous module is finished)
- * @property Carbon|null $unlock_at
+ * @property Carbon|null $unlock_at a day, kept as its midnight in UTC: opensAt() is the moment
  * @property int|null $unlock_days
  */
 final class CourseModule extends Model
@@ -31,6 +31,12 @@ final class CourseModule extends Model
     protected function casts(): array
     {
         return ['unlock_at' => 'datetime', 'position' => 'integer', 'unlock_days' => 'integer'];
+    }
+
+    /** When the chosen day begins there; null without one. */
+    public function opensAt(string $zone): ?Carbon
+    {
+        return $this->unlock_at === null ? null : Carbon::parse($this->unlock_at->copy()->utc()->toDateString(), $zone);
     }
 
     /** @return BelongsTo<Course, $this> */

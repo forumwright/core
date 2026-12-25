@@ -3,11 +3,13 @@
 namespace Forumwright\Extensions;
 
 use Composer\Semver\Semver;
+use Forumwright\Errors\ErrorPage;
 use Forumwright\Forumwright;
 use Forumwright\Settings\Settings;
 use Forumwright\View\Kit;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
+use PDOException;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -221,6 +223,86 @@ final class ExtensionManager
                 $this->fail($ext, (string) ($crash['why'] ?? 'It stopped the whole page.'), null);
             }
         }
+    }
+
+    /**
+     * The extension this error came out of: the one whose code stood nearest to it.
+     */
+    public function culprit(Throwable $e): ?Extension
+    {
+        $places = [];
+        $on = $this->trying ? (array) (Job::read()['enable'] ?? []) : $this->enabledIds();
+        foreach ($this->all() as $ext) {
+            if (in_array($ext->id, $on, true)) {
+                $places[(realpath($ext->path) ?: $ext->path).DIRECTORY_SEPARATOR] = $ext;
+            }
+        }
+        $chain = [];
+        for (; $e !== null; $e = $e->getPrevious()) {
+            array_unshift($chain, $e); // the first one is where it began
+        }
+        foreach ($places === [] ? [] : $chain as $one) {
+            foreach ([$one->getFile(), ...array_column($one->getTrace(), 'file')] as $file) {
+                foreach ($places as $place => $ext) {
+                    if (str_starts_with(self::written($file), $place)) {
+                        return $ext;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** A view runs as a file of its own, which says at its end where it was written. */
+    private static function written(string $file): string
+    {
+        $compiled = (string) config('view.compiled');
+        if ($compiled === '' || ! str_starts_with($file, $compiled) || ! is_file($file)) {
+            return realpath($file) ?: $file;
+        }
+
+        return preg_match('~/\*\*PATH (.*) ENDPATH\*\*/~', (string) file_get_contents($file, offset: max(0, (int) filesize($file) - 2000)), $at) ? (realpath($at[1]) ?: $at[1]) : $file;
+    }
+
+    /**
+     * What an extension registers with Laravel itself (a service provider of its own) starts after isolated() has let go of
+     * it. Broken there, every page would be broken, the admin too: so it's noted down, and the next request goes without it.
+     */
+    public static function brokeTheStart(Throwable $e): void
+    {
+        try {
+            $app = app();
+            if ($app->isBooted() || ! $app->bound(self::class)) {
+                return;
+            }
+            for ($one = $e; $one !== null; $one = $one->getPrevious()) {
+                if ($one instanceof PDOException) {
+                    return; // the database is away: that's nobody's fault here
+                }
+            }
+            $manager = $app->make(self::class);
+            if (($ext = $manager->culprit($e)) !== null) {
+                Disk::put(Job::crashFile($manager->trying), ['id' => $ext->id, 'why' => mb_substr($e::class.': '.$e->getMessage(), 0, 300).self::asked()]);
+            }
+        } catch (Throwable) {
+            // the page about the error comes first
+        }
+    }
+
+    /**
+     * The address it happened at: an extension that reads the request while it starts can break at a single one. Without the
+     * values behind the "?", and without long codes: a link to a new password has one.
+     */
+    private static function asked(): string
+    {
+        if (app()->runningInConsole() || ! app()->bound('request')) {
+            return '';
+        }
+        $request = app('request');
+        $names = implode('&', array_slice(array_keys($request->query()), 0, 10));
+
+        return ' (at '.$request->method().' /'.mb_substr((string) preg_replace(ErrorPage::CODE, '…', $request->path() === '/' ? '' : $request->path()).($names === '' ? '' : '?'.$names), 0, 150).')';
     }
 
     /** Phase 2, from the core provider's boot(). */

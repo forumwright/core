@@ -103,15 +103,17 @@ final class PagesAdmin extends Page
         $trouble = (array) app(Settings::class)->get(Renderer::TROUBLE, []);
         $registry = app(BlockRegistry::class);
         $broken = fn (int $id): string => implode(', ', array_unique(array_map(fn (string $type): string => $registry->get($type)?->name() ?? 'The whole page', $trouble[$id] ?? [])));
+        $pages = app(Pages::class);
+        $has = $rows->mapWithKeys(fn (BuiltPage $p): array => [$p->id => $p->isHome() ? null : $pages->addressOf((string) $p->chosen('slug'))])->all();
         $pictures = app(Pictures::class);
         $firsts = $rows->mapWithKeys(fn (BuiltPage $p): array => [$p->id => Pictures::firstIn($p->blocks)])->all();
         $pictures->prime($firsts);
 
-        return ['hero' => $this->hero($rows, $pro, count(array_intersect_key($trouble, $firsts))), 'pro' => $pro, 'finished' => [], 'rows' => $rows->map(fn (BuiltPage $p): array => ['page' => $p, 'picture' => ($found = $pictures->find($firsts[$p->id])) === null ? null : array_values($found['urls'])[0], 'broken' => $broken($p->id), 'address' => $p->isHome() ? '/' : '/'.($p->isLive() ? $p->slug : $p->chosen('slug')), 'title' => $p->isLive() ? $p->title : (string) $p->chosen('title')])->all()];
+        return ['hero' => $this->hero($rows, $pro, count(array_intersect_key($trouble, $firsts)), count(array_filter($has))), 'pro' => $pro, 'finished' => [], 'rows' => $rows->map(fn (BuiltPage $p): array => ['page' => $p, 'picture' => ($found = $pictures->find($firsts[$p->id])) === null ? null : array_values($found['urls'])[0], 'broken' => $broken($p->id), 'has' => $has[$p->id], 'address' => $p->isHome() ? '/' : '/'.($p->isLive() ? $p->slug : $p->chosen('slug')), 'title' => $p->isLive() ? $p->title : (string) $p->chosen('title')])->all()];
     }
 
     /** @param Collection<int, BuiltPage> $rows the newest 200, the home page first */
-    private function hero(Collection $rows, bool $pro, int $broken): Hero
+    private function hero(Collection $rows, bool $pro, int $broken, int $lost): Hero
     {
         $live = $rows->filter(fn (BuiltPage $p): bool => $p->isLive())->count();
         $set = $rows->filter(fn (BuiltPage $p): bool => ! $p->isLive() && $p->publish_at !== null)->count();
@@ -124,6 +126,10 @@ final class PagesAdmin extends Page
         ] : [];
         if ($broken > 0) {
             return new Hero('needs', 'rectangle-group', $broken === 1 ? 'A page needs a look' : $broken.' pages need a look', 'A part can’t be drawn right now. Visitors see how it looked before, or the page without it. The list says which.', ['wait', 'Needs you'], $rings);
+        }
+
+        if ($lost > 0) {
+            return new Hero('needs', 'rectangle-group', $lost === 1 ? 'A page lost its address' : $lost.' pages lost their address', 'Something else on your site answers there now, so nobody sees the page. The list says what.', ['wait', 'Needs you'], $rings);
         }
 
         return new Hero('content', 'rectangle-group', $live === 0 && $all ? 'No page is live yet' : 'Pages of your own',

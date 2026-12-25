@@ -12,6 +12,7 @@ use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\Pro;
 use Illuminate\Database\Connection;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -48,6 +49,9 @@ final class Pages
     public const EDITING_SECONDS = 45;
 
     public const AUDIENCES = ['everyone', 'members', 'group'];
+
+    /** @var list<\Illuminate\Routing\Route>|null */
+    private ?array $answering = null;
 
     public function __construct(private readonly Settings $settings, private readonly Connection $db, private readonly BlockRegistry $registry, private readonly Renderer $renderer, private readonly Pro $pro, private readonly AuditLog $log) {}
 
@@ -481,13 +485,33 @@ final class Pages
             || Page::query()->where('slug', $slug)->when($except !== null, fn ($q) => $q->where('id', '<>', $except))->exists();
     }
 
+    /** Who else on the site answers at this address by now, usually an extension that came later: they win, and nobody sees the page. */
+    public function addressOf(string $slug): ?string
+    {
+        $ask = Request::create('/'.$slug);
+        foreach ($this->answering() as $route) {
+            $first = explode('/', $route->uri())[0];
+            if (($first === $slug || str_starts_with($first, '{')) && $route->matches($ask)) {
+                return (string) ($route->getAction('extension') ?? 'Forumwright');
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<\Illuminate\Routing\Route> everything that answers before a built page does */
+    private function answering(): array
+    {
+        return $this->answering ??= array_values(array_filter(Route::getRoutes()->getRoutesByMethod()['GET'] ?? [], fn ($r): bool => ! $r->isFallback));
+    }
+
     private function slug(string $given, Page $page): string
     {
         $slug = Str::limit(Str::slug($given), 80, '');
         if ($slug === '') {
             throw ValidationException::withMessages(['slug' => __('forumwright::pages.slug_empty')]);
         }
-        if ($slug !== $page->slug && $this->taken($slug, $page->id)) {
+        if (($slug !== $page->slug && $this->taken($slug, $page->id)) || $this->addressOf($slug) !== null) {
             throw ValidationException::withMessages(['slug' => __('forumwright::pages.slug_taken')]);
         }
 

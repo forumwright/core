@@ -64,7 +64,7 @@
 
 @if ($canPost && ! $post->locked_at && ! $hidden)
     @include('forumwright::networks.ask')
-    <form method="POST" data-fw-reply-box="0" action="{{ $post->replyUrl() }}" class="rounded-[18px] bg-fw-surface p-3.5 shadow-[0_2px_10px_rgba(15,26,46,.06)]">
+    <form method="POST" data-fw-posts data-fw-reply-box="0" action="{{ $post->replyUrl() }}" class="rounded-[18px] bg-fw-surface p-3.5 shadow-[0_2px_10px_rgba(15,26,46,.06)]">
         @csrf
 @include('forumwright::partials.bot-trap')
         <label for="reply-body" class="sr-only">{{ __('forumwright::groups.write_reply') }}</label>

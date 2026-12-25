@@ -70,5 +70,11 @@ final class ForumwrightPlugin implements Plugin
             PanelsRenderHook::HEAD_END,
             fn (): string => view('forumwright::admin.styles')->render(),
         );
+        // On an extension's page: the way back to Extensions, and its other pages.
+        FilamentView::registerRenderHook(PanelsRenderHook::CONTENT_START, function (array $scopes): string {
+            $of = array_values(array_intersect_key(app(AdminRegistry::class)->extensions, array_flip($scopes)))[0] ?? null;
+
+            return $of !== null && Extensions::canAccess() ? view('forumwright::admin.extension-way', ['id' => $of, 'here' => $scopes])->render() : '';
+        });
     }
 }

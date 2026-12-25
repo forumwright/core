@@ -3,7 +3,9 @@
 namespace Forumwright\Console;
 
 use Forumwright\Backup\Backups;
+use Forumwright\Errors\Face;
 use Forumwright\Install\Installer;
+use Forumwright\Settings\Settings;
 use Forumwright\Support\Release;
 use Forumwright\Update\Updates;
 use Illuminate\Console\Command;
@@ -49,6 +51,7 @@ final class AfterUpdate extends Command
             $this->callSilently('queue:restart'); // workers keep the old version in memory
             app(Backups::class)->prune(nightly: PHP_INT_MAX, updates: 2);
         }
+        Face::keep(app(Settings::class));
         // Closed by the update, and only then: a site its owner closed stays closed.
         if (is_file(BeforeUpdate::closed())) {
             $this->callSilently('up');

@@ -57,7 +57,7 @@ final class Audience
     {
         $muted = app(Mutes::class)->of($this->viewer)['person'];
 
-        return User::query()->active()->people()->fromHere()->whereNotNull('email_verified_at')
+        return User::query()->active()->people()->fromHere()->arrived()
             ->when($muted !== [], fn (Builder $q) => $q->whereNotIn('id', array_map('intval', $muted)));
     }
 

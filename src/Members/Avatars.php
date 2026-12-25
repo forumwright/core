@@ -29,7 +29,7 @@ final class Avatars
         [$bytes, $ext] = Pictures::encode($dst);
 
         $path = 'avatars/'.$user->id.'-'.Str::lower(Str::random(16)).'.'.$ext;
-        Storage::disk('public')->put($path, $bytes);
+        Pictures::keep('public', $path, $bytes, 'avatar');
         $old = $user->avatar_path;
         $user->forceFill(['avatar_path' => $path])->save();
         if ($old) {

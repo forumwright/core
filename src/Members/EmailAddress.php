@@ -3,13 +3,11 @@
 namespace Forumwright\Members;
 
 use Forumwright\Access\AuditLog;
-use Forumwright\Mail\ConfirmNewEmail;
 use Forumwright\Mail\Delivery;
-use Forumwright\Mail\EmailChanged;
+use Forumwright\Mail\Owed;
 use Forumwright\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -17,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 /** Changing the address a member signs in with: by themself (they open a link at the new one), or by staff. */
 final class EmailAddress
 {
-    public function __construct(private readonly Delivery $delivery, private readonly AuditLog $audit) {}
+    public function __construct(private readonly Delivery $delivery, private readonly AuditLog $audit, private readonly Owed $owed) {}
 
     /** @return bool whether the link could be sent */
     public function ask(User $user, string $email): bool
@@ -29,10 +27,10 @@ final class EmailAddress
             $user->sendEmailVerificationNotification();
         } else {
             $user->forceFill(['pending_email' => $email])->save();
-            Mail::to($email)->send(new ConfirmNewEmail($user));
+            $this->owed->send($user, Owed::NEW_ADDRESS);
         }
 
-        return ! $this->delivery->lastFailed;
+        return ! $this->delivery->lastFailed && ! $this->owed->waits($user, Owed::CONFIRM, Owed::NEW_ADDRESS);
     }
 
     /** They opened the link. */
@@ -42,7 +40,7 @@ final class EmailAddress
         [$old, $reach] = [$user->email, $user->email_problem !== 'gone'];
         $this->put($user, $email, confirmed: true);
         if ($reach) {
-            Mail::to($old)->send(new EmailChanged($user));
+            $this->owed->send($user, Owed::ADDRESS_CHANGED, $old);
         }
     }
 
@@ -55,7 +53,7 @@ final class EmailAddress
         $this->audit->record($actor, 'member.email_change', 'user', $user->id);
         $user->sendEmailVerificationNotification();
         if ($reach) {
-            Mail::to($old)->send(new EmailChanged($user));
+            $this->owed->send($user, Owed::ADDRESS_CHANGED, $old);
         }
     }
 
@@ -80,5 +78,6 @@ final class EmailAddress
         }
         // A reset link already sent to the old address stops working with it.
         DB::table('password_reset_tokens')->where('email', $old)->delete();
+        $this->owed->forget($user, Owed::RESET, Owed::CONFIRM, Owed::NEW_ADDRESS);
     }
 }

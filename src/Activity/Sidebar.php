@@ -2,13 +2,14 @@
 
 namespace Forumwright\Activity;
 
+use Forumwright\Forum\TagAccess;
+use Forumwright\Forum\Visible;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 
 /**
  * The forum sidebar's widgets: Online now, Hot discussions, Newest members and Community stats. The sitewide ones
@@ -21,6 +22,10 @@ final class Sidebar
 
     public const ONLINE_MINUTES = 5;
 
+    private const NEWEST = 'forumwright:sidebar:newest';
+
+    private const MEMBERS = 'forumwright:sidebar:members';
+
     public function __construct(private readonly Settings $settings) {}
 
     public function shows(string $widget): bool
@@ -32,7 +37,7 @@ final class Sidebar
     public function online(): array
     {
         $now = Cache::remember('forumwright:sidebar:online', 60, function () {
-            $q = User::query()->active()->people()->fromHere()->where('show_online', true)
+            $q = User::query()->active()->people()->fromHere()->arrived()->where('show_online', true)
                 ->where('last_seen_at', '>=', now()->subMinutes(self::ONLINE_MINUTES));
 
             return ['count' => (clone $q)->count(), 'ids' => $q->orderByDesc('last_seen_at')->limit(12)->pluck('id')->all()];
@@ -62,19 +67,55 @@ final class Sidebar
     /** @return Collection<int, User> */
     public function newest(): Collection
     {
-        $ids = Cache::remember('forumwright:sidebar:newest', 300, fn () => User::query()->active()->people()->fromHere()
-            ->whereNotNull('email_verified_at')->latest('id')->limit(5)->pluck('id')->all());
+        return $this->people(Cache::remember(self::NEWEST, 300, $this->newestIds(...)));
+    }
 
+    /**
+     * The newest members and how many there are, for the pages where people sign in and join: one look in the cache for both.
+     *
+     * @return array{people: Collection<int, User>, members: int}
+     */
+    public function door(): array
+    {
+        $known = Cache::many([self::NEWEST, self::MEMBERS]);
+        if ($known[self::NEWEST] === null || $known[self::MEMBERS] === null) {
+            $known = [self::NEWEST => $this->newestIds(), self::MEMBERS => User::query()->active()->people()->fromHere()->arrived()->count()];
+            Cache::putMany($known, 300);
+        }
+
+        return ['people' => $this->people($known[self::NEWEST]), 'members' => (int) $known[self::MEMBERS]];
+    }
+
+    /** @return list<int> */
+    private function newestIds(): array
+    {
+        return array_values(User::query()->active()->people()->fromHere()->arrived()->latest('id')->limit(5)->pluck('id')->all());
+    }
+
+    /**
+     * Read each time: who left, or has a new name or picture, shows at once.
+     *
+     * @param  list<int>  $ids
+     * @return Collection<int, User>
+     */
+    private function people(array $ids): Collection
+    {
         return $ids === [] ? collect() : User::query()->whereIn('id', $ids)->orderByDesc('id')->get(['id', 'handle', 'display_name', 'avatar_path', 'created_at']);
     }
 
-    /** @return array{discussions: int, replies: int, members: int} */
-    public function stats(): array
+    /**
+     * Like Numbers: signed in, what any member can read, and signed out, what any visitor can. Nobody learns from a
+     * number what's going on in a closed area.
+     *
+     * @return array{discussions: int, replies: int, members: int}
+     */
+    public function stats(?User $viewer): array
     {
-        return Cache::remember('forumwright:sidebar:stats', 300, fn () => [
-            'discussions' => Post::query()->whereNull('hidden_at')->count(),
-            'replies' => DB::table('replies')->whereNull('hidden_at')->count(),
-            'members' => User::query()->active()->people()->fromHere()->count(),
-        ]);
+        return Cache::remember('forumwright:sidebar:stats:'.($viewer === null ? 'visitor' : 'member'), 300, function () use ($viewer): array {
+            $posts = app(Visible::class)->for($viewer === null ? null : TagAccess::newcomer(), mutes: false)['posts']->toBase();
+            $said = $posts->selectRaw('count(*) as posts, coalesce(sum('.$posts->getGrammar()->wrap('replies_count').'), 0) as replies')->first();
+
+            return ['discussions' => (int) ($said->posts ?? 0), 'replies' => (int) ($said->replies ?? 0), 'members' => User::query()->active()->people()->fromHere()->arrived()->count()];
+        });
     }
 }

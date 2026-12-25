@@ -21,6 +21,7 @@ final class ToolkitController extends Controller
         'Forms' => ['Label, help and error are tied together for screen readers. Two forms on one page need different field names; two fields with one name need an id each.', [
             'field' => ['With input: label, help and error in one', false], 'select' => ['And textarea: the phone’s own picker, never zooms in', false],
             'switch' => ['On or off, right away', false], 'choice' => ['Pick one, or several', false],
+            'time-zone' => ['By city or country, with the time there', false],
         ]],
         'Page and content' => ['The frame around what an extension shows.', [
             'page' => ['Title, way back, main action', false], 'card' => ['A box with a title and an action', false], 'table' => ['Turns into cards where there’s no room', true],
@@ -28,7 +29,7 @@ final class ToolkitController extends Controller
         ]],
         'Messages and choices' => ['What happened, what’s next, are you sure.', [
             'notice' => ['Info, done, problem', false], 'dialog' => ['Slides up from the bottom on phones', false], 'form' => ['A dialog can hold a form', false],
-            'menu' => ['Opens upwards near the bottom', false], 'empty' => ['Never a blank page', false], 'toast' => ['A small function, not a tag', false],
+            'menu' => ['Opens upwards near the bottom', false], 'menu-link' => ['A row for a menu; it always has an icon', false], 'empty' => ['Never a blank page', false], 'toast' => ['A small function, not a tag', false],
         ]],
         'In the admin' => ['The band on top of every admin page: how things stand, one main button, up to four rings. Its styles are only on admin pages.', [
             'admin-hero' => ['One per page, always the same height', true],

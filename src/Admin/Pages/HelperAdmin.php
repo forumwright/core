@@ -17,6 +17,7 @@ use Forumwright\Helper\Prompts;
 use Forumwright\Helper\Report;
 use Forumwright\Helper\Setup;
 use Forumwright\Helper\Trouble;
+use Forumwright\Livewire\TakesUploads;
 use Forumwright\Members\Avatars;
 use Forumwright\Models\HelperLook;
 use Forumwright\Models\Tag;
@@ -26,12 +27,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 
 /** Admin → AI helper: what it did and what that cost, the key and the limits, where it answers, and how it talks. */
 final class HelperAdmin extends Page
 {
-    use ChangesTheSite, WithFileUploads;
+    use ChangesTheSite, TakesUploads;
 
     private const TABS = ['overview' => 'Overview', 'log' => 'What it did', 'places' => 'Where it answers', 'voice' => 'How it answers'];
 

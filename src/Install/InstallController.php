@@ -5,6 +5,7 @@ namespace Forumwright\Install;
 use Forumwright\Mail\MailSetup;
 use Forumwright\Mail\MailTest;
 use Forumwright\Members\Handle;
+use Forumwright\Members\Zones;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,7 +74,7 @@ final class InstallController
             return redirect()->route('forumwright.install', ['step' => 'database']);
         }
         // Nothing is installed until the last step. Only the password's hash waits for it.
-        $request->session()->put('install.site', ['password_hash' => Hash::make($d['password'])] + Arr::only($d, ['name', 'url', 'handle', 'display_name', 'email']));
+        $request->session()->put('install.site', ['password_hash' => Hash::make($d['password'])] + Arr::only($d, ['name', 'url', 'handle', 'display_name', 'email']) + ['time_zone' => Zones::fromBrowser($request->input('time_zone'))]);
 
         return redirect()->route('forumwright.install', ['step' => 'email']);
     }
@@ -109,7 +110,7 @@ final class InstallController
             return redirect()->route('forumwright.install', ['step' => $db === [] ? 'database' : 'site']);
         }
         $mail = $session->get('install.mail_works') && ! $request->boolean('skip') ? (array) $session->get('install.mail') : null;
-        /** @var array{name: string, url: string, handle: string, display_name: string, email: string, password_hash: string} $site */
+        /** @var array{name: string, url: string, handle: string, display_name: string, email: string, password_hash: string, time_zone?: string|null} $site */
         if ($error = Installer::install($db, $site, $mail)) {
             return redirect()->route('forumwright.install', ['step' => 'email'])->withErrors(['install' => 'The install stopped: '.$error]);
         }

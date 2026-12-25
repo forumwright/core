@@ -15,6 +15,7 @@ use Forumwright\Models\Report;
 use Forumwright\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -224,12 +225,16 @@ final class Messenger
     /** Conversations with something unread, for the header badge: one query. */
     public function unreadCount(User $user): int
     {
+        return $this->unread($user)->count();
+    }
+
+    public function unread(User $user): Builder
+    {
         return $this->db->table('conversation_participants')
             ->join('conversations', 'conversations.id', '=', 'conversation_participants.conversation_id')
             ->where('conversation_participants.user_id', $user->id)
             ->whereIn('conversation_participants.state', [Participant::ACTIVE, Participant::REQUEST])
-            ->whereColumn('conversations.last_message_id', '>', 'conversation_participants.last_read_message_id')
-            ->count();
+            ->whereColumn('conversations.last_message_id', '>', 'conversation_participants.last_read_message_id');
     }
 
     public function requestCount(User $user): int

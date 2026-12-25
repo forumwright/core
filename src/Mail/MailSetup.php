@@ -100,6 +100,8 @@ final class MailSetup
         }
         $this->settings->set(self::KEY, ['selector' => ''] + $setup);
         $this->settings->forget('mail.failing');
+        $this->settings->forget(Delivery::REST);
+        $this->settings->forget(Delivery::AWAY);
         $this->settings->forget('mail.tested_at');
         $this->settings->forget('mail.inbox');
         app('mail.manager')->forgetMailers();
@@ -108,7 +110,7 @@ final class MailSetup
     /** Back to what .env says. */
     public function forget(): void
     {
-        foreach ([self::KEY, 'mail.failing', 'mail.tested_at', 'mail.inbox', 'mail.selector'] as $key) {
+        foreach ([self::KEY, 'mail.failing', Delivery::REST, Delivery::AWAY, 'mail.tested_at', 'mail.inbox', 'mail.selector'] as $key) {
             $this->settings->forget($key);
         }
         app('mail.manager')->forgetMailers();

@@ -6,23 +6,28 @@ use Closure;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Admin\Concerns\ChangesTheSite;
 use Forumwright\Admin\Hero;
+use Forumwright\Members\Pictures;
 use Forumwright\Models\User;
 use Forumwright\Settings\BrandIcons;
 use Forumwright\Settings\SafeSvg;
 use Forumwright\Settings\Settings;
 use Forumwright\Settings\Theme;
+use Forumwright\View\Beside;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -91,7 +96,7 @@ final class Appearance extends Page implements HasSchemas
     /** @return list<array{label: string, url: string, active: bool, badge: ?string}> the tab strip, only when there's more than one tab */
     public static function tabStrip(string $current): array
     {
-        $tabs = array_values(array_filter(self::$tabs, fn ($t) => $t['page']::canAccess()));
+        $tabs = array_values(array_filter(self::$tabs, fn ($t) => Route::has($t['page']::getRouteName()) && $t['page']::canAccess())); // a tab without its page is left out: its address alone would take this page down
         if ($tabs === []) {
             return [];
         }
@@ -113,7 +118,7 @@ final class Appearance extends Page implements HasSchemas
 
     public function mount(Theme $theme): void
     {
-        $this->form->fill(Theme::clean(array_merge($theme->values(), ['logo' => app(Settings::class)->get('theme.logo'), 'logo_dark' => app(Settings::class)->get('theme.logo_dark')])) + ['share_image' => app(Settings::class)->get('site.share_image')]);
+        $this->form->fill(Theme::clean(array_merge($theme->values(), ['logo' => app(Settings::class)->get('theme.logo'), 'logo_dark' => app(Settings::class)->get('theme.logo_dark')])) + ['door_look' => app(Settings::class)->get('door.look') ?? 'house', 'door_picture' => app(Settings::class)->get('door.picture'), 'door_who' => (bool) app(Settings::class)->get('door.who', true)] + ['share_image' => app(Settings::class)->get('site.share_image')]);
         $this->preview();
     }
 
@@ -150,6 +155,14 @@ final class Appearance extends Page implements HasSchemas
                     ->disk('public')->directory('branding/share')->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])->maxSize(4096)
                     ->imageAspectRatio('1200:630')->imageResizeMode('cover')->imageResizeTargetWidth('1200')->imageResizeTargetHeight('630'),
             ]),
+            Section::make('Signing in and joining')->description('What people see beside the form.')->schema([
+                Radio::make('door_look')->label('Beside the form')->options(['house' => 'The house', 'picture' => 'Your own picture', 'color' => 'Only your color'])->descriptions([
+                    'house' => 'Drawn in your color, with your icon on its sign.', 'picture' => 'Upload one below. It gets a little darker at the top, so your name can be read.', 'color' => 'Calm and plain.',
+                ])->required()->live(),
+                self::keeps('door.picture', FileUpload::make('door_picture'))->label('Your picture')->helperText('At least 1400 pixels wide. On phones only a strip of it shows.')->visible(fn (Get $get): bool => $get('door_look') === 'picture')
+                    ->disk('public')->directory('branding/door')->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])->maxSize(4096)->requiredIf('door_look', 'picture'),
+                Toggle::make('door_who')->label('Show who’s here')->helperText('Five of your newest members, and how many there are. Never on a closed community, and not when “Newest members” is off in Site settings.'),
+            ]),
         ])->statePath('data');
     }
 
@@ -157,15 +170,16 @@ final class Appearance extends Page implements HasSchemas
     private static function keeps(string $setting, FileUpload $field): FileUpload
     {
         return $field->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $file === app(Settings::class)->get($setting))
-            ->saveUploadedFileUsing(function (FileUpload $component, TemporaryUploadedFile $file): ?string {
+            ->saveUploadedFileUsing(function (FileUpload $component, TemporaryUploadedFile $file): string {
                 if (! str_contains((string) $file->getMimeType(), 'svg')) {
-                    return $component->saveUploadedFile($file);
+                    return Pictures::kept('public', $component->saveUploadedFile($file), $file, $component->getStatePath());
                 }
                 // An SVG can carry scripts: only its drawing is kept.
                 $svg = SafeSvg::clean((string) $file->get()) ?? throw ValidationException::withMessages([$component->getStatePath() => 'We couldn’t read that SVG. Export it again as a plain SVG, or use a PNG.']);
                 $path = $component->getDirectory().'/'.Str::random(40).'.svg';
+                Pictures::keep('public', $path, $svg, $component->getStatePath());
 
-                return Storage::disk('public')->put($path, $svg) ? $path : null;
+                return $path;
             });
     }
 
@@ -183,6 +197,16 @@ final class Appearance extends Page implements HasSchemas
         $clean = Theme::clean($data);
         foreach (['accent', 'scheme', 'corners', 'header', 'font', 'logo', 'logo_dark'] as $k) {
             $settings->set('theme.'.$k, $clean[$k]);
+        }
+        $settings->set('door.look', in_array($data['door_look'] ?? null, Beside::LOOKS, true) ? $data['door_look'] : 'house');
+        $settings->set('door.who', (bool) ($data['door_who'] ?? true));
+        $picture = is_string($data['door_picture'] ?? null) && $data['door_picture'] !== '' ? $data['door_picture'] : null;
+        $oldPicture = $settings->get('door.picture');
+        if (array_key_exists('door_picture', $data) && $picture !== $oldPicture) { // not there while another look is chosen: the picture is kept for later
+            $settings->set('door.picture', $picture);
+            if (is_string($oldPicture) && str_starts_with($oldPicture, 'branding/door/')) {
+                Storage::disk('public')->delete($oldPicture);
+            }
         }
         $share = is_string($data['share_image'] ?? null) && $data['share_image'] !== '' ? $data['share_image'] : null;
         $oldShare = $settings->get('site.share_image');
@@ -223,10 +247,9 @@ final class Appearance extends Page implements HasSchemas
     /** @return array{light: string, dark: string, lightRatio: float, darkRatio: float, changed: bool} */
     private static function contrastFor(string $accent): array
     {
-        $light = Theme::readableOn($accent, '#ffffff');
-        $dark = Theme::readableOn($accent, '#171e29');
+        $p = Theme::paletteOf($accent);
 
-        return ['light' => $light, 'dark' => $dark, 'lightRatio' => round(Theme::contrast($light, '#ffffff'), 1), 'darkRatio' => round(Theme::contrast($dark, '#171e29'), 1), 'changed' => $light !== strtolower($accent)];
+        return ['light' => $p['light']['accent'], 'dark' => $p['dark']['accent'], 'lightRatio' => $p['contrast']['light'], 'darkRatio' => $p['contrast']['dark'], 'changed' => $p['light']['accent'] !== strtolower($accent)];
     }
 
     private function preview(): void

@@ -2,6 +2,7 @@
 
 namespace Forumwright\Settings;
 
+use Forumwright\Members\Pictures;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -29,11 +30,15 @@ final class BrandIcons
         imagecopy($square, $src, 0, 0, intdiv(imagesx($src) - $side, 2), intdiv(imagesy($src) - $side, 2), $side, $side);
 
         $dir = 'branding/icons/'.Str::lower(Str::random(12));
-        $disk = Storage::disk('public');
-        foreach (['favicon-32.png' => 32, 'apple-touch-icon.png' => 180, 'icon-192.png' => 192, 'icon-512.png' => 512] as $file => $px) {
-            $disk->put($dir.'/'.$file, self::png($square, $px, null, 1.0));
+        try {
+            foreach (['favicon-32.png' => 32, 'apple-touch-icon.png' => 180, 'icon-192.png' => 192, 'icon-512.png' => 512] as $file => $px) {
+                Pictures::keep('public', $dir.'/'.$file, self::png($square, $px, null, 1.0), 'icon');
+            }
+            Pictures::keep('public', $dir.'/icon-512-maskable.png', self::png($square, 512, $accent, .8), 'icon');
+        } catch (ValidationException $e) {
+            $this->forget($dir);
+            throw $e;
         }
-        $disk->put($dir.'/icon-512-maskable.png', self::png($square, 512, $accent, .8));
 
         return $dir;
     }

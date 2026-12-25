@@ -9,6 +9,7 @@ use Forumwright\Models\MemberNotification;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Tells members what happened to them: replies, replies to their replies, best answers, upvotes, reactions, new followers
@@ -56,20 +57,21 @@ final class Notifier
         if ($post !== null && ! $this->posts->canRead($to, $post)) {
             return;
         }
-        $id = $this->db->transaction(function () use ($to, $kind, $actor, $post, $replyId, $detail, $group): int {
+        $emailed = Preferences::waitsForEmail($to, $kind) ? null : now();
+        $id = $this->db->transaction(function () use ($to, $kind, $actor, $post, $replyId, $detail, $group, $emailed): int {
             // Fold into the unread row about the same thing, if there is one.
             $row = MemberNotification::query()->where('user_id', $to->id)->where('kind', $kind)->whereNull('read_at')
                 ->where('post_id', $post?->id)->where('reply_id', $replyId)->when($group !== null, fn ($q) => $q->where('detail', $group))->lockForUpdate()->first();
             if ($row === null) {
                 return (int) MemberNotification::query()->create(['user_id' => $to->id, 'kind' => $kind, 'actor_id' => $actor->id,
-                    'post_id' => $post?->id, 'reply_id' => $replyId, 'count' => 1, 'actors' => [$actor->id]] + ($detail === null ? [] : ['detail' => $detail]))->id;
+                    'post_id' => $post?->id, 'reply_id' => $replyId, 'count' => 1, 'actors' => [$actor->id], 'emailed_at' => $emailed] + ($detail === null ? [] : ['detail' => $detail]))->id;
             }
             $actors = array_values(array_unique([$actor->id, ...(array) ($row->actors ?? [])]));
             $row->forceFill([
                 'actor_id' => $actor->id,
                 'count' => in_array($actor->id, (array) ($row->actors ?? []), true) ? $row->count : $row->count + 1,
                 'actors' => array_slice($actors, 0, self::ACTORS),
-                'emailed_at' => null,
+                'emailed_at' => $emailed,
             ] + ($detail === null ? [] : ['detail' => $detail]))->touch();
 
             return (int) $row->id;
@@ -96,6 +98,12 @@ final class Notifier
 
     public function unreadCount(User $user): int
     {
-        return MemberNotification::query()->where('user_id', $user->id)->whereNull('read_at')->whereIn('kind', Preferences::onSite($user))->count();
+        return $this->unread($user)->count();
+    }
+
+    /** @return Builder<MemberNotification> */
+    public function unread(User $user): Builder
+    {
+        return MemberNotification::query()->where('user_id', $user->id)->whereNull('read_at')->whereIn('kind', Preferences::onSite($user));
     }
 }

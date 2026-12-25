@@ -183,7 +183,7 @@ final class PageEditorController extends Controller
             'tag' => [Tag::query(), 'name'],
             'group' => [Group::query()->whereNull('course_id'), 'name'], // the directory names every group, private ones too
             'course' => [Course::query()->whereNotNull('published_at'), 'title'],
-            default => [User::query()->active()->people()->fromHere(), 'display_name'],
+            default => [User::query()->active()->people()->fromHere()->arrived(), 'display_name'],
         };
 
         return response()->json($query->when($ids !== [], fn ($w) => $w->whereIn('id', $ids), fn ($w) => $q === '' ? $w : $w->whereLike($name, addcslashes($q, '%_\\').'%'))->orderBy($name)->limit(30)->get(['id', $name])

@@ -5,6 +5,7 @@ namespace Forumwright\Http\Controllers;
 use Forumwright\Activity\Numbers;
 use Forumwright\Activity\Pulse;
 use Forumwright\Content\RichText;
+use Forumwright\Errors\NotHere;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Groups\Posting;
@@ -73,7 +74,7 @@ final class DiscussionController extends Controller
         $viewer = $request->user() instanceof User ? $request->user() : null;
         $visible = $tags->visible($viewer);
         if ($tag !== null) {
-            abort_unless($visible->has($tag->id), $viewer ? 403 : 404);
+            $visible->has($tag->id) ?: NotHere::say(Tag::class, $tag->slug);
         }
         $sort = in_array($request->query('sort'), ['latest', 'top', 'unanswered', 'following'], true) ? (string) $request->query('sort') : 'latest';
         if ($sort === 'following' && $viewer === null) {
@@ -183,7 +184,7 @@ final class DiscussionController extends Controller
     public function follow(Request $request, Tag $tag, TagAccess $tags): RedirectResponse
     {
         $me = $this->signedIn($request);
-        abort_unless($tags->canView($me, $tag), 403);
+        $tags->canView($me, $tag) ?: NotHere::say(Tag::class, $tag->slug);
         $key = ['user_id' => $me->id, 'tag_id' => $tag->id];
         if (DB::table('tag_follows')->where($key)->exists()) {
             DB::table('tag_follows')->where($key)->delete();

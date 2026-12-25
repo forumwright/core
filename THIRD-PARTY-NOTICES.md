@@ -57,7 +57,7 @@ The icons from Feather: MIT License, Copyright (c) 2013-present Cole Bemis. Its 
 
 ## Scripts, styles and fonts in public/build
 
-Everything built into them, such as TipTap, ProseMirror, Alpine.js, Laravel Echo, Pusher JS, Tailwind CSS and ten typefaces, is
+Everything built into them, such as TipTap, ProseMirror, Alpine.js, Laravel Echo, Pusher JS, Tailwind CSS and the typefaces, is
 listed with its license in `public/build/licenses.md`. The build writes that file from what is really in there.
 
 ## Composer packages

@@ -25,6 +25,7 @@
                         <span class="rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#14213d] uppercase">{{ __('forumwright::courses.draft') }}</span>
                     @elseif ($access && ! $editor)
                         <span class="rounded-full bg-[#ffc857] px-3 py-1 text-xs font-extrabold text-[#1a1300] uppercase">{{ __('forumwright::courses.enrolled_badge') }}</span>
+                    @elseif ($removed)
                     @elseif ($course->access === 'open')
                         <span class="rounded-full bg-[#5be3a0] px-3 py-1 text-xs font-extrabold text-[#06301b] uppercase">{{ __('forumwright::courses.free') }}</span>
                     @elseif ($course->priceLabel() && $sellable)
@@ -42,8 +43,8 @@
                         <a href="{{ $resume->url($course) }}" class="inline-flex min-h-[50px] items-center gap-2.5 rounded-full bg-[#ffc857] px-6 text-base font-extrabold text-[#1a1300] no-underline shadow-[0_12px_28px_-12px_rgba(255,200,87,.9)]">{{ $outline['completed'] > 0 ? __('forumwright::courses.continue', ['lesson' => $resume->title]) : __('forumwright::courses.start') }} <span aria-hidden="true" class="rtl:rotate-180">→</span></a>
                     @elseif ($canEnroll)
                         <form method="POST" action="{{ route('forumwright.courses.enroll', $course->slug) }}">@csrf<button class="inline-flex min-h-[50px] items-center rounded-full bg-[#ffc857] px-6 text-base font-extrabold text-[#1a1300] shadow-[0_12px_28px_-12px_rgba(255,200,87,.9)]">{{ $course->access === 'open' || ! $accessGroup ? __('forumwright::courses.start_free') : __('forumwright::courses.start_with', ['group' => $accessGroup->name]) }}</button></form>
-                    @elseif ($sellable && $course->priceLabel())
-                        <a href="#buy" class="inline-flex min-h-[50px] items-center rounded-full bg-[#ffc857] px-6 text-base font-extrabold text-[#1a1300] no-underline shadow-[0_12px_28px_-12px_rgba(255,200,87,.9)]">{{ __('forumwright::courses.get_for', ['price' => $course->priceLabel()]) }}</a>
+                    @elseif (! $removed && $sellable && $course->priceLabel())
+                        <a href="#buy" class="inline-flex min-h-[50px] items-center rounded-full bg-[#ffc857] px-6 text-base font-extrabold text-[#1a1300] no-underline shadow-[0_12px_28px_-12px_rgba(255,200,87,.9)]">{{ request()->query('code') ? __('forumwright::courses.get_it') : __('forumwright::courses.get_for', ['price' => $course->priceLabel()]) }}</a>
                     @elseif (! $viewer)
                         <a href="{{ route('login') }}" class="inline-flex min-h-[50px] items-center rounded-full bg-[#ffc857] px-6 text-base font-extrabold text-[#1a1300] no-underline">{{ __('forumwright::courses.sign_in_to_start') }}</a>
                     @endif
@@ -72,6 +73,12 @@
     </section>
 
     @if (session('status'))<p class="fw-status mx-auto mt-5 max-w-6xl" role="status">{{ session('status') }}</p>@endif
+    @if ($removed)
+        <div class="mx-auto mt-5 max-w-6xl rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+            <p><b>{{ __('forumwright::courses.removed_title') }}</b> {{ __('forumwright::courses.removed_help') }}</p>
+            @if ($ask)<p class="mt-1"><a href="{{ route('forumwright.messages.new', ['to' => $ask->handle]) }}" class="inline-flex min-h-11 items-center font-bold text-amber-950 underline dark:text-amber-100">{{ __('forumwright::courses.removed_ask', ['name' => $ask->display_name]) }}</a></p>@endif
+        </div>
+    @endif
     @if ($course->isClosed() && ! $editor)<p class="mx-auto mt-5 max-w-6xl rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">{{ __('forumwright::courses.closed_student') }}</p>@endif
 
     <div class="mx-auto mt-8 flex max-w-6xl flex-wrap items-start gap-8">
@@ -140,7 +147,7 @@
             @if ($access && ! $editor && $enrollment)
                 <section class="fw-card p-5">
                     <p class="flex items-center gap-2.5 font-bold text-fw-text"><span class="size-2.5 rounded-full bg-emerald-500" aria-hidden="true"></span>{{ __('forumwright::courses.you_are_enrolled') }}</p>
-                    <p class="mt-1.5 text-sm text-fw-muted">{{ __('forumwright::courses.enrolled_since', ['date' => $enrollment->enrolled_at->isoFormat('MMM D')]) }}</p>
+                    <p class="mt-1.5 text-sm text-fw-muted">{{ __('forumwright::courses.enrolled_since', ['date' => \Forumwright\Members\Zones::reader($enrollment->enrolled_at)->isoFormat('MMM D')]) }}</p>
                     <div class="mt-4 grid grid-cols-3 gap-2.5 text-center">
                         <div class="rounded-2xl bg-fw-bg px-1.5 py-3"><p class="text-xl font-extrabold text-fw-text">{{ $outline['completed'] }}</p><p class="text-[11px] text-fw-muted">{{ __('forumwright::courses.stat_done') }}</p></div>
                         <div class="rounded-2xl bg-fw-bg px-1.5 py-3"><p class="text-xl font-extrabold text-fw-text">{{ $stats['watched'] }}</p><p class="text-[11px] text-fw-muted">{{ __('forumwright::courses.stat_watched') }}</p></div>
@@ -151,7 +158,7 @@
                         @endif
                     </div>
                 </section>
-            @elseif (! $access && ! $editor)
+            @elseif (! $access && ! $editor && ! $removed)
                 <section class="fw-card p-5 shadow-[0_18px_40px_-24px_rgba(13,27,61,.45)]">
                     @if ($course->access === 'open')
                         <p class="text-3xl font-extrabold text-fw-text">{{ __('forumwright::courses.free') }}</p>

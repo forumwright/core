@@ -26,7 +26,7 @@
                 <div class="fwh-chart" role="img" aria-label="Cost per day in {{ now()->format('F') }}, up to {{ $dollars(max($days)) }}. Today {{ $dollars($days[$today]) }}">
                     @foreach ($days as $dayN => $dayCost)<span title="{{ now()->format('M') }} {{ $dayN }}: {{ '$'.number_format($dayCost / 1_000_000, 2) }}" class="{{ $dayN === $today ? 'is-today' : '' }}" style="height:{{ $dayCost === 0 ? 0 : max(2, round($dayCost / $most * 100, 1)) }}%"></span>@endforeach
                 </div>
-                <p class="fwh-s fwh-axis"><span>{{ now()->format('M') }} 1</span>@if ($is === 'limit' && $state['since'])<b>Limit reached on {{ now()->setTimestamp($state['since'])->format('M j') }}</b>@elseif ($today > 8)<span>{{ now()->format('M') }} {{ intdiv($today, 2) }}</span>@endif @if ($today > 1)<span>{{ now()->format('M j') }}</span>@endif</p>
+                <p class="fwh-s fwh-axis"><span>{{ now()->format('M') }} 1</span>@if ($is === 'limit' && $state['since'])<b>Limit reached on {{ \Forumwright\Members\Zones::atSite((int) $state['since'])->format('M j') }}</b>@elseif ($today > 8)<span>{{ now()->format('M') }} {{ intdiv($today, 2) }}</span>@endif @if ($today > 1)<span>{{ now()->format('M j') }}</span>@endif</p>
             </section>
         @endif
         @unless ($isOwner)
@@ -72,7 +72,7 @@
                 <select id="fwh-co" wire:model.live="company" @disabled($trying)>@foreach ($companies as $companyKey => $companyRow)<option value="{{ $companyKey }}">{{ $companyRow['name'] }}</option>@endforeach</select></div>
             @if ($company === 'google')<p class="fwh-s" style="margin-top:8px">With Google’s free plan, Google may use what you send to improve its products. Use a paid one.</p>@endif
             @if ($hasKey && ! ($replacing && $typed !== $companyName))
-                <div class="fwh-row is-plain">{!! $tile('key', $is === 'key' ? '#b42318' : '#14713d') !!}<div class="fwh-g"><b>{{ $is === 'key' ? \Forumwright\Admin\Pages\HelperAdmin::trouble($state['why']) : 'Key saved' }}</b><p class="fwh-s">@if ($keyAt)Saved on {{ \Illuminate\Support\Carbon::parse($keyAt)->format('M j') }}, and locked away. @endif Nobody can read it here, not even you.</p></div></div>
+                <div class="fwh-row is-plain">{!! $tile('key', $is === 'key' ? '#b42318' : '#14713d') !!}<div class="fwh-g"><b>{{ $is === 'key' ? \Forumwright\Admin\Pages\HelperAdmin::trouble($state['why']) : 'Key saved' }}</b><p class="fwh-s">@if ($keyAt)Saved on {{ \Forumwright\Members\Zones::atSite($keyAt)->format('M j') }}, and locked away. @endif Nobody can read it here, not even you.</p></div></div>
             @endif
             @if ($trying)
                 <p class="fwh-note" role="status" style="align-items:center"><span class="fwh-spin"></span><span>{{ now()->getTimestamp() - $trial['at'] > 180 ? 'Nothing has happened for three minutes. Is your site’s cron job or queue running?' : 'Trying it now. This can take a minute.' }}</span></p>

@@ -535,7 +535,7 @@ final class Search
         $blocked = $viewer === null ? [] : DB::table('user_blocks')->where('blocker_id', $viewer->id)->pluck('blocked_id')
             ->merge(DB::table('user_blocks')->where('blocked_id', $viewer->id)->pluck('blocker_id'))->all();
 
-        return User::query()->active()->fromHere()->whereNotNull('email_verified_at')
+        return User::query()->active()->fromHere()->arrived()
             ->when($blocked !== [], fn ($w) => $w->whereNotIn('id', $blocked))
             ->where(fn ($w) => $w->where('handle', 'like', $q.'%')->orWhere('display_name', 'like', $q.'%'))
             ->orderByDesc('followers_count')->orderBy('handle')->limit(self::PER_PAGE)

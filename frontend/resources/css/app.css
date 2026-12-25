@@ -144,6 +144,10 @@
     .fw-dock { max-width: calc(100vw - 2rem); }
     /* The end of a page can be scrolled above the round chat button. */
     @media (width < 64rem) { body:has([data-fw-chat-head]) { padding-bottom: 4.75rem; } }
+    /* The chat head steps aside (chat-head.js says when). A keyboard or screen reader can still reach it. */
+    .fw-chat-head { translate: 0 calc(var(--fw-head-lift, 0px) * -1); transition: opacity .18s ease, transform .18s ease, translate .18s ease; }
+    :is(.fw-head-away .fw-chat-head:not([data-peek]), .fw-head-typing .fw-chat-head):not(:focus-visible) { opacity: 0; transform: scale(.8); pointer-events: none; }
+    @media (prefers-reduced-motion: reduce) { .fw-chat-head { transition: none; } }
 
     /* A row that scrolls sideways shows a fade where there's more (set by app.js), and no scrollbar. */
     [data-fw-scroll-hint] { scrollbar-width: none; --fw-fade-start: #000; --fw-fade-end: #000;
@@ -238,9 +242,9 @@
     :root[data-theme='dark'] .fw-ed { --pop: #2a3547; --pop-text: #f2f5fa; --pop-muted: #b9c4d6; --pop-line: #435069; --pop-on: #3a475d; }
     @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .fw-ed { --pop: #2a3547; --pop-text: #f2f5fa; --pop-muted: #b9c4d6; --pop-line: #435069; --pop-on: #3a475d; } }
     /* left and top, not inline-start: the editor places it by those, right to left too. */
-    .fw-ed-bubble { visibility: hidden; position: absolute; top: 0; left: 0; z-index: 45; max-inline-size: calc(100vw - 1rem); color: var(--pop-text); }
+    .fw-ed-bubble { visibility: hidden; position: absolute; top: 0; left: 0; z-index: 45; inline-size: max-content; max-inline-size: calc(100vw - 1rem); color: var(--pop-text); }
     .fw-ed-bubble[hidden], .fw-ed-bubble [hidden] { display: none !important; }
-    .fw-ed-pop-row { display: flex; align-items: center; gap: 1px; padding: 4px; border-radius: 13px; background: var(--pop); box-shadow: 0 10px 28px rgba(8,14,26,.32); }
+    .fw-ed-pop-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding: 4px; border-radius: 13px; background: var(--pop); box-shadow: 0 10px 28px rgba(8,14,26,.32); }
     .fw-ed-pop-line { flex: none; inline-size: 1px; block-size: 22px; margin-inline: 4px; background: var(--pop-line); }
     .fw-ed-bubble .fw-ed-btn { flex: none; inline-size: 2.25rem; block-size: 2.25rem; border-radius: 9px; color: var(--pop-text); }
     .fw-ed-bubble .fw-ed-pop-turn { display: flex; align-items: center; gap: 2px; inline-size: auto; padding-inline: 11px 6px; font-size: .875rem; font-weight: 600; white-space: nowrap; }
@@ -271,8 +275,13 @@
     .fw-ed:focus-within .fw-ed-held { background: color-mix(in srgb, var(--fw-accent) 32%, transparent); }
     .fw-ed-pop-panel.is-more:dir(rtl) .is-flip svg { transform: scaleX(-1); }
     /* Phones and tablets: a bar above the keyboard (editor-popup.js keeps it there). It scrolls sideways. */
-    .fw-ed-bubble.is-docked { visibility: visible; position: fixed; top: auto; right: 0; bottom: 0; z-index: 60; max-inline-size: none; background: var(--pop); box-shadow: 0 3px 0 var(--pop); }
-    .is-docked .fw-ed-pop-row { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 4px 8px; border-radius: 0; box-shadow: none; }
+    .fw-ed-bubble.is-docked { visibility: visible; position: fixed; top: auto; right: 0; bottom: 0; z-index: 60; inline-size: auto; max-inline-size: none; background: var(--pop); box-shadow: 0 3px 0 var(--pop); }
+    /* Down to the keyboard: with its bar at the bottom, Chrome on Android reports the visible part 56px short while the
+       keyboard is open. Not on iPhones and iPads: Safari lays its own glass bars there, which belong over the page. */
+    @supports not (-webkit-touch-callout: none) {
+        .fw-ed-bubble.is-docked::after { content: ""; position: absolute; inset-inline: 0; top: 100%; block-size: 120px; background: var(--pop); }
+    }
+    .is-docked .fw-ed-pop-row { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 4px 8px; border-radius: 0; box-shadow: none; }
     .is-docked .fw-ed-pop-row::-webkit-scrollbar { display: none; }
     .fw-ed-bubble.is-docked .fw-ed-btn { inline-size: 44px; block-size: 44px; }
     .fw-ed-bubble.is-docked .fw-ed-pop-turn { inline-size: auto; }
@@ -343,7 +352,7 @@
 
 /* The box inside the editor's frame, before (and without) JavaScript: borderless, same padding as the editor. */
 @layer components {
-    .fw-ed > textarea, .fw-ed > textarea.fw-input { display: block; inline-size: 100%; min-block-size: 5.5rem; border: 0; border-radius: 16px 16px 0 0; background: transparent; box-shadow: none; padding: .75rem .9rem .25rem; color: var(--fw-text); font: inherit; line-height: 1.6; resize: none; outline: none; }
+    .fw-ed > textarea, .fw-ed > textarea.fw-input { display: block; inline-size: 100%; min-block-size: 5.5rem; border: 0; border-radius: 16px 16px 0 0; background: transparent; box-shadow: none; padding: .75rem .9rem .25rem; color: var(--fw-text); font: inherit; font-size: 1rem; line-height: 1.6; resize: none; outline: none; }
     .fw-ed > textarea:focus { box-shadow: none; }
     .fw-ed-bar label.fw-ed-btn { cursor: text; }
 }
@@ -679,9 +688,9 @@
     html[data-fw-corners='sharp'] :is(.fw-btn, .fw-live-pill, .fw-vote) { border-radius: 6px; }
     html[data-fw-corners='round'] :is(.fw-card, .rounded-\[18px\], .rounded-\[20px\], .fw-fold) { border-radius: 24px; }
     /* The site's accent, captured at the root before the header redefines --fw-accent for its own contents. */
-    :root { --fw-brand-bg: var(--fw-accent); --fw-brand-fg: var(--fw-on-accent); }
+    :root { --fw-brand-bg: var(--fw-accent); --fw-brand-fg: var(--fw-on-accent); --fw-brand-tint: var(--fw-brand-fg); --fw-brand-gray: color-mix(in srgb, var(--fw-brand-fg) 78%, transparent); }
     /* A brand-coloured or dark header: its own colours, everything inside follows. */
-    html[data-fw-header='brand'] header.fw-header { --fw-surface: var(--fw-brand-bg); --fw-text: var(--fw-brand-fg); --fw-muted: color-mix(in srgb, var(--fw-brand-fg) 78%, transparent); --fw-line: color-mix(in srgb, var(--fw-brand-fg) 22%, transparent); --fw-bg: color-mix(in srgb, var(--fw-brand-fg) 12%, transparent); --fw-accent-soft: color-mix(in srgb, var(--fw-brand-fg) 16%, transparent); --fw-accent: var(--fw-brand-fg); --fw-on-accent: var(--fw-brand-bg); background: var(--fw-surface); color: var(--fw-text); }
+    html[data-fw-header='brand'] header.fw-header { --fw-surface: var(--fw-brand-bg); --fw-text: var(--fw-brand-fg); --fw-muted: var(--fw-brand-gray); --fw-line: color-mix(in srgb, var(--fw-brand-fg) 22%, transparent); --fw-bg: color-mix(in srgb, var(--fw-brand-tint) 12%, transparent); --fw-accent-soft: color-mix(in srgb, var(--fw-brand-tint) 16%, transparent); --fw-accent: var(--fw-brand-fg); --fw-on-accent: var(--fw-brand-bg); background: var(--fw-surface); color: var(--fw-text); }
     html[data-fw-header='dark'] header.fw-header { --fw-surface: #111827; --fw-text: #f3f4f6; --fw-muted: #aab2c0; --fw-line: #283244; --fw-bg: #1d2636; --fw-accent-soft: #1f2a40; --fw-accent: var(--fw-header-accent, #7aa2ff); --fw-on-accent: var(--fw-header-on-accent, #0b1220); background: var(--fw-surface); color: var(--fw-text); }
 }
 

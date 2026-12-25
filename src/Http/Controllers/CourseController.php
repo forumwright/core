@@ -5,9 +5,11 @@ namespace Forumwright\Http\Controllers;
 use Forumwright\Content\RichText;
 use Forumwright\Courses\Courses;
 use Forumwright\Courses\Video;
+use Forumwright\Errors\NotHere;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Groups\Posting;
 use Forumwright\Http\Controllers\Concerns\ShowsThreads;
+use Forumwright\Messaging\Messenger;
 use Forumwright\Models\Course;
 use Forumwright\Models\CourseEnrollment;
 use Forumwright\Models\CourseFile;
@@ -18,6 +20,7 @@ use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
 use Forumwright\Models\User;
 use Forumwright\Moderation\BotTrap;
+use Forumwright\Support\Drafts;
 use Forumwright\View\Names;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
@@ -62,10 +65,16 @@ final class CourseController
         $outline = $courses->outline($viewer, $course, $enrollment, $editor);
         $resume = $enrollment?->last_lesson_id ? $outline['modules']->flatMap->lessons->firstWhere('id', $enrollment->last_lesson_id) : null;
 
+        $instructors = $this->instructors($course);
+        $removed = ! $access && $courses->wasRemoved($enrollment);
+        // Who they can ask: the first who runs the course and takes messages from them.
+        $ask = $removed && $viewer?->hasVerifiedEmail() ? $instructors->first(fn (User $u) => app(Messenger::class)->whyNot($viewer, User::query()->findOrFail($u->id)) === null) : null;
+
         return view('forumwright::courses.show', [
+            'removed' => $removed, 'ask' => $ask,
             'course' => $course, 'viewer' => $viewer, 'editor' => $editor, 'enrollment' => $enrollment, 'access' => $access,
-            'outline' => $outline, 'resume' => $resume ?? $outline['next'], 'canEnroll' => ! $access && $courses->canEnroll($viewer, $course), 'sellable' => Courses::canSell(),
-            'instructors' => $this->instructors($course), 'talk' => $this->recentQuestions($course, $access || $editor),
+            'outline' => $outline, 'resume' => $resume ?? $outline['next'], 'canEnroll' => ! $access && $courses->canEnroll($viewer, $course, $enrollment), 'sellable' => Courses::canSell(),
+            'instructors' => $instructors, 'talk' => $this->recentQuestions($course, $access || $editor),
             'stats' => $viewer && $enrollment ? $this->stats($viewer, $course) : ['watched' => '0', 'streak' => 0],
             'accessGroup' => $course->access_group_id ? $course->accessGroup()->first(['id', 'slug', 'name', 'color', 'paid_amount', 'paid_currency', 'paid_interval']) : null,
         ]);
@@ -114,6 +123,7 @@ final class CourseController
     {
         $me = $this->signedIn($request);
         if (! $courses->canEnroll($me, $course)) {
+            $courses->canSee($me, $course) ?: NotHere::say(Course::class, $course->slug);
             abort(403);
         }
         try {
@@ -168,6 +178,9 @@ final class CourseController
         if (! BotTrap::passes($request->input('website'), $request->input('fw_t'))) {
             return back()->withErrors(['body' => __('forumwright::auth.try_again')])->withInput();
         }
+        if (Drafts::has($request->input('fw_draft'))) {
+            return redirect()->to($lesson->url($course)); // sent twice: the answer to the first one got lost
+        }
         $thread = $courses->thread($course, $lesson);
         try {
             $reply = $posting->reply($me, $thread, empty($data['quote']) ? $data['body'] : RichText::quoting($data['quote'], $data['body']), null);
@@ -176,6 +189,8 @@ final class CourseController
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors())->withInput();
         }
+
+        Drafts::arrived($request->input('fw_draft'));
 
         return redirect()->to($lesson->url($course).'#r'.$reply->id);
     }

@@ -4,9 +4,12 @@ namespace Forumwright\Livewire\Courses;
 
 use Forumwright\Access\AuditLog;
 use Forumwright\Content\RichText;
+use Forumwright\Courses\CourseRemoval;
 use Forumwright\Courses\Courses;
 use Forumwright\Courses\Video;
 use Forumwright\Groups\Posting;
+use Forumwright\Livewire\TakesUploads;
+use Forumwright\Members\Pictures;
 use Forumwright\Models\Course;
 use Forumwright\Models\CourseFile;
 use Forumwright\Models\CourseLesson;
@@ -24,7 +27,6 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 
 /**
  * The course builder: the outline (drag modules and lessons, lessons between modules too), each module's unlock
@@ -33,7 +35,7 @@ use Livewire\WithFileUploads;
 #[Layout('forumwright::layouts.app', ['wide' => true])]
 final class CourseBuilder extends Component
 {
-    use WithFileUploads;
+    use TakesUploads;
 
     public const VIDEO_TYPES = 'mp4,webm,mov,m4v';
 
@@ -104,6 +106,14 @@ final class CourseBuilder extends Component
 
     /** @var TemporaryUploadedFile|null */
     public $cover = null;
+
+    /** The @handle of someone to add as an instructor. */
+    public string $instructor = '';
+
+    /** The delete card is open, and the course's name typed in it. */
+    public bool $deleting = false;
+
+    public string $deleteName = '';
 
     /** An outline pasted from a spreadsheet: module, lesson, video link, text, minutes. */
     public string $outlineText = '';
@@ -203,26 +213,27 @@ final class CourseBuilder extends Component
             'minutes' => $this->lMinutes, 'preview' => $this->lPreview, 'required' => $this->lRequired,
             'status' => $this->lPublished ? 'published' : 'draft',
         ];
+        $oldVideo = $l->video_path;
         if ($this->video instanceof TemporaryUploadedFile) {
-            if ($l->video_path) {
-                Storage::disk('local')->delete($l->video_path);
-            }
-            $changes['video_path'] = $this->video->store('course-videos/'.$l->course_id, 'local');
+            $changes['video_path'] = Pictures::kept('local', $this->video->store('course-videos/'.$l->course_id, 'local'), $this->video, 'video');
             $changes['video_kind'] = 'upload';
             $changes['video_seconds'] = $this->lVideoSeconds;
         } elseif ($this->lVideoKind === 'upload') {
             $changes['video_seconds'] = $this->lVideoSeconds ?? $l->video_seconds;
         }
         if ($this->lVideoKind !== 'upload' && $l->video_path) {
-            Storage::disk('local')->delete($l->video_path);
             $changes['video_path'] = null;
             $changes['video_seconds'] = null;
         }
         $l->forceFill($changes)->save();
+        if ($oldVideo && $oldVideo !== $l->video_path) {
+            Storage::disk('local')->delete($oldVideo);
+        }
         $pos = (int) CourseFile::query()->where('lesson_id', $l->id)->max('position');
-        foreach ($this->newFiles as $f) {
-            CourseFile::query()->create(['lesson_id' => $l->id, 'name' => Str::limit($f->getClientOriginalName(), 150, ''), 'path' => $f->store('course-files/'.$l->course_id, 'local'),
+        foreach ($this->newFiles as $i => $f) {
+            CourseFile::query()->create(['lesson_id' => $l->id, 'name' => Str::limit($f->getClientOriginalName(), 150, ''), 'path' => Pictures::kept('local', $f->store('course-files/'.$l->course_id, 'local'), $f, 'newFiles.0'),
                 'size' => (int) $f->getSize(), 'mime' => $f->getMimeType(), 'position' => ++$pos]);
+            unset($this->newFiles[$i]); // the next one may not fit
         }
         $this->video = null;
         $this->newFiles = [];
@@ -400,7 +411,7 @@ final class CourseBuilder extends Component
             'price' => ['nullable', 'required_if:access,paid', 'numeric', 'min:1', 'max:100000'],
             'currency' => ['required', 'in:usd,eur,gbp,cad,aud,nzd'],
             'cover' => ['nullable', 'image', 'max:5120'],
-        ]);
+        ], ['accessGroupId.required_if' => __('forumwright::courses.group_missing')]);
         if ($this->accessGroupId && ! $this->groupChoices()->has((int) $this->accessGroupId)) {
             $this->addError('accessGroupId', __('forumwright::courses.pick_group'));
 
@@ -420,16 +431,17 @@ final class CourseBuilder extends Component
             'price_amount' => $price[0] ?? null, 'price_currency' => $price[1] ?? null,
         ];
         if ($this->cover instanceof TemporaryUploadedFile) {
-            if ($c->cover_path) {
-                Storage::disk('public')->delete($c->cover_path);
-            }
-            $changes['cover_path'] = $this->cover->store('course-covers', 'public');
+            $changes['cover_path'] = Pictures::kept('public', $this->cover->store('course-covers', 'public'), $this->cover, 'cover');
             $this->cover = null;
         }
         $c->forceFill($changes);
         // A paid course that comes with a group is free for its members: who decided that goes in the log.
         $given = $c->access === Course::PAID && $c->isDirty('access_group_id') && $c->access_group_id !== null ? $c->access_group_id : null;
+        $oldCover = $c->getOriginal('cover_path');
         $c->save();
+        if ($oldCover && $oldCover !== $c->cover_path) {
+            Storage::disk('public')->delete($oldCover);
+        }
         if ($given !== null) {
             app(AuditLog::class)->record($this->me(), 'course.included_with_group', 'course', $c->id, ['group' => $given, 'name' => $this->groupChoices()->get($given)]);
         }
@@ -437,13 +449,58 @@ final class CourseBuilder extends Component
         session()->flash('saved', __('forumwright::ui.saved'));
     }
 
-    public function render(Courses $courses): View
+    public function addInstructor(Courses $courses): void
+    {
+        $this->resetErrorBag('instructor');
+        $user = User::query()->where('handle', strtolower(ltrim(trim($this->instructor), '@')))->first();
+        if ($user === null) {
+            $this->addError('instructor', __('forumwright::courses.no_such_member'));
+
+            return;
+        }
+        $courses->addInstructor($this->me(), $this->course(), $user);
+        $this->instructor = '';
+        session()->flash('saved', __('forumwright::courses.instructor_added', ['name' => $user->display_name]));
+    }
+
+    public function removeInstructor(int $userId, Courses $courses): void
+    {
+        $courses->removeInstructor($this->me(), $this->course(), User::query()->findOrFail($userId));
+    }
+
+    public function askDelete(): void
+    {
+        $this->resetErrorBag('deleteName');
+        $this->deleting = ! $this->deleting;
+        $this->deleteName = '';
+    }
+
+    public function deleteCourse(CourseRemoval $removal): void
+    {
+        $this->resetErrorBag('deleteName');
+        $c = $this->course();
+        if ($c->students_count > 0 && mb_strtolower(trim($this->deleteName)) !== mb_strtolower(trim($c->title))) {
+            $this->addError('deleteName', __('forumwright::courses.delete_name_wrong'));
+
+            return;
+        }
+        $removal->delete($this->me(), $c);
+        session()->flash('status', __('forumwright::courses.deleted', ['course' => $c->title]));
+        $this->redirect(route('forumwright.courses'));
+    }
+
+    public function render(Courses $courses, CourseRemoval $removal): View
     {
         $c = $this->course();
         $modules = CourseModule::query()->where('course_id', $c->id)->orderBy('position')->orderBy('id')->with('lessons')->get();
         $lesson = $this->lessonId ? $modules->flatMap->lessons->firstWhere('id', $this->lessonId) : null;
 
+        $details = $this->tab === 'details' && $courses->canManage($this->me(), $c);
+
         return view('forumwright::livewire.courses.builder', [
+            'teachers' => $details ? GroupMember::query()->where('group_id', $c->group_id)->where('state', 'active')->whereIn('role', [GroupMember::OWNER, GroupMember::MODERATOR])
+                ->with('user:id,handle,display_name,avatar_path')->orderByRaw("case when role = 'owner' then 0 else 1 end")->orderBy('id')->limit(50)->get() : collect(),
+            'outlook' => $details && $this->deleting ? $removal->outlook($c) : null,
             'course' => $c, 'modules' => $modules, 'lesson' => $lesson, 'files' => $lesson ? $lesson->files()->get() : collect(),
             'canManage' => $courses->canManage($this->me(), $c), 'canSell' => Courses::canSell(), 'mayCharge' => $courses->mayCharge($this->me()), 'groups' => $this->groupChoices(), 'videoLimit' => $this->videoLimitMb(),
             'embed' => $this->lVideoKind === 'embed' ? Video::embed($this->lVideoUrl) : null,

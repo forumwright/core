@@ -1,6 +1,6 @@
 {{-- Editing a post or reply in place (?edit=p or ?edit=r12): the same editor as replying, the current text in it. --}}
 @php $isReply = isset($reply); $subject = $isReply ? $reply : $post; $fid = $isReply ? 'edit-r'.$reply->id : 'edit-p'; @endphp
-<form method="POST" action="{{ $post->actUrl() }}" @unless ($isReply) enctype="multipart/form-data" @endunless class="fw-edit mt-3 grid gap-2.5">
+<form method="POST" data-fw-posts action="{{ $post->actUrl() }}" @unless ($isReply) enctype="multipart/form-data" @endunless class="fw-edit mt-3 grid gap-2.5">
     @csrf
     <input type="hidden" name="do" value="edit">
     @if ($isReply)<input type="hidden" name="reply" value="{{ $reply->id }}">@endif

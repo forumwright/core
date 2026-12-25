@@ -38,7 +38,7 @@ return [
     'waiting_why_address' => 'It’s from you, and an email address of yours is in it. Post it only if everyone may see that.',
     'waiting_why_below' => 'It’s from you. There was text both above and below what you quoted, so check that this is what you meant to say.',
     'waiting_title' => 'Was this you?',
-    'waiting_help' => 'These came by email, and we’d like you to look before they’re posted. Only you can see them. We delete them after :days days.',
+    'waiting_help' => 'These came by email, and we’d like you to look before they’re posted. The site shows them only to you. We delete them after :days days.',
     'waiting_full' => 'There’s no room for more. New email from an address we can’t check is turned away until you decide about these.',
     'waiting_none' => 'Nothing is waiting.',
     'waiting_from' => 'From :sender',

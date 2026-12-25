@@ -9,7 +9,7 @@
             </span>
         </div>
     @else
-        <form wire:submit="submit" novalidate>
+        <form wire:submit="submit" data-fw-posts novalidate>
 <div aria-hidden="true" style="position:absolute;inset-inline-start:-10000px;inline-size:1px;block-size:1px;overflow:hidden"><label>Website<input type="text" wire:model="website" tabindex="-1" autocomplete="off"></label></div>
             <div class="mb-3 flex gap-1.5" role="tablist">
                 @foreach (['post' => __('forumwright::groups.kind_post'), 'thread' => __('forumwright::groups.kind_thread')] as $k => $label)

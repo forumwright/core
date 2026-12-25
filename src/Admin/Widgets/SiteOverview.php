@@ -7,6 +7,7 @@ use Filament\Widgets\Widget;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Federation\Fed;
 use Forumwright\Live\Live;
+use Forumwright\Mail\Delivery;
 use Forumwright\Mail\MailSetup;
 use Forumwright\Models\User;
 use Forumwright\Pages\Renderer;
@@ -105,8 +106,13 @@ final class SiteOverview extends Widget
         $rows[] = ['label' => 'Federation', 'value' => app(Fed::class)->enabled() ? 'On' : 'Off', 'state' => 'ok'];
         $mail = app(MailSetup::class);
         $failing = app(Settings::class)->get('mail.failing');
-        $rows[] = ['label' => 'Email', 'value' => $mail->goes() === 'real' ? $mail->name() : 'Not set up', 'state' => $mail->goes() !== 'real' ? 'warn' : (is_array($failing) ? 'bad' : 'ok'),
-            'hint' => $mail->goes() !== 'real' ? 'Nobody gets your emails: they go to a log file. Set it up in Admin → Email.' : (is_array($failing) ? 'The last email didn’t leave: see Admin → Email.' : null)];
+        $rest = is_array(app(Settings::class)->get(Delivery::REST));
+        $rows[] = ['label' => 'Email', 'value' => $mail->goes() === 'real' ? $mail->name() : 'Not set up', 'state' => $mail->goes() !== 'real' ? 'warn' : (is_array($failing) || $rest ? 'bad' : 'ok'),
+            'hint' => $mail->goes() !== 'real' ? 'Nobody gets your emails: they go to a log file. Set it up in Admin → Email.' : match (true) {
+                $rest => 'Your mail server takes no emails right now: see Admin → Email.',
+                is_array($failing) => 'The last email didn’t leave: see Admin → Email.',
+                default => null,
+            }];
         if (($trouble = (array) app(Settings::class)->get(Renderer::TROUBLE, [])) !== []) {
             $rows[] = ['label' => 'Pages', 'value' => count($trouble) === 1 ? 'One page has a block that can’t be drawn' : count($trouble).' pages have a block that can’t be drawn', 'state' => 'bad', 'hint' => 'Visitors see how it looked before, or the page without it. See Admin → Pages.'];
         }

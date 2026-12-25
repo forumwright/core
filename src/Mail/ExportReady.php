@@ -13,7 +13,7 @@ use Illuminate\Mail\Mailables\Envelope;
 /** "Your download is ready": a link to the page (signed in), never the file itself. */
 final class ExportReady extends Mailable
 {
-    use Queueable;
+    use Queueable, WaitsForHost;
 
     public function __construct(public readonly User $recipient) {}
 

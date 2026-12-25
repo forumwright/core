@@ -118,7 +118,7 @@
                         @if ($k->user)
                             <li wire:key="out-{{ $k->user_id }}" class="flex min-w-0 items-center gap-2.5">
                                 @include('forumwright::partials.avatar', ['user' => $k->user, 'size' => 32])
-                                <span class="min-w-0 flex-1"><span class="block truncate font-semibold text-fw-text">{{ $k->user->display_name }}</span><span class="text-[13px] text-fw-muted">{{ $k->created_at?->isoFormat('ll') }}</span></span>
+                                <span class="min-w-0 flex-1"><span class="block truncate font-semibold text-fw-text">{{ $k->user->display_name }}</span><span class="text-[13px] text-fw-muted">{{ \Forumwright\Members\Zones::reader($k->created_at)?->isoFormat('ll') }}</span></span>
                                 <button type="button" wire:click="allowAgain({{ $k->user_id }})" class="fw-btn fw-btn-ghost !min-h-11 shrink-0 text-sm">{{ __('forumwright::groups.allow_again') }}</button>
                             </li>
                         @endif

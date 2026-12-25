@@ -114,7 +114,7 @@ final class HomeController extends Controller
             'popular' => $popular,
             'groupCount' => $visible->count(),
             'tagCount' => count($visibleTags),
-            'members' => User::query()->active()->people()->fromHere()->whereNotNull('email_verified_at')->latest('id')->limit(6)
+            'members' => User::query()->active()->people()->fromHere()->arrived()->latest('id')->limit(6)
                 ->get(['id', 'handle', 'display_name', 'avatar_path', 'followers_count']),
             'numbers' => app(Numbers::class)->for($viewer),
             'live' => $live,

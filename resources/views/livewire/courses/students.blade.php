@@ -70,28 +70,29 @@
                 </div>
                 @error('give')<p class="fw-error mb-2">{{ $message }}</p>@enderror
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[34rem] text-sm">
-                        <thead><tr class="border-b border-fw-line text-start text-[11px] font-extrabold tracking-[.06em] text-fw-muted uppercase">
+                    <table class="w-full text-sm max-sm:block sm:min-w-[34rem]">
+                        <thead class="max-sm:sr-only"><tr class="border-b border-fw-line text-start text-[11px] font-extrabold tracking-[.06em] text-fw-muted uppercase">
                             <th class="py-2 text-start">{{ __('forumwright::courses.col_student') }}</th><th class="py-2 text-start">{{ __('forumwright::courses.col_access') }}</th><th class="py-2 text-start">{{ __('forumwright::courses.col_progress') }}</th><th class="py-2 text-start">{{ __('forumwright::courses.col_seen') }}</th><th class="py-2"><span class="sr-only">{{ __('forumwright::courses.col_actions') }}</span></th>
                         </tr></thead>
-                        <tbody>
+                        <tbody class="max-sm:block">
                             @forelse ($page as $e)
                                 @php $pct = $requiredCount ? (int) floor(100 * (int) ($done[$e->user_id] ?? 0) / $requiredCount) : 0; $ended = $e->ended_at !== null; @endphp
-                                <tr class="border-b border-fw-line/60" wire:key="e-{{ $e->id }}">
-                                    <td class="py-2.5"><span class="flex min-w-0 items-center gap-2.5">@if ($e->user)@include('forumwright::partials.avatar', ['user' => $e->user, 'size' => 32])<a href="{{ route('forumwright.profile', $e->user->handle) }}" class="truncate font-bold text-fw-text no-underline">{{ $e->user->display_name }}</a>@endif</span></td>
-                                    <td class="py-2.5"><span class="rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase {{ $ended ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200' : ($tones[$e->source] ?? $tones['open']) }}">{{ $ended ? __('forumwright::courses.ended_'.($e->ended_reason ?? 'owner')) : __('forumwright::courses.source_'.$e->source) }}</span></td>
-                                    <td class="py-2.5"><span class="flex items-center gap-2"><span class="h-2 w-28 overflow-hidden rounded-full bg-fw-bg"><span class="block h-full rounded-full {{ $pct >= 100 ? 'bg-emerald-600' : ($ended ? 'bg-fw-line' : 'bg-fw-accent') }}" style="inline-size: {{ $pct }}%"></span></span><b class="w-10 text-[13px] text-fw-text">{{ $pct }}%</b></span></td>
-                                    <td class="py-2.5 text-[13px] text-fw-muted">{{ $e->last_seen_at ? $e->last_seen_at->diffForHumans() : __('forumwright::courses.not_started') }}</td>
-                                    <td class="py-2.5 text-end">
+                                {{-- On a phone each student is a small card: name and access, then progress and the button. --}}
+                                <tr class="border-b border-fw-line/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:py-2" wire:key="e-{{ $e->id }}">
+                                    <td class="py-2.5 max-sm:py-1"><span class="flex min-w-0 items-center gap-2.5">@if ($e->user)@include('forumwright::partials.avatar', ['user' => $e->user, 'size' => 32])<a href="{{ route('forumwright.profile', $e->user->handle) }}" class="truncate font-bold text-fw-text no-underline">{{ $e->user->display_name }}</a>@endif</span></td>
+                                    <td class="py-2.5 max-sm:py-1 max-sm:text-end"><span class="rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase {{ $ended ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200' : ($tones[$e->source] ?? $tones['open']) }}">{{ $ended ? __('forumwright::courses.ended_'.($e->ended_reason ?? 'owner')) : __('forumwright::courses.source_'.$e->source) }}</span></td>
+                                    <td class="py-2.5 max-sm:py-1"><span class="flex items-center gap-2"><span class="h-2 w-28 overflow-hidden rounded-full bg-fw-bg"><span class="block h-full rounded-full {{ $pct >= 100 ? 'bg-emerald-600' : ($ended ? 'bg-fw-line' : 'bg-fw-accent') }}" style="inline-size: {{ $pct }}%"></span></span><b class="w-10 text-[13px] text-fw-text">{{ $pct }}%</b></span></td>
+                                    <td class="py-2.5 text-[13px] text-fw-muted max-sm:hidden">{{ $e->last_seen_at ? $e->last_seen_at->diffForHumans() : __('forumwright::courses.not_started') }}</td>
+                                    <td class="py-2.5 text-end max-sm:py-0">
                                         @if ($ended)
-                                            <button type="button" wire:click="restoreAccess({{ $e->user_id }})" class="text-[13px] font-bold text-fw-accent">{{ __('forumwright::courses.restore_access') }}</button>
+                                            <button type="button" wire:click="restoreAccess({{ $e->user_id }})" class="min-h-11 text-[13px] font-bold text-fw-accent">{{ __('forumwright::courses.restore_access') }}</button>
                                         @else
-                                            <button type="button" wire:click="removeAccess({{ $e->user_id }})" data-fw-confirm="{{ __('forumwright::courses.remove_access_confirm', ['name' => $e->user?->display_name ?? '']) }}" data-fw-confirm-ok="{{ __('forumwright::courses.remove_access') }}" data-fw-confirm-danger class="text-[13px] font-bold text-fw-danger">{{ __('forumwright::courses.remove_access') }}</button>
+                                            <button type="button" wire:click="removeAccess({{ $e->user_id }})" data-fw-confirm="{{ __('forumwright::courses.remove_access_confirm', ['name' => $e->user?->display_name ?? '']) }}{{ $e->source === 'purchase' ? ' '.__('forumwright::courses.remove_access_paid') : '' }}" data-fw-confirm-ok="{{ __('forumwright::courses.remove_access') }}" data-fw-confirm-danger class="min-h-11 text-[13px] font-bold text-fw-danger">{{ __('forumwright::courses.remove_access') }}</button>
                                         @endif
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="py-6 text-center text-fw-muted">{{ __('forumwright::courses.no_students') }}</td></tr>
+                                <tr class="max-sm:block"><td colspan="5" class="max-sm:block py-6 text-center text-fw-muted">{{ __('forumwright::courses.no_students') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>

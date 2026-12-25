@@ -2,6 +2,7 @@
 // system's own copy and paste menu takes the place over the selection). Alt+F10 moves the keyboard into it, arrows
 // move along it, Escape goes back to the text.
 import { COLORS } from './editor-marks';
+import { onRoom } from './editor-room';
 
 const LISTS = { bullets: 'bulletList', numbers: 'orderedList', checklist: 'taskList' };
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -19,6 +20,7 @@ export function formatPopup({ shell, icon, words, label, linkLabel, highlight, d
     el.setAttribute('aria-keyshortcuts', 'Alt+F10');
     const row = document.createElement('div');
     row.className = 'fw-ed-pop-row';
+    if (docked) row.dataset.fwScrollHint = ''; // it scrolls sideways: fade the edge that has more
     el.append(row);
 
     let editor;
@@ -216,7 +218,7 @@ export function formatPopup({ shell, icon, words, label, linkLabel, highlight, d
     // ---- the keyboard
     const items = (box) => [...box.querySelectorAll('button')].filter((b) => !b.disabled && !b.hidden);
     const enter = () => {
-        if (getComputedStyle(el).visibility === 'hidden' || el.hidden) return false;
+        if (!el.isConnected || getComputedStyle(el).visibility === 'hidden' || el.hidden) return false;
         items(row)[0].focus();
         return true;
     };
@@ -255,7 +257,9 @@ export function formatPopup({ shell, icon, words, label, linkLabel, highlight, d
             if (!docked) { el.tabIndex = -1; return; }
             el.hidden = true;
             const vv = window.visualViewport;
-            const place = () => { el.style.bottom = `${vv ? Math.max(0, document.documentElement.clientHeight - vv.height - vv.offsetTop) : 0}px`; };
+            // With Safari's bars folded away the page is taller, and only innerHeight says so: without it the bar lies on Safari's.
+            const tall = () => (CSS.supports('-webkit-touch-callout: none') ? window.innerHeight : document.documentElement.clientHeight);
+            const place = () => { el.style.bottom = `${vv ? Math.max(0, tall() - vv.height - vv.offsetTop) : 0}px`; };
             const check = () => setTimeout(() => {
                 const inside = shell.contains(document.activeElement);
                 if (!inside) close();
@@ -264,7 +268,7 @@ export function formatPopup({ shell, icon, words, label, linkLabel, highlight, d
             });
             shell.addEventListener('focusin', check);
             shell.addEventListener('focusout', check);
-            ['resize', 'scroll'].forEach((t) => vv?.addEventListener(t, place, { signal: gone.signal }));
+            onRoom(() => { if (!el.hidden) place(); }, gone.signal);
         },
         destroy: () => gone.abort(),
     };

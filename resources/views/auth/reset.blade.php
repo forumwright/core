@@ -1,15 +1,17 @@
-<div class="mx-auto max-w-md">
-    <div class="fw-card p-6 sm:p-8">
-        <h1 class="text-2xl font-bold text-fw-text">{{ __('forumwright::auth.reset_title') }}</h1>
+<div>
+    @if ($late)
+        <span class="fw-way-big"><x-fw::icon name="clock" :size="34" /></span>
+        <h1>{{ __('forumwright::auth.link_late') }}</h1>
+        <p class="fw-way-sub">{{ __('forumwright::auth.link_late_help') }}</p>
+        <a href="{{ route('password.request') }}" class="fw-btn fw-btn-primary mt-6 w-full">{{ __('forumwright::auth.link_new') }}</a>
+    @else
+        <h1>{{ __('forumwright::auth.reset_title') }}</h1>
+        <p class="fw-way-sub">{!! __('forumwright::auth.reset_for', ['email' => '<b><bdi>'.e($email).'</bdi></b>']) !!}</p>
         <form wire:submit="resetPassword" novalidate>
-            <label for="email" class="fw-label">{{ __('forumwright::auth.email') }}</label>
-            <input id="email" type="email" wire:model="email" class="fw-input" autocomplete="email" required>
-            @error('email') <p class="fw-error" role="alert">{{ $message }}</p> @enderror
-            <label for="password" class="fw-label">{{ __('forumwright::auth.new_password') }}</label>
-            <input id="password" type="password" wire:model="password" class="fw-input" autocomplete="new-password" required autofocus>
-            <p class="fw-help">{{ __('forumwright::auth.password_help') }}</p>
-            @error('password') <p class="fw-error" role="alert">{{ $message }}</p> @enderror
-            <button type="submit" class="fw-btn fw-btn-primary mt-6 w-full" wire:loading.attr="disabled">{{ __('forumwright::auth.save_password') }}</button>
+            {{-- Not shown, but there: password managers save the new one under this address. --}}
+            <input type="email" value="{{ $email }}" autocomplete="username" class="fw-hp" tabindex="-1" aria-hidden="true" readonly>
+            @include('forumwright::partials.password-field', ['id' => 'password', 'label' => __('forumwright::auth.new_password'), 'complete' => 'new-password', 'least' => 10, 'focus' => true])
+            <button type="submit" class="fw-btn fw-btn-primary mt-5 w-full" wire:loading.attr="disabled">{{ __('forumwright::auth.save_password') }}</button>
         </form>
-    </div>
+    @endif
 </div>

@@ -42,13 +42,14 @@ final class NotificationDigest extends Mailable
         ]);
     }
 
+    /** Public properties win over what's passed here, so the escaped lines go by another name. */
     public function content(): Content
     {
         $site = (string) app(Settings::class)->get('site.name', config('app.name'));
 
         return new Content(markdown: 'forumwright::mail.notification-digest', with: [
             'intro' => __('forumwright::notifications.digest_intro', ['site' => NewMessageNotice::plain($site)]),
-            'lines' => array_map(fn ($l) => ['text' => NewMessageNotice::plain($l['text']), 'url' => $l['url']], $this->lines),
+            'rows' => array_map(fn ($l) => ['text' => NewMessageNotice::plain($l['text']), 'url' => $l['url']], $this->lines),
             'more' => max(0, $this->total - count($this->lines)),
             'url' => route('forumwright.notifications'),
             'unsubscribe' => self::unsubscribeUrl($this->recipient),

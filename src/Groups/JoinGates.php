@@ -17,8 +17,8 @@ final class JoinGates
     private array $gates = [];
 
     /**
-     * @param  (Closure(Group): ?string)|null  $label  the Join button's words, or null for the usual ones
-     * @param  (Closure(User, Group): ?string)|null  $start  a page to send the member to instead of joining, or null
+     * @param  (Closure(Group, string=): ?string)|null  $label  the Join button's words, or null for the usual ones; also gets the page's ?code=
+     * @param  (Closure(User, Group, string=): ?string)|null  $start  a page to send the member to instead of joining, or null
      * @param  (Closure(Group, ?User=): ?string)|null  $warn  what the Leave confirmation says to this member, or null for the usual words
      * @param  (Closure(User, Group, bool=): mixed)|null  $left  called once a member is out: they left, or (true) whoever runs the group removed them; true when it told them
      * @param  (Closure(User, Group, bool): ?string)|null  $payer  for whoever is about to remove this member: that they pay, and what happens to it. True: this person manages the group, and may read how much
@@ -28,14 +28,14 @@ final class JoinGates
         $this->gates[] = compact('label', 'start', 'warn', 'left', 'payer');
     }
 
-    public function label(Group $group): ?string
+    public function label(Group $group, string $code = ''): ?string
     {
-        return $this->first('label', $group);
+        return $this->first('label', $group, $code);
     }
 
-    public function start(User $user, Group $group): ?string
+    public function start(User $user, Group $group, string $code = ''): ?string
     {
-        return $this->first('start', $user, $group);
+        return $this->first('start', $user, $group, $code);
     }
 
     public function warn(Group $group, ?User $user = null): ?string

@@ -17,7 +17,6 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 
 /**
  * The chat dock: chat windows along the bottom of any page, beside a Chats panel (who's online among your
@@ -29,7 +28,7 @@ use Livewire\WithFileUploads;
  */
 final class ChatDock extends Component
 {
-    use WithFileUploads;
+    use TakesUploads;
 
     public const MAX_WINDOWS = 3;
 
@@ -374,7 +373,7 @@ final class ChatDock extends Component
     {
         $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
         $mine = $connections->enabled() ? $connections->connectedIds($me) : [];
-        $found = User::query()->active()->people()->fromHere()->whereNotNull('email_verified_at')->where('id', '!=', $me->id)
+        $found = User::query()->active()->people()->fromHere()->arrived()->where('id', '!=', $me->id)
             ->where(fn ($q) => $q->where('handle', 'like', mb_strtolower($like))->orWhere('display_name', 'like', $like))
             ->orderBy('handle')->limit(12)->get(['id', 'handle', 'display_name', 'avatar_path']);
 
@@ -410,7 +409,7 @@ final class ChatDock extends Component
         }
         $me = $this->me();
         if ($m[1] === 'u') {
-            $them = User::query()->active()->fromHere()->whereNotNull('email_verified_at')->find((int) $m[2], ['id', 'handle', 'display_name', 'avatar_path', 'last_seen_at', 'online_to', 'show_online', 'messages_from', 'anonymized_at', 'suspended_at', 'email_verified_at']);
+            $them = User::query()->active()->fromHere()->arrived()->find((int) $m[2], ['id', 'handle', 'display_name', 'avatar_path', 'last_seen_at', 'online_to', 'show_online', 'messages_from', 'anonymized_at', 'suspended_at', 'email_verified_at']);
 
             return $them !== null && ! $them->is($me) ? $them : null;
         }

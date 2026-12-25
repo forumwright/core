@@ -15,6 +15,12 @@ final class SignedLink
         if ($request->hasValidSignature(false) || $request->hasValidSignature()) {
             return $next($request);
         }
-        throw new InvalidSignatureException;
+
+        // Too old, or cut off on its way: where to get a new one, instead of "not open to you".
+        return match ($request->route()?->getName()) {
+            'verification.verify' => redirect()->route('verification.notice')->with('link', 'late'),
+            'forumwright.settings.email.confirm' => redirect()->route('forumwright.settings.email')->with('status', __('forumwright::members.email_link_old')),
+            default => throw new InvalidSignatureException,
+        };
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Errors\NotHere;
 use Forumwright\Groups\Posting;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
@@ -28,7 +29,7 @@ final class VoteController extends Controller
         try {
             $voted = $posting->vote($me, $subject);
         } catch (AuthorizationException) {
-            abort(403);
+            NotHere::orRefused($me, $subject);
         } catch (ValidationException) {
             abort(429); // too many votes in a minute: it stays as it was
         }

@@ -59,6 +59,12 @@ final class Watch
         $this->known = $found;
     }
 
+    /** Seconds until somebody may ask again, when that's at most this often. */
+    public function wait(int $older): int
+    {
+        return max(0, max($this->found()['at'] ?? 0, $this->found()['tried'] ?? 0) + $older - now()->getTimestamp());
+    }
+
     /** The last time somebody wanted to look, Packagist didn't answer. */
     public function unanswered(): bool
     {

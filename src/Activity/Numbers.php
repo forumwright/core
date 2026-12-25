@@ -25,7 +25,7 @@ final class Numbers
             $seen = $this->visible->for($viewer === null ? null : TagAccess::newcomer(), mutes: false);
 
             return [
-                'members' => User::query()->active()->people()->fromHere()->whereNotNull('email_verified_at')->count(),
+                'members' => User::query()->active()->people()->fromHere()->arrived()->count(),
                 'groups' => $seen['groups']->count(),
                 'today' => $seen['posts']->where('created_at', '>=', now()->startOfDay())->count(),
             ];

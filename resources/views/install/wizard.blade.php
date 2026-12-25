@@ -51,7 +51,7 @@
             {{-- Docker picked this database: a form for another one would only puzzle. --}}
             <p class="error" tabindex="-1" autofocus>{{ Str::before($problem, '. ') }}.</p>
             <p>{{ Str::after($problem, '. ') }}</p>
-            <p class="muted">Step by step: <a href="https://community.forumwright.com/kb/92-move-forumwright-to-another-server-or-host">Move Forumwright to another server or host</a> · <a href="https://community.forumwright.com/kb/91-restore-a-backup">Restore a backup</a></p>
+            <p class="muted">Step by step: <a href="https://community.forumwright.com/kb/92-move-forumwright-to-another-server-or-host">Move Forumwright to another server or host</a> · <a href="https://community.forumwright.com/kb/91-restore-a-backup">Restore a backup</a> · <a href="https://community.forumwright.com/kb/170-my-env-file-is-lost">My .env file is lost</a></p>
             <a class="btn" href="{{ route('forumwright.install', ['step' => 'database']) }}">Try again</a>
             @else
             @if ($problem !== null)
@@ -68,7 +68,7 @@
                 <div data-server><label for="database">Database name</label><input id="database" name="database" value="{{ old('database', $db['database'] ?? '') }}"></div>
                 <div class="grid2" data-server><div><label for="username">User</label><input id="username" name="username" autocomplete="off" value="{{ old('username', $db['username'] ?? '') }}"></div><div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="off"></div></div>
                 <label for="prefix">Table prefix <span class="muted">(optional, e.g. fw_)</span></label><input id="prefix" name="prefix" value="{{ old('prefix', $db['prefix'] ?? '') }}">
-                @foreach ($errors->all() as $e)<p class="error" tabindex="-1">{{ $e }}</p>@endforeach
+                @include('forumwright::install.errors')
                 <button class="btn">Connect · Next</button>
             </form>
             <script>
@@ -91,6 +91,7 @@
             <p class="muted">Its name and address, and your own account: you’ll be its owner.</p>
             <form method="POST" action="{{ route('forumwright.install.site') }}">
                 @csrf
+                <input type="hidden" name="time_zone" value="{{ $site['time_zone'] ?? '' }}">
                 <label for="name">Community name</label><input id="name" name="name" required maxlength="80" value="{{ old('name', $site['name'] ?? '') }}" placeholder="The Darkroom">
                 <label for="url">Address</label><input id="url" name="url" required value="{{ old('url', $site['url'] ?? $url) }}">
                 <div class="grid2">
@@ -102,9 +103,11 @@
                     <div><label for="pw">Password</label><input id="pw" name="password" type="password" required minlength="10" autocomplete="new-password"></div>
                     <div><label for="pw2">Again</label><input id="pw2" name="password_confirmation" type="password" required minlength="10" autocomplete="new-password"></div>
                 </div>
-                @foreach ($errors->all() as $e)<p class="error" tabindex="-1">{{ $e }}</p>@endforeach
+                @include('forumwright::install.errors')
                 <button class="btn">Next</button>
             </form>
+            {{-- The site starts on the clock of whoever sets it up. Admin → Site changes it. --}}
+            <script>try { document.querySelector('[name=time_zone]').value = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''; } catch {}</script>
         @else
             @php $pick = old('service', $mail['service'] ?? 'smtp'); $failed = $steps !== [] && ! $mailWorks; @endphp
             <h2>How should we send email?</h2>
@@ -135,7 +138,7 @@
                     @foreach ($steps as $s)<li><span class="dot {{ $s['ok'] ? 'ok' : 'bad' }}" aria-hidden="true">{{ $s['ok'] ? '✓' : '!' }}</span><span style="min-width:0;overflow-wrap:anywhere">{{ $s['title'] }}<span class="fix">{{ $s['text'] }}</span></span></li>@endforeach
                 </ul>
             @endif
-            @foreach ($errors->all() as $e)<p class="error" tabindex="-1">{{ $e }}</p>@endforeach
+            @include('forumwright::install.errors')
             <form id="finish" method="POST" action="{{ route('forumwright.install.finish') }}">@csrf</form>
             <div class="buttons">
                 @if ($mailWorks)<button class="btn" form="finish" data-busy="Installing…">Install Forumwright</button>@endif

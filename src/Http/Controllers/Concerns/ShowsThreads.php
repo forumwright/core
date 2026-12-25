@@ -3,6 +3,7 @@
 namespace Forumwright\Http\Controllers\Concerns;
 
 use Forumwright\Content\RichText;
+use Forumwright\Errors\NotHere;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Groups\PictureChanges;
 use Forumwright\Groups\Posting;
@@ -21,6 +22,7 @@ use Forumwright\Networks\Answers;
 use Forumwright\Networks\Networks;
 use Forumwright\Networks\Outsiders;
 use Forumwright\Reactions\Reactions;
+use Forumwright\Support\Drafts;
 use Forumwright\View\Names;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
@@ -42,11 +44,15 @@ trait ShowsThreads
     protected function threadPage(Request $request, Post $p, PostAccess $access, array $extra = []): View|RedirectResponse
     {
         $viewer = $request->user() instanceof User ? $request->user() : null;
-        abort_unless($access->canView($viewer, $p), $viewer ? 403 : 404);
+        if (! $access->canView($viewer, $p)) {
+            NotHere::say(Post::class, $p->id);
+        }
         $canModerate = $access->canModerate($viewer, $p);
         // A held post is seen by its author (marked "waiting for a moderator") and moderators only.
         $isAuthor = $viewer !== null && $viewer->id === $p->user_id;
-        abort_if($p->hidden_at !== null && ! $canModerate && $p->hidden_reason !== 'deleted by author' && ! ($p->hidden_reason === ModQueue::HELD && $isAuthor), 404);
+        if ($p->hidden_at !== null && ! $canModerate && $p->hidden_reason !== 'deleted by author' && ! ($p->hidden_reason === ModQueue::HELD && $isAuthor)) {
+            NotHere::say(Post::class, $p->id);
+        }
         // One address per post: a missing, old or mistyped slug goes to the right one (keeps search ranking in one place).
         $given = (string) $request->route('post');
         if ($given !== $p->id.'-'.$p->slug()) {
@@ -135,7 +141,9 @@ trait ShowsThreads
     private function known(Request $request, Post $p): User
     {
         $me = $this->signedIn($request);
-        abort_unless(app(PostAccess::class)->knows($me, $p), 404);
+        if (! app(PostAccess::class)->knows($me, $p)) {
+            NotHere::say(Post::class, $p->id);
+        }
 
         return $me;
     }
@@ -148,12 +156,17 @@ trait ShowsThreads
         if (! BotTrap::passes($request->input('website'), $request->input('fw_t'))) {
             return back()->withErrors(['body' => __('forumwright::auth.try_again')])->withInput();
         }
+        if (Drafts::has($request->input('fw_draft'))) {
+            return redirect()->to($p->url()); // sent twice: the answer to the first one got lost
+        }
         try {
             $me = $this->signedIn($request);
             $reply = $posting->reply($me, $p, $body, isset($data['parent_id']) ? (int) $data['parent_id'] : null, app(Networks::class)->decided($me, (array) $request->input('offered'), (array) $request->input('goes'), answering: true));
         } catch (AuthorizationException $e) {
             return back()->withErrors(['body' => $e->getMessage() ?: __('forumwright::groups.cannot_post')])->withInput();
         }
+
+        Drafts::arrived($request->input('fw_draft'));
 
         return redirect()->to($p->url().'#r'.$reply->id);
     }
@@ -189,10 +202,13 @@ trait ShowsThreads
                 default => abort(400),
             };
         } catch (AuthorizationException) {
-            abort(403);
+            NotHere::orRefused($me, $p);
         } catch (ValidationException $e) {
             // A browser can't be handed its files back: the form says so.
             return back()->withErrors($e->errors())->withInput()->with('pictures_again', $request->hasFile('photos'));
+        }
+        if ($request->input('do') === 'edit') {
+            Drafts::arrived($request->input('fw_draft'));
         }
         $done = $request->input('do') === 'report' ? __('forumwright::messages.reported') : __('forumwright::ui.saved');
         if ($request->input('do') === 'purge') {
@@ -224,13 +240,14 @@ trait ShowsThreads
                 $status = __('forumwright::helper.discarded');
             } elseif ($do === 'ai-post' && $look !== null) {
                 $posted = $helper->approve($me, $look, $request->has('body') ? (string) $request->input('body') : null);
+                Drafts::arrived($request->input('fw_draft'));
                 $at = $posted === null ? '' : '#r'.$posted->id;
                 $status = __('forumwright::helper.'.($posted === null ? 'too_late' : 'posted'));
             } else {
                 abort(400);
             }
         } catch (AuthorizationException) {
-            abort(403);
+            NotHere::orRefused($me, $p);
         }
 
         return redirect()->to($p->url().$at)->with('status', $status);

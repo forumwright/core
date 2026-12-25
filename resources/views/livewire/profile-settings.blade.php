@@ -159,7 +159,7 @@
                     <div class="mt-4 rounded-xl bg-fw-bg p-3.5 text-sm text-fw-text">
                         @if ($there->note)<p class="break-words"><b>{{ __('forumwright::members.bluesky_says') }}</b> {{ $there->note }}</p>@else<p>{{ $there->gave_up ? __('forumwright::members.bluesky_no_reason') : __('forumwright::members.bluesky_wants') }}</p>@endif
                         @if ($there->gave_up)<p class="mt-2 text-fw-muted">{{ __('forumwright::members.bluesky_gave_up', ['count' => \Forumwright\Federation\BlueskyStatus::MAX_TRIES]) }}</p>@endif
-                        @if ($there->again)<p class="mt-2 text-fw-muted">{{ __('forumwright::members.bluesky_again', ['date' => $there->again->isFuture() ? $there->again->isoFormat('LL') : now()->isoFormat('LL')]) }}</p>@endif
+                        @if ($there->again)<p class="mt-2 text-fw-muted">{{ __('forumwright::members.bluesky_again', ['date' => $there->again->isFuture() ? \Forumwright\Members\Zones::reader($there->again)->isoFormat('LL') : now()->isoFormat('LL')]) }}</p>@endif
                     </div>
                 @elseif ($there && $there->posts->isNotEmpty())
                     <h3 class="mt-5 font-bold text-fw-text">{{ __('forumwright::members.bluesky_latest') }} <span class="text-sm font-normal text-fw-muted">{{ trans_choice('forumwright::members.bluesky_followers', $there->followers, ['count' => number_format($there->followers)]) }}</span></h3>

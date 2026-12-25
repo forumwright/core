@@ -7,6 +7,7 @@
 @endphp
 
 @section('content')
+    @if ($user->awaiting_approval_at !== null)<p class="fw-status mb-4" role="note">{{ __('forumwright::members.'.($user->is(auth()->user()) ? 'waits_you' : 'waits_team'), ['name' => $user->display_name]) }}</p>@endif
     <article class="fw-card !rounded-[20px] shadow-[0_10px_30px_rgba(15,26,46,.10)]">
         <div aria-hidden="true" class="relative h-44 overflow-hidden rounded-t-[20px] sm:h-72" style="background: radial-gradient(circle at 18% 30%, color-mix(in oklab, {{ $cover }} 40%, #ffb86b) 0, transparent 40%), radial-gradient(circle at 82% 22%, color-mix(in oklab, {{ $cover }} 45%, #7aa2ff) 0, transparent 42%), radial-gradient(circle at 60% 95%, color-mix(in oklab, {{ $cover }} 50%, #e85d75) 0, transparent 40%), linear-gradient(120deg, {{ $cover }}, color-mix(in oklab, {{ $cover }} 70%, #000))">
             @if ($user->banner_path)<img src="{{ $user->bannerUrl() }}" alt="" class="absolute inset-0 h-full w-full object-cover" style="object-position: 50% {{ $user->banner_focus }}%" fetchpriority="high">@endif

@@ -21,6 +21,10 @@ final class JoinButton extends Component
     #[Locked]
     public int $groupId;
 
+    /** From the page's address (?code=), for whoever sells the way in. */
+    #[Locked]
+    public string $code = '';
+
     public string $state = 'none'; // none | pending | active | blocked
 
     public bool $asking = false;
@@ -33,23 +37,26 @@ final class JoinButton extends Component
     {
         $this->groupId = $group->id;
         $this->wide = $wide;
+        $this->code = is_string($code = request()->query('code')) ? mb_substr($code, 0, 40) : '';
         $this->state = $access->membership(auth()->user() instanceof User ? auth()->user() : null, $group)->state ?? 'none';
     }
 
     public function join(Groups $groups): mixed
     {
         $me = auth()->user();
+        $group = Group::query()->findOrFail($this->groupId);
         if (! $me instanceof User) {
+            $this->code === '' ?: redirect()->setIntendedUrl($group->url().'?code='.rawurlencode($this->code)); // back here with it after signing in
+
             return $this->redirectRoute('login', navigate: false);
         }
-        $group = Group::query()->findOrFail($this->groupId);
         if ($group->isPrivate() && $group->join_question && ! $this->asking) {
             $this->asking = true;
 
             return null;
         }
         try {
-            $this->state = $groups->join($me, $group, $this->answer);
+            $this->state = $groups->join($me, $group, $this->answer, $this->code);
             $this->asking = false;
         } catch (ValidationException $e) {
             $this->addError('answer', (string) collect($e->errors())->flatten()->first());
@@ -88,6 +95,6 @@ final class JoinButton extends Component
             && ! GroupMember::query()->where('group_id', $group->id)->where('role', GroupMember::OWNER)->where('state', 'active')->where('user_id', '!=', $me->id)->exists();
         $warning = $this->state === 'active' && $me instanceof User ? $gates->warn($group, $me) : null;
 
-        return view('forumwright::livewire.groups.join-button', ['question' => $group->join_question, 'gateLabel' => $gates->label($group), 'leaveWarning' => $warning, 'onlyOwner' => $onlyOwner]);
+        return view('forumwright::livewire.groups.join-button', ['question' => $group->join_question, 'gateLabel' => $gates->label($group, $this->code), 'leaveWarning' => $warning, 'onlyOwner' => $onlyOwner]);
     }
 }

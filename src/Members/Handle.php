@@ -3,7 +3,7 @@
 namespace Forumwright\Members;
 
 use Forumwright\Models\User;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 
 /**
  * The @handle rules: 3–30 of a-z 0-9 _, not starting with _, stored lowercase. Mastodon and WebFinger
@@ -40,6 +40,22 @@ final class Handle
     }
 
     /**
+     * Up to two handles like this one that nobody has. Asked only when the one they picked is taken.
+     *
+     * @return list<string>
+     */
+    public static function free(string $handle, string $name = ''): array
+    {
+        $base = substr(self::normalize($handle), 0, 26);
+        $words = preg_split('/[^a-z0-9]+/', strtolower(Str::ascii($name)), flags: PREG_SPLIT_NO_EMPTY) ?: [];
+        $ideas = [implode('_', $words), implode('', $words), $base.'_'.random_int(2, 9), $base.random_int(10, 99), $base.random_int(100, 999)];
+        $ideas = array_values(array_unique(array_filter($ideas, fn (string $idea): bool => $idea !== $handle && preg_match(self::PATTERN, $idea) === 1 && ! self::isReserved($idea))));
+        $taken = User::query()->whereIn('handle', $ideas)->pluck('handle')->all();
+
+        return array_slice(array_values(array_filter($ideas, fn (string $idea): bool => ! in_array($idea, $taken, true) && ! RetiredHandles::has($idea))), 0, 2);
+    }
+
+    /**
      * Validation rules for a new handle (Laravel rule list).
      *
      * @return list<mixed>
@@ -53,13 +69,13 @@ final class Handle
                     $fail(__('forumwright::members.handle_reserved'));
                 }
             },
-            // An erased member's: the same words as for one in use, so it doesn't say that somebody left.
+            // In use, or an erased member's: the same words for both, so it doesn't say that somebody left.
             static function (string $attribute, mixed $value, \Closure $fail) use ($ignoreUserId) {
-                if (RetiredHandles::has((string) $value) && ! ($ignoreUserId !== null && User::query()->whereKey($ignoreUserId)->where('handle', self::normalize((string) $value))->exists())) {
-                    $fail('validation.unique')->translate();
+                $has = User::query()->where('handle', self::normalize((string) $value))->value('id');
+                if ($has !== null ? (int) $has !== $ignoreUserId : RetiredHandles::has((string) $value)) {
+                    $fail(__('forumwright::members.handle_taken'));
                 }
             },
-            Rule::unique('users', 'handle')->ignore($ignoreUserId),
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Forumwright;
 
+use Filament\Navigation\NavigationManager;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\Approvals;
 use Forumwright\Access\AuditLog;
@@ -13,9 +14,11 @@ use Forumwright\Access\StaffOnly;
 use Forumwright\Access\TrustLevels;
 use Forumwright\Admin\AdminRegistry;
 use Forumwright\Admin\ByEmail;
+use Forumwright\Admin\Navigation;
 use Forumwright\Admin\News;
 use Forumwright\Admin\Widgets\SiteOverview;
 use Forumwright\App\ServiceWorker;
+use Forumwright\Audit\OldLines;
 use Forumwright\Backup\StaysClosed;
 use Forumwright\Backup\TryAgainController;
 use Forumwright\Console\CheckForUpdates;
@@ -27,6 +30,7 @@ use Forumwright\Console\ResetAuthenticator;
 use Forumwright\Console\Restore;
 use Forumwright\Console\SendDigests;
 use Forumwright\Content\InlineImages;
+use Forumwright\Courses\CourseRemoval;
 use Forumwright\Extensions\ExtensionManager;
 use Forumwright\Extensions\Installs;
 use Forumwright\Extensions\Job;
@@ -50,9 +54,11 @@ use Forumwright\Helper\Passage;
 use Forumwright\Helper\Privacy as HelperPrivacy;
 use Forumwright\Helper\Setup as HelperSetup;
 use Forumwright\Http\Middleware\IndexingHeader;
+use Forumwright\Http\Middleware\QuietSession;
 use Forumwright\Http\Middleware\SafeModeCookie;
 use Forumwright\Http\Middleware\TouchLastSeen;
 use Forumwright\Http\Middleware\WaitForDatabase;
+use Forumwright\Http\Middleware\WholeUploads;
 use Forumwright\Install\Folders;
 use Forumwright\Install\InstallController;
 use Forumwright\Install\Installer;
@@ -70,12 +76,15 @@ use Forumwright\Mail\Mailers;
 use Forumwright\Mail\MailSetup;
 use Forumwright\Mail\MailwrightTransport;
 use Forumwright\Mail\NoticeChannel;
+use Forumwright\Mail\Owed;
 use Forumwright\Mail\ReadableText;
 use Forumwright\Members\AccountExport;
 use Forumwright\Members\Connections;
 use Forumwright\Members\ExportingAccount;
 use Forumwright\Members\Follows;
+use Forumwright\Members\Gifts\Gifts;
 use Forumwright\Members\Mutes;
+use Forumwright\Members\Payers;
 use Forumwright\Models\Group;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
@@ -104,6 +113,7 @@ use Forumwright\Support\OpenFiles;
 use Forumwright\Support\Pro;
 use Forumwright\Support\Release;
 use Forumwright\Support\SiteAddress;
+use Forumwright\Support\WhenMade;
 use Forumwright\Update\FinishController;
 use Forumwright\Update\LastStep;
 use Forumwright\View\Kit;
@@ -117,6 +127,7 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
@@ -135,6 +146,9 @@ use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\JobTimedOut;
 use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Session\SessionManager;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Broadcast;
@@ -157,6 +171,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->singleton(StartSession::class, fn ($app) => new QuietSession($app->make(SessionManager::class), fn () => $app->make(CacheFactory::class)));
         $this->app->extend(MaintenanceMode::class, fn (MaintenanceMode $mode) => $mode instanceof FileBasedMaintenanceMode ? new StaysClosed : $mode);
         $this->mergeConfigFrom(Forumwright::path('config/forumwright.php'), 'forumwright');
         config(['view.paths' => [...(array) config('view.paths'), Forumwright::path('resources/site')]]); // the site's own error pages win over ours
@@ -177,6 +192,9 @@ final class ForumwrightServiceProvider extends ServiceProvider
         });
         $this->app->scoped(Answers::class);
         $this->app->singleton(JoinGates::class);
+        $this->app->singleton(Payers::class);
+        $this->app->singleton(Gifts::class);
+        $this->app->singleton(CourseRemoval::class);
         $this->app->scoped(Pro::class);
         $this->app->scoped(Watch::class);
         $this->app->singleton(ServiceWorker::class);
@@ -186,7 +204,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
         $this->app->singleton(AdminRegistry::class);
         $this->app->singleton(MailSetup::class);
         $this->app->singleton(PersonalData::class);
-        $this->app->afterResolving(PersonalData::class, fn (PersonalData $d) => $this->app->make(Remembered::class)->sayFor($d));
+        WhenMade::tell($this->app, PersonalData::class, fn (PersonalData $d) => $this->app->make(Remembered::class)->sayFor($d));
         $this->app->extend(Markdown::class, fn (Markdown $m, $app) => new ReadableText($app->make('view'), $app['config']->get('mail.markdown', [])));
         $this->app->singleton(Delivery::class, fn ($app) => new Delivery($app['db']->connection(), $app->make(Settings::class), $app->make(Repository::class)));
         $this->app->extend('mail.manager', fn ($manager, $app) => new Mailers($app));
@@ -234,6 +252,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->app->scoped(NavigationManager::class, fn () => new Navigation); // here: Filament says what its own is while it registers
         if ($this->app->runningInConsole()) {
             $this->commands([Console\BeforeUpdate::class, Console\AfterUpdate::class]);
         } elseif (Release::composer() !== null) {
@@ -265,7 +284,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
             return;
         }
         // Livewire's own upload limit has no name, so it would share its count with every other unnamed one (an extension's).
-        config(['livewire.temporary_file_upload.middleware' => config('livewire.temporary_file_upload.middleware') ?: 'throttle:60,1,livewire-upload']);
+        config(['livewire.temporary_file_upload.middleware' => [...Arr::wrap(config('livewire.temporary_file_upload.middleware') ?: 'throttle:60,1,livewire-upload'), WholeUploads::class]]);
 
         Mail::extend('mailwright', fn (array $config) => new MailwrightTransport((string) ($config['endpoint'] ?? ''), (string) ($config['key'] ?? '')));
 
@@ -305,6 +324,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
         Livewire::component('forumwright.profile-settings', Components\ProfileSettings::class);
         Livewire::component('forumwright.dossier-editor', Components\DossierEditor::class);
         Livewire::component('forumwright.notification-settings', Components\NotificationSettings::class);
+        Livewire::component('forumwright.time-zone', Components\TimeZone::class);
         Livewire::component('forumwright.profile-actions', Components\ProfileActions::class);
         Livewire::component('forumwright.join-group', Components\Groups\JoinButton::class);
         Livewire::component('forumwright.group-people', Components\Groups\GroupPeople::class);
@@ -430,7 +450,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([PromoteTrustLevels::class, PruneSessions::class, MakeOwner::class, ResetAuthenticator::class, Console\ResetLink::class, SendDigests::class, ImportFlarum::class, CheckForUpdates::class, Console\Backup::class, Restore::class, Console\CollectMail::class, Console\CheckPersonalData::class, Console\HelperKey::class, Console\CheckLook::class]);
+            $this->commands([PromoteTrustLevels::class, PruneSessions::class, MakeOwner::class, ResetAuthenticator::class, Console\ResetLink::class, SendDigests::class, Console\SendOwed::class, ImportFlarum::class, CheckForUpdates::class, Console\Backup::class, Restore::class, Console\CollectMail::class, Console\CheckPersonalData::class, Console\HelperKey::class, Console\CheckLook::class]);
         }
         Event::listen(CommandStarting::class, function (CommandStarting $event) {
             if ($event->command === 'schedule:run') {
@@ -443,7 +463,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
                 Artisan::call('view:clear');
             }
         });
-        $this->app->afterResolving(Schedule::class, function (Schedule $schedule) {
+        WhenMade::tell($this->app, Schedule::class, function (Schedule $schedule) {
             // Only after a restore that stopped halfway: the site is closed, so try again from the same backup. No
             // withoutOverlapping (its lock is in the database); the restore has a lock of its own.
             $schedule->command('forumwright:restore --unfinished --force')->everyMinute()->evenInMaintenanceMode()->when(Restore::due(...));
@@ -453,6 +473,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
             $schedule->command('forumwright:trust-levels')->hourly()->withoutOverlapping(55);
             $schedule->command('forumwright:prune-sessions')->daily()->withoutOverlapping(120);
             $schedule->command('forumwright:check-updates')->dailyAt('04:'.str_pad((string) (crc32((string) config('app.url')) % 60), 2, '0', STR_PAD_LEFT))->withoutOverlapping(10);
+            $schedule->command('forumwright:mail-owed')->everyMinute()->withoutOverlapping(5)->when(fn () => app(Owed::class)->waits()); // before the digests
             $schedule->command('forumwright:digests')->everyFiveMinutes()->withoutOverlapping(15);
             $schedule->command('forumwright:mail-in')->everyMinute()->withoutOverlapping(10);
             $schedule->call(fn () => app(Receiver::class)->prune())->daily()->name('forumwright-mail-in-prune')->withoutOverlapping(120);
@@ -462,10 +483,12 @@ final class ForumwrightServiceProvider extends ServiceProvider
             $schedule->call(fn () => app(InlineImages::class)->prune())->daily()->name('forumwright-inline-prune')->withoutOverlapping(120);
             $schedule->call(fn () => app(Posting::class)->refreshHot())->hourly()->name('forumwright-hot-rank')->withoutOverlapping(55);
             $schedule->call(fn () => app(Erasures::class)->due())->everyTenMinutes()->name('forumwright-erasures')->withoutOverlapping(5); // erased accounts with something left to remove
+            $schedule->call(fn () => app(CourseRemoval::class)->run())->everyMinute()->name('forumwright-course-removal')->withoutOverlapping(5)->when(fn () => CourseRemoval::unfinished()->exists()); // what's left of deleted courses
             $schedule->call(fn () => app(TagMoves::class)->run())->everyMinute()->name('forumwright-tag-moves')->withoutOverlapping(5)->when(fn () => Tag::query()->whereNotNull('moving_to')->exists()); // discussions leaving a tag that's being deleted
             $schedule->call(fn () => CoreData::emptyDeleted(microtime(true) + 20))->everyTenMinutes()->name('forumwright-deleted-posts')->withoutOverlapping(5)->when(fn () => CoreData::deletedLeft()); // once: what was deleted before titles and pictures went too
             $schedule->call(fn () => app(Pages::class)->tick())->everyMinute()->name('forumwright-pages')->withoutOverlapping(10)->when(fn () => app(Pages::class)->waits()); // a page whose date came
             $schedule->call(fn () => app(Pictures::class)->sweep())->daily()->name('forumwright-page-pictures')->withoutOverlapping(120);
+            $schedule->call(fn () => OldLines::run(microtime(true) + 20))->everyMinute()->name('forumwright-audit-old-lines')->withoutOverlapping(5)->when(fn () => OldLines::left()); // once: the log from before it kept whom a line is about
             // The dashboard shows whether the scheduler runs, and Forumwright's news.
             $schedule->call(fn () => Cache::forever(SiteOverview::BEAT, time()))->everyMinute()->name('forumwright-beat');
             // Shared hosting (no queue worker): the cron line runs the queue too, a minute at a time.

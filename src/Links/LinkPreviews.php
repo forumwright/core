@@ -5,9 +5,10 @@ namespace Forumwright\Links;
 use DOMDocument;
 use DOMXPath;
 use Forumwright\Groups\PostImages;
+use Forumwright\Members\Pictures;
+use Forumwright\Support\SiteAddress;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -37,7 +38,8 @@ final class LinkPreviews
         $urls = [];
         foreach ($m[1] as $raw) {
             $url = self::normalise(html_entity_decode($raw, ENT_QUOTES | ENT_HTML5));
-            if ($url !== null && ! in_array($url, $urls, true)) {
+            // Never one of our own pages: who may open it can change, and a stored title would stay.
+            if ($url !== null && ! SiteAddress::isOwn($url) && ! in_array($url, $urls, true)) {
                 $urls[] = $url;
             }
             if (count($urls) === self::LINKS_PER_BODY) {
@@ -93,7 +95,7 @@ final class LinkPreviews
             return;
         }
         $facts = self::parse($page['body'], $page['url']);
-        if ($facts['title'] === null) {
+        if ($facts['title'] === null || SiteAddress::isOwn($page['url'])) { // nothing to say, or a short link that led back here
             DB::table('link_previews')->where('id', $id)->update($update + ['status' => 'none']);
 
             return;
@@ -209,7 +211,7 @@ final class LinkPreviews
                 return null; // an icon, not a picture
             }
             $path = 'previews/'.Str::lower(Str::random(24)).'.'.$img['ext'];
-            Storage::disk('local')->put($path, $img['bytes']);
+            Pictures::keep('local', $path, $img['bytes'], 'image');
 
             return ['image_path' => $path, 'image_token' => Str::random(24), 'image_width' => $img['width'], 'image_height' => $img['height']];
         } catch (Throwable) {

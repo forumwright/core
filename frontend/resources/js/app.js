@@ -1,6 +1,15 @@
 import keepPlace from './keep-place';
 import './ui-boot.js';
+import './chat-head.js';
 import { scrollHint } from './scroll-hint.js';
+
+// A draft that was sent (editor.js) goes once the server says that it has the text: this page then carries its ticket. After
+// signing in again, a lost connection, an error or a mistake in the form, it's still there. Before the boxes look for theirs.
+if (document.body.dataset.fwArrived) {
+    const here = document.body.dataset.fwArrived.split(' ');
+    Object.keys(localStorage).filter((k) => k.endsWith('~sent') && here.includes(localStorage.getItem(k)))
+        .forEach((k) => [k, k.slice(0, -5)].forEach((x) => localStorage.removeItem(x)));
+}
 
 // Every page: about 2 KB. The editor (TipTap, ~160 KB) downloads only when someone heads for a writing box:
 // pointer over it, a tap, or focus (Tab, or the Reply button). Boxes Livewire adds later are picked up too.
@@ -13,6 +22,8 @@ const extra = (box) => (box.dataset.fwArticle === undefined ? null : import('./e
 function wire(box) {
     box.dataset.fwEditorWired = '';
     const start = (event) => {
+        // A finger: the tap itself has to focus the box, or an iPhone's keyboard stays down. So only fetch until then.
+        if (event.pointerType === 'touch') return void load();
         box.removeEventListener('pointerenter', prefetch);
         ['focus', 'pointerdown'].forEach((t) => box.removeEventListener(t, start));
         Promise.all([load(), extra(box)]).then(([{ mount }, more]) => {
@@ -47,7 +58,10 @@ window.fw = { ...window.fw, toast: (...a) => kit().then((k) => k.toast(...a)), o
 addEventListener('fw-toast', (e) => window.fw.toast(e.detail?.title ?? '', e.detail?.text ?? ''));
 addEventListener('fw-open', (e) => window.fw.open(e.detail?.dialog));
 addEventListener('fw-close', (e) => window.fw.close(e.detail?.dialog));
-const scanKit = () => { if (document.querySelector('[data-fwk]')) kit().then((k) => k.start()); };
+const scanKit = () => {
+    if (document.querySelector('[data-fwk]')) kit().then((k) => k.start());
+    if (document.querySelector('.fwk-search:empty')) import('./time-zone.js').then((z) => z.start()); // <x-fw::time-zone>
+};
 scanKit();
 new MutationObserver((all) => { if (all.some((m) => m.addedNodes.length)) scanKit(); }).observe(document.documentElement, { childList: true, subtree: true });
 
@@ -81,6 +95,11 @@ document.addEventListener('submit', (e) => {
     const field = e.target instanceof HTMLFormElement ? e.target.querySelector('[data-fw-zone]') : null;
     if (field) field.value = zone();
 });
+
+// Whoever is signed in: their zone is saved once, and asked about when this browser is somewhere else (zone.js).
+const { fwTz, fwTzUrl } = document.body.dataset;
+const hereNow = fwTz === undefined ? '' : zone();
+if (hereNow.includes('/') && hereNow !== fwTz) import('./zone.js').then(({ here }) => here(hereNow, fwTz, fwTzUrl)).catch(() => {});
 
 // The bell opens its list right here; the list and its buttons (notifications.js) download the first time. With a key
 // held, without JavaScript or when that fails, it's a link to the page.
@@ -166,6 +185,8 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
     let wait = base;
     let timer = null;
     let busy = false;
+    let has = '';
+    let again = 0;
 
     const badge = (name, n) => {
         const link = document.querySelector(`[data-fw-badge="${name}"]`);
@@ -175,14 +196,13 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
             el = document.createElement('span');
             el.dataset.fwCount = '';
             el.className = 'absolute -end-2 -top-2.5 min-w-5 rounded-full px-1.5 text-center text-xs font-bold leading-5 ' + (name === 'mod' ? 'bg-amber-400 text-amber-950' : 'bg-fw-danger text-fw-on-danger');
-            if (name !== 'messages') el.setAttribute('aria-hidden', 'true');
+            el.setAttribute('aria-hidden', 'true');
             (link.querySelector('[data-fw-icon]') || link).append(el);
         }
         if (el && n === 0) el.remove();
         if (n > 0) el.textContent = n > 99 ? '99+' : String(n);
         const label = n === 0 ? link.dataset.zero : plural(link, n);
-        if (name !== 'messages' && label) link.setAttribute('aria-label', label);
-        if (name === 'messages' && el) el.setAttribute('aria-label', label || '');
+        if (label) link.setAttribute('aria-label', label);
     };
 
     // The bell and the messages, wherever their numbers show. Also called with only the bell's (window.fwCounts).
@@ -283,12 +303,17 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
         if (thread) { q.set('post', thread.dataset.post); q.set('after', thread.dataset.after); }
         q.set('at', (thread || list)?.dataset.at || 0);
         if (list) { q.set('list', list.dataset.fwLiveList); q.set('since', list.dataset.since); }
+        if (document.querySelector('[data-fw-badge="mod"]')) q.set('mod', '1');
+        if (has) q.set('has', has); // what the last answer was about: "the same" is a much shorter one
         document.dispatchEvent(new CustomEvent('fw:asking', { detail: q })); // extensions and Pro add their parts
         try {
             const res = await fetch(`${url}?${q}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
             if (!res.ok) throw new Error(String(res.status));
             const data = await res.json();
             showCounts(data);
+            if (data.same) { wait = again ? Math.min(base, again * 1000) : base; return; }
+            has = data.has || '';
+            again = data.again || 0;
             // For moderators: what waits for them, on their picture, in its menu and in the discussion they're reading.
             badge('mod', data.mod);
             const queued = document.querySelector('[data-fw-queued]');
@@ -302,7 +327,7 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
                 const placed = data.inPlace && data.replies > 0 && thread.dataset.next && await loadReplies(true).catch(() => false);
                 pill(thread, placed ? 0 : data.replies);
             }
-            wait = data.again ? Math.min(base, data.again * 1000) : base;
+            wait = again ? Math.min(base, again * 1000) : base;
         } catch {
             wait = Math.min(wait * 2, 300000); // slower while the server or the network is unhappy
         } finally {
@@ -331,7 +356,13 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
             channels,
             onNudge: () => { if (!document.hidden) tick(); },
             onUp: () => { base = 120000; wait = base; },
-            onDown: () => { base = signedIn ? 15000 : 30000; wait = base; },
+            onDown: () => {
+                const was = base;
+                wait = base = signedIn ? 15000 : 30000;
+                if (was === base || document.hidden) return; // said again while it tries to come back
+                clearTimeout(timer); // the long wait would go on; everyone lost it at once, so not all in the same second
+                timer = setTimeout(tick, base * (.2 + Math.random() * .8));
+            },
         })).catch(() => {}); // no socket: the page keeps asking every so often
     }
 })();

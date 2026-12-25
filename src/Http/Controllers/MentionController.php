@@ -23,7 +23,7 @@ final class MentionController extends Controller
         }
         $blocked = DB::table('user_blocks')->where('blocker_id', $viewer->id)->pluck('blocked_id')
             ->merge(DB::table('user_blocks')->where('blocked_id', $viewer->id)->pluck('blocker_id'))->all();
-        $people = User::query()->active()->fromHere()->whereNotNull('email_verified_at')->where('users.id', '<>', $viewer->id)
+        $people = User::query()->active()->fromHere()->arrived()->where('users.id', '<>', $viewer->id)
             ->when($blocked !== [], fn ($w) => $w->whereNotIn('users.id', $blocked))
             ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('handle', 'like', $q.'%')->orWhere('display_name', 'like', $q.'%')))
             ->leftJoin('follows', fn ($j) => $j->on('follows.followee_id', '=', 'users.id')->where('follows.follower_id', $viewer->id))

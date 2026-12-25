@@ -33,7 +33,9 @@ use Forumwright\Http\Controllers\ProfileController;
 use Forumwright\Http\Controllers\ReactionController;
 use Forumwright\Http\Controllers\SearchController;
 use Forumwright\Http\Controllers\SeoController;
+use Forumwright\Http\Controllers\TimeZoneController;
 use Forumwright\Http\Controllers\ToolkitController;
+use Forumwright\Http\Controllers\TurnOffController;
 use Forumwright\Http\Controllers\UnsubscribeController;
 use Forumwright\Http\Controllers\VoteController;
 use Forumwright\Http\Controllers\WaitingRepliesController;
@@ -105,17 +107,20 @@ Route::middleware('web')->group(function () {
     Route::post('/react/{type}/{id}', [ReactionController::class, 'react'])->whereIn('type', ['post', 'reply'])->whereNumber('id')->middleware('throttle:60,1,react')->name('forumwright.react');
     Route::get('/react/{type}/{id}', [ReactionController::class, 'who'])->whereIn('type', ['post', 'reply'])->whereNumber('id')->middleware('throttle:120,1,reacted')->name('forumwright.reacted');
     Route::get('/react/big', [ReactionController::class, 'big'])->middleware('throttle:60,1,react-big')->name('forumwright.react.big');
-    Route::get('/live', [LiveController::class, 'pulse'])->middleware('throttle:120,1,live')->name('forumwright.live');
+    // No rate limit: counting would cost more than answering. It's lighter than any page, and those have none either.
+    Route::get('/live', [LiveController::class, 'pulse'])->name('forumwright.live'); // its session: QuietSession
     Route::get('/live/replies', [LiveController::class, 'replies'])->middleware('throttle:60,1,live-replies')->name('forumwright.live.replies');
     Route::get('/lp/{id}/{token}', [InlineImageController::class, 'preview'])->whereNumber('id')->where('token', '[A-Za-z0-9]{24}')->name('forumwright.link-preview');
     Route::get('/i/{id}/{token}', [InlineImageController::class, 'show'])->whereNumber('id')->where('token', '[A-Za-z0-9]{24}')->name('forumwright.inline-image');
+    // The owner turns off an extension right on the page it broke (Errors\ErrorPage).
+    Route::post('/extensions/{id}/off', TurnOffController::class)->where('id', '[A-Za-z0-9_.\/-]+')->middleware('throttle:20,1,extension-off')->name('forumwright.extensions.off');
     Route::get('/search', [SearchController::class, 'index'])->middleware('throttle:60,1,search')->name('forumwright.search');
 
     Route::middleware('guest')->group(function () {
         Route::livewire('/login', Auth\Login::class)->name('login');
         Route::livewire('/register', Auth\Register::class)->name('register');
         Route::livewire('/forgot-password', Auth\ForgotPassword::class)->name('password.request');
-        Route::livewire('/reset-password/{token}', Auth\ResetPassword::class)->name('password.reset');
+        Route::livewire('/reset-password/{token}', Auth\ResetPassword::class)->middleware('throttle:20,1,password-reset')->name('password.reset'); // opening one looks the address up
     });
 
     Route::middleware('auth')->group(function () {
@@ -141,6 +146,9 @@ Route::middleware('web')->group(function () {
         Route::livewire('/settings/profile', ProfileSettings::class)->middleware('verified')->name('forumwright.settings.profile');
         Route::livewire('/settings/dossier', DossierEditor::class)->middleware('verified')->name('forumwright.settings.dossier');
         Route::livewire('/settings/notifications', NotificationSettings::class)->middleware('verified')->name('forumwright.settings.notifications');
+        // Where their browser is: nothing on the page waits for it.
+        Route::get('/settings/time-zone', [TimeZoneController::class, 'ask'])->middleware('throttle:60,1,settings-time-zone-ask')->name('forumwright.settings.time-zone');
+        Route::post('/settings/time-zone', [TimeZoneController::class, 'store'])->middleware('throttle:20,1,settings-time-zone')->name('forumwright.settings.time-zone.store');
         Route::livewire('/connections', ConnectionRequests::class)->middleware('verified')->name('forumwright.connections');
         Route::get('/moderation', [ModerationController::class, 'index'])->name('forumwright.moderation');
         Route::post('/moderation/decide', [ModerationController::class, 'decide'])->middleware('throttle:120,1,moderation')->name('forumwright.moderation.decide');

@@ -4,6 +4,7 @@ namespace Forumwright\Mail\Inbound;
 
 use Forumwright\Mail\ConfirmNewEmail;
 use Forumwright\Mail\NewMessageNotice;
+use Forumwright\Mail\WaitsForHost;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Illuminate\Bus\Queueable;
@@ -16,7 +17,7 @@ use Illuminate\Support\Str;
 /** A reply came from another address: was it them? Or it's theirs, with something in it to look at first. The link opens the page; saying yes takes being signed in. */
 final class WasThisYou extends Mailable
 {
-    use Queueable;
+    use Queueable, WaitsForHost;
 
     public function __construct(public readonly User $recipient, public readonly ?string $about, public readonly string $sender, public readonly string $wrote, public readonly bool $look = false) {}
 

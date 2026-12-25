@@ -1,12 +1,12 @@
 <?php
 
 return [
+    'upload_failed' => 'That file didn’t arrive. It may be too large, or the server is out of space. Try a smaller one, or tell the people who run this site.',
     'menu' => 'Menu',
     'nav_more' => 'More',
     'nav_features' => 'Features',
     'nav_roadmap' => 'Roadmap',
     'nav_founding' => 'Founding',
-    'nav_community' => 'Community',
     'join_stage_alpha' => 'Join the alpha',
     'join_stage_beta' => 'Join the beta',
     'join_stage_rc' => 'Join',
@@ -67,6 +67,7 @@ return [
     'editor_upload_failed' => 'That picture couldn’t be uploaded.',
     'editor_too_big' => 'That picture is over 10 MB.',
     'editor_wait' => 'Wait for the picture to finish uploading.',
+    'editor_unsent' => 'This wasn’t sent. It’s still here.',
     'editor_slash' => [
         'heading' => ['Heading', 'A big section title'],
         'subheading' => ['Small heading', 'A smaller title'],
@@ -135,5 +136,5 @@ return [
     'edit_picture' => 'Edit picture',
     'insert_picture' => 'Insert picture',
     'use_picture' => 'Use this picture',
-    'as_is_note' => 'Close (×) to add it as it is.',
+    'as_is_note' => 'To add it as it is, choose Cancel.',
 ];

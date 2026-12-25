@@ -9,7 +9,7 @@
         : ($foldWord !== null ? __('forumwright::members.mute_folded_word', ['word' => $foldWord]) : null);
     $isAi = isset($helper) && $reply->user_id === $helper['id'];
 @endphp
-<div id="r{{ $reply->id }}" data-fw-by="{{ $author?->display_name ?? __('forumwright::members.deleted_member') }}" class="{{ $fold ? '' : 'flex gap-3' }} scroll-mt-24 {{ $isAi ? 'is-ai ' : '' }}{{ $isChild ? 'pt-3' : 'py-4' }}" @unless ($isChild) data-fw-reply @endunless>
+<div id="r{{ $reply->id }}" data-fw-by="{{ $author?->display_name ?? __('forumwright::members.deleted_member') }}" @if ($author !== null && $author->id === auth()->id()) data-fw-own @endif class="{{ $fold ? '' : 'flex gap-3' }} scroll-mt-24 {{ $isAi ? 'is-ai ' : '' }}{{ $isChild ? 'pt-3' : 'py-4' }}" @unless ($isChild) data-fw-reply @endunless>
 @if ($fold)<details class="fw-fold fw-fold-reply"><summary class="fw-fold-summary"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6"/></svg><span>{{ $fold }}</span><span class="fw-fold-show">{{ __('forumwright::members.mute_show') }}</span></summary>@endif
 @if ($fold)<div class="flex gap-3 pt-3">@endif
     @if ($isAi)<div class="min-w-0 flex-1">@include('forumwright::helper.reply')</div>
@@ -21,7 +21,7 @@
             @if ($reply->via)@include('forumwright::networks.from', ['via' => $reply->via])@endif
             @if ($author && in_array($author->id, $instructorIds ?? [], true))<span class="rounded-full bg-fw-accent-soft px-2 py-px text-[11px] font-extrabold tracking-wide text-fw-accent uppercase">{{ __('forumwright::courses.instructor') }}</span>@endif
             @if ($author && $author->id === $post->user_id)<span class="text-sm text-fw-muted">· {{ __('forumwright::groups.author') }}</span>@endif
-            <a href="#r{{ $reply->id }}" class="text-sm text-fw-muted no-underline transition-colors hover:text-fw-accent"><time datetime="{{ $reply->created_at?->toIso8601String() }}">{{ $reply->created_at?->diffForHumans() }}</time></a>@if ($reply->edited_at && ! $hidden && ! $reply->editedThere())<span class="text-sm text-fw-muted" title="{{ $reply->edited_at->toDayDateTimeString() }}">· {{ __('forumwright::groups.edited') }}</span>@endif
+            <a href="#r{{ $reply->id }}" class="text-sm text-fw-muted no-underline transition-colors hover:text-fw-accent"><time datetime="{{ $reply->created_at?->toIso8601String() }}">{{ $reply->created_at?->diffForHumans() }}</time></a>@if ($reply->edited_at && ! $hidden && ! $reply->editedThere())<span class="text-sm text-fw-muted" title="{{ \Forumwright\Members\Zones::reader($reply->edited_at)->toDayDateTimeString() }}">· {{ __('forumwright::groups.edited') }}</span>@endif
             @if ($reply->by_email && ! $hidden)@include('forumwright::posts.partials.by-email')@endif
             @if ($isBest)<span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-100">{{ __('forumwright::groups.best_answer') }}</span>@endif
         </p>

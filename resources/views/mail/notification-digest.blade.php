@@ -1,7 +1,7 @@
 <x-mail::message>
 {{ $intro }}
 
-@foreach ($lines as $line)
+@foreach ($rows as $line)
 - [{{ $line['text'] }}]({{ $line['url'] }})
 @endforeach
 @if ($more > 0)

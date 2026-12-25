@@ -35,6 +35,8 @@ class AdminPanelProvider extends PanelProvider
             ->multiFactorAuthentication([AppAuthentication::make()->recoverable()], isRequired: true)
             ->plugin(ForumwrightPlugin::make())
             ->pages([Dashboard::class])
+            ->globalSearch(Search::class)
+            ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->middleware([
                 DisableBladeIconComponents::class,
                 EncryptCookies::class,

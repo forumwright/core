@@ -60,9 +60,7 @@ final class MailReportController extends Controller
         } elseif (($e['event'] ?? '') === 'failed' && ($e['severity'] ?? '') === 'permanent') {
             $s = is_array($e['delivery-status'] ?? null) ? $e['delivery-status'] : [];
             $said = trim(self::text($s['code'] ?? '').' '.self::text($s['enhanced-code'] ?? '').' '.(self::text($s['message'] ?? '') ?: self::text($s['description'] ?? '')));
-            if (($e['reason'] ?? '') === 'suppress-bounce' || Delivery::gone($said)) {
-                $this->delivery->bounced($to, $said);
-            }
+            ($e['reason'] ?? '') === 'suppress-bounce' || Delivery::gone($said) ? $this->delivery->bounced($to, $said) : $this->delivery->givenUp($to);
         }
     }
 
@@ -96,8 +94,9 @@ final class MailReportController extends Controller
     private function mailwright(array $d): void
     {
         $said = self::text($d['data']['reply'] ?? '');
-        if (($d['type'] ?? '') === 'delivery.failed' && Delivery::gone($said)) {
-            $this->delivery->bounced(self::text($d['data']['recipient'] ?? ''), $said);
+        if (($d['type'] ?? '') === 'delivery.failed') { // it tries for days before it says so
+            $to = self::text($d['data']['recipient'] ?? '');
+            Delivery::gone($said) ? $this->delivery->bounced($to, $said) : $this->delivery->givenUp($to);
         }
     }
 

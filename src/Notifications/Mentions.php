@@ -36,7 +36,7 @@ final class Mentions
         if ($wanted === []) {
             return $html;
         }
-        $real = User::query()->whereIn('handle', array_slice($wanted, 0, 50))->whereNull('anonymized_at')->pluck('handle')->all();
+        $real = User::query()->whereIn('handle', array_slice($wanted, 0, 50))->whereNull('anonymized_at')->whereNull('awaiting_approval_at')->pluck('handle')->all();
         if ($real === []) {
             return $html;
         }

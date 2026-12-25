@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Errors\NotHere;
 use Forumwright\Models\Poll;
 use Forumwright\Models\User;
 use Forumwright\Polls\Polls;
@@ -23,7 +24,7 @@ final class PollController
         try {
             $polls->vote($me, $p, $ids);
         } catch (AuthorizationException) {
-            abort(403);
+            NotHere::orRefused($me, $p->post, $p);
         } catch (ValidationException $e) {
             if ($request->expectsJson()) {
                 return response()->json(['error' => collect($e->errors())->flatten()->first()], 422);
@@ -43,7 +44,7 @@ final class PollController
         try {
             $polls->end($me, $p);
         } catch (AuthorizationException) {
-            abort(403);
+            NotHere::orRefused($me, $p->post, $p);
         }
 
         return $this->answer($request, $p);

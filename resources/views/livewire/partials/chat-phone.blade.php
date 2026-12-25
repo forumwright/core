@@ -25,22 +25,14 @@
     @unless ($sheet)
         {{-- The newest message, beside the head, until it's opened or dismissed. --}}
         @if ($peek && $peekUser)
-            <div x-data x-init="setTimeout(() => $wire.dismissPeek(), 7000)" class="fixed end-3 z-40 w-[min(17rem,calc(100vw-6rem))]" style="bottom: calc(5.75rem + env(safe-area-inset-bottom) + var(--fw-bottom-bar, 0px))" role="status">
+            <div data-peek x-data x-init="setTimeout(() => $wire.dismissPeek(), 7000)" class="fw-chat-head fixed end-3 z-40 w-[min(17rem,calc(100vw-6rem))]" style="bottom: calc(5.75rem + env(safe-area-inset-bottom) + var(--fw-bottom-bar, 0px))" role="status">
                 <button type="button" wire:click="openConversation({{ (int) substr($peek['key'], 1) }}, true)" x-on:click="fwChatStep('list'); fwChatStep('chat')" class="block w-full rounded-[18px] rounded-ee-md bg-fw-surface px-3.5 py-2.5 text-start shadow-[0_18px_40px_-16px_rgba(13,27,61,.55),0_0_0_1px_rgba(13,27,61,.08)]">
                     <span class="block text-xs font-extrabold text-fw-accent">{{ $peekUser->display_name }}</span>
                     <span class="mt-0.5 line-clamp-2 block text-[15px] text-fw-text">{{ $peek['body'] }}</span>
                 </button>
             </div>
         @endif
-        {{-- It steps aside while it would lie over the button that sends a form: "Post reply" is what somebody wants to press there. --}}
-        <button type="button" wire:click="openSheet" data-fw-chat-head
-                x-data="{ aside: false, look() {
-                    const a = $el.getBoundingClientRect(), near = (b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right > a.left - 8 && r.left < a.right + 8 && r.bottom > a.top - 8 && r.top < a.bottom + 8 };
-                    this.aside = [...document.querySelectorAll('main form button:not([type=button])')].some(near);
-                } }"
-                x-init="look(); new ResizeObserver(() => look()).observe(document.body)" x-on:scroll.window.passive.debounce.80ms="look()"
-                x-bind:class="aside && 'invisible opacity-0'"
-                x-on:click="fwChatStep('list')" class="fixed end-4 z-40 grid transition-[opacity,visibility] duration-150 size-[60px] place-items-center rounded-full shadow-[0_14px_30px_-10px_rgba(13,27,61,.65)] ring-4 ring-fw-surface {{ $peekUser ? 'bg-fw-surface' : 'bg-[#14213d] text-white dark:bg-fw-accent dark:text-fw-on-accent' }}" style="bottom: calc(1rem + env(safe-area-inset-bottom) + var(--fw-bottom-bar, 0px))"
+        <button type="button" wire:click="openSheet" x-on:click="fwChatStep('list')" {{ $peekUser ? 'data-peek' : '' }} data-fw-chat-head class="fw-chat-head fixed end-4 z-40 grid size-[60px] place-items-center rounded-full shadow-[0_5px_12px_-4px_rgba(13,27,61,.6)] ring-4 ring-fw-surface {{ $peekUser ? 'bg-fw-surface' : 'bg-[#14213d] text-white dark:bg-fw-accent dark:text-fw-on-accent' }}" style="bottom: calc(1rem + env(safe-area-inset-bottom) + var(--fw-bottom-bar, 0px))"
                 x-bind:aria-label="count > 0 ? @js(__('forumwright::chat.open_chats')) + ' · ' + count : @js(__('forumwright::chat.open_chats'))">
             @if ($peekUser)
                 @include('forumwright::partials.avatar', ['user' => $peekUser, 'size' => 60])

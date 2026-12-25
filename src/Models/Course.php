@@ -2,9 +2,11 @@
 
 namespace Forumwright\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -20,7 +22,7 @@ use Illuminate\Support\Facades\Storage;
  * @property list<string>|null $outcomes
  * @property string|null $cover_path
  * @property string $color
- * @property string $status draft | published | archived
+ * @property string $status draft | published | deleted
  * @property string $access open | group | paid
  * @property int|null $access_group_id members of this group learn it (a paid group's members too)
  * @property int|null $price_amount Pro: a one-off price, smallest unit of the currency
@@ -44,6 +46,28 @@ final class Course extends Model
     public const GROUP = 'group';
 
     public const PAID = 'paid';
+
+    /**
+     * Deleted: only the emptied row is left, with the title, for what was sold, certificates and old links. Nothing finds
+     * it but who asks for it by name (withoutGlobalScope).
+     */
+    public const DELETED = 'deleted';
+
+    protected static function booted(): void
+    {
+        self::addGlobalScope(self::DELETED, fn (Builder $q) => $q->where($q->qualifyColumn('status'), '!=', self::DELETED));
+    }
+
+    /** An old link to a deleted course says so, if the course was ever out. */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $course = parent::resolveRouteBinding($value, $field);
+        if ($course === null && self::query()->withoutGlobalScope(self::DELETED)->where('slug', (string) $value)->where('status', self::DELETED)->whereNotNull('published_at')->exists()) {
+            throw new HttpResponseException(response()->view('forumwright::courses.gone', status: 410));
+        }
+
+        return $course;
+    }
 
     protected $attributes = ['color' => '#2b59c3', 'status' => 'draft', 'access' => 'open', 'lessons_count' => 0, 'minutes_total' => 0, 'students_count' => 0];
 

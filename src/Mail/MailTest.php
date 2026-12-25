@@ -2,6 +2,7 @@
 
 namespace Forumwright\Mail;
 
+use Forumwright\Members\Zones;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
@@ -194,10 +195,12 @@ final class MailTest
     private function email(array $setup, string $to, string $site): Email
     {
         $say = 'This is the test you asked for. '.$site.' can send email.';
+        $now = Zones::reader(now()) ?? now();
+        $sent = 'Sent '.$now->toDayDateTimeString().' ('.Zones::city($now->getTimezone()->getName()).').';
 
         return (new Email)->from(new Address($setup['from_address'], $setup['from_name']))->to($to)
             ->subject('It works: email from '.$site)
-            ->text($say."\n\nSent ".now()->toDayDateTimeString().' UTC.')
-            ->html('<div style="font:16px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:28px 20px;color:#1c2330"><div style="height:6px;width:64px;border-radius:6px;background:#0a7a5e"></div><h1 style="font-size:24px;margin:18px 0 8px">It works</h1><p style="margin:0">'.e($say).'</p><p style="margin:18px 0 0;font-size:13px;color:#5a6474">Sent '.e(now()->toDayDateTimeString()).' UTC.</p></div>');
+            ->text($say."\n\n".$sent)
+            ->html('<div style="font:16px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:28px 20px;color:#1c2330"><div style="height:6px;width:64px;border-radius:6px;background:#0a7a5e"></div><h1 style="font-size:24px;margin:18px 0 8px">It works</h1><p style="margin:0">'.e($say).'</p><p style="margin:18px 0 0;font-size:13px;color:#5a6474">'.e($sent).'</p></div>');
     }
 }

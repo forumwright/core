@@ -18,7 +18,7 @@
             <p class="mt-2 text-sm text-fw-muted">{{ __('forumwright::activity.online_quiet') }}</p>
         @endif
         @if ($on['peak'] && $on['peak']['n'] > 1)
-            <p class="mt-3 border-t border-fw-line pt-2.5 text-xs text-fw-muted">{{ __('forumwright::activity.online_peak', ['count' => number_format($on['peak']['n']), 'date' => \Illuminate\Support\Carbon::createFromTimestamp($on['peak']['at'])->toFormattedDateString()]) }}</p>
+            <p class="mt-3 border-t border-fw-line pt-2.5 text-xs text-fw-muted">{{ __('forumwright::activity.online_peak', ['count' => number_format($on['peak']['n']), 'date' => \Forumwright\Members\Zones::reader($on['peak']['at'])->toFormattedDateString()]) }}</p>
         @endif
     </section>
 @endif
@@ -53,7 +53,7 @@
     @endif
 @endif
 @if ($sb->shows('stats'))
-    @php $st = $sb->stats(); @endphp
+    @php $st = $sb->stats(auth()->user()); @endphp
     <section class="fw-card p-4" aria-labelledby="sb-stats">
         <h2 id="sb-stats" class="font-bold text-fw-text">{{ __('forumwright::activity.stats') }}</h2>
         @php

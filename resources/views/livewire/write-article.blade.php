@@ -50,7 +50,7 @@
                 <textarea id="kb-title" wire:model="title" rows="1" maxlength="160" placeholder="{{ __('forumwright::knowledge.title') }}" x-on:keydown.enter.prevent class="fw-kb-title" @error('title') aria-invalid="true" aria-describedby="kb-title-e" @enderror></textarea>
                 @error('title')<p id="kb-title-e" class="fw-error">{{ $message }}</p>@enderror
                 @error('body')<p class="fw-error" role="alert">{{ $message }}</p>@enderror
-                <label for="kb-body" class="sr-only">{{ __('forumwright::knowledge.text') }}</label>
+                <label id="kb-body-label" for="kb-body" class="sr-only">{{ __('forumwright::knowledge.text') }}</label>
                 <div wire:ignore class="fw-kb-editor mt-3">
                     @include('forumwright::partials.editor-open')
                     <textarea id="kb-body" @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-article-attrs') data-toolbar="#kb-tools" data-toolbar-tip="{{ __('forumwright::knowledge.slash_tip') }}" data-fw-editor-open wire:model="body" rows="14" class="fw-input"></textarea>

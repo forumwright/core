@@ -156,12 +156,13 @@
                         $mine = $m->user_id === $me->id;
                         $prev = $thread[$i - 1] ?? null;
                         $showName = $isGroup && ! $mine && (! $prev || $prev->user_id !== $m->user_id);
-                        $newDay = ! $prev || ! $prev->created_at?->isSameDay($m->created_at);
+                        $at = \Forumwright\Members\Zones::reader($m->created_at);
+                        $newDay = ! $prev || \Forumwright\Members\Zones::reader($prev->created_at)?->toDateString() !== $at?->toDateString();
                         $counts = $m->reactions->groupBy('emoji')->map->count();
                         $minePicked = $m->reactions->where('user_id', $me->id)->pluck('emoji')->all();
                     @endphp
                     @if ($newDay)
-                        <li class="my-1 self-center rounded-full bg-fw-bg px-3 py-1 text-xs font-semibold text-fw-muted">{{ $m->created_at?->isToday() ? __('forumwright::messages.today') : $m->created_at?->isoFormat('LL') }}</li>
+                        <li class="my-1 self-center rounded-full bg-fw-bg px-3 py-1 text-xs font-semibold text-fw-muted">{{ $at?->isToday() ? __('forumwright::messages.today') : $at?->isoFormat('LL') }}</li>
                     @endif
                     <li wire:key="m-{{ $m->id }}" x-data="{ open: false }" class="group flex max-w-[85%] flex-col sm:max-w-[70%] {{ $mine ? 'items-end self-end' : 'items-start self-start' }}">
                         @if ($showName)<span class="mx-3 mb-0.5 text-xs font-bold text-fw-accent">{{ $m->author?->display_name ?? __('forumwright::members.deleted_member') }}</span>@endif
@@ -187,7 +188,7 @@
                             @foreach ($counts as $emoji => $n)
                                 <button type="button" wire:click="react({{ $m->id }}, @js($emoji))" @disabled($state !== 'active') class="rounded-full border px-2 py-0.5 text-fw-text {{ in_array($emoji, $minePicked, true) ? 'border-fw-accent bg-fw-accent-soft' : 'border-fw-line bg-fw-surface' }}" aria-label="{{ __('forumwright::messages.reaction', ['emoji' => $emoji, 'count' => $n]) }}">{{ $emoji }} {{ $n }}</button>
                             @endforeach
-                            <span>{{ $m->created_at?->format('H:i') }}</span>
+                            <span>{{ $at?->isoFormat('LT') }}</span>
                             @if ($state === 'active' && ! $m->deleted_at)
                                 <span x-bind:class="open ? 'flex' : 'hidden sm:group-hover:flex sm:group-focus-within:flex'" class="flex-wrap items-center gap-0.5">
                                     @foreach ($reactions as $emoji)

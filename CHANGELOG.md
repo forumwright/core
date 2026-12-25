@@ -2,10 +2,127 @@
 
 What changed for people who run or use a Forumwright community. Newest first.
 
+## 0.1.0-alpha.423
+
+### Changed
+
+- **The number of members only counts people who have confirmed their address,** in the sidebar and beside the sign-in form, as the front page has always done. It can be a little smaller than before. Nobody has gone.
+
+### Fixed
+
+- **A discussion’s title can’t put a link or a picture into the emails your community sends anymore.** The same goes for a group’s name in the email to somebody whose account was suspended (Pro).
+- **Screen readers say where the messages link leads.** On phones, where its word is hidden, it was only “link”. Now it says Messages, and how many conversations you haven't read.
+- **An old link to confirm an email address says so,** and has a button for a new one. It said that the page isn’t open to you.
+- **A reply isn’t lost anymore when it can’t be sent.** Your session had ended, the connection was gone, or the server had an error: what you wrote is still in its box and says so. The same goes for new discussions, threads, edits and questions on a lesson.
+- **Until somebody approves a new member, only they themselves and the team see them.** They were already listed under the newest members, counted, found in the search, and their profile was open.
+- **The download and the Docker image only have what a community needs.** Files of our own server and our checks were in there. For Docker, look into `deploy/selfhost/`.
+
+## 0.1.0-alpha.413
+
+### Before you update
+
+- **Choose your community's time zone** under Admin → Site. Until you do, it's UTC, as before.
+- **If your host allows only a few emails an hour:** daily and weekly emails now go out in the morning instead of all through the day. What doesn't fit goes out later the same day.
+- **On a very big community this update takes about half a minute longer.**
+
+### New
+
+- **Signing in and joining look like your community.** The form is on one side, and your community on the other: a house in your color with your newest members in its windows, your own picture, or just your color. Choose it under Admin → Appearance. On phones it’s a strip above the form. Who’s here shows only when “Newest members” is on.
+- **An eye to look at your password** while you type it, and a line that turns green once it’s long enough.
+- **A handle that’s taken comes with two that are free.**
+- **A time zone for each member, and one for your community.** It's taken from each member's browser once. When they're somewhere else, we ask before anything changes, and they can choose another under Settings → Notifications. Only they can see it. Set your community's own under Admin → Site: it counts for guests, and for members whose time zone we don't know yet.
+- **For extension authors: a field to pick a time zone,** `<x-fw::time-zone>`. People type a city or a country and see what time it is there. It's in the gallery at /toolkit, and `ZoneRule` checks what it sends.
+
+### Changed
+
+- **A link for a new password that ran out says so right away,** with a button for a new one. So far you found out after choosing a password.
+- What’s wrong in these forms stands beside its field, in plain words.
+- **Daily and weekly emails arrive around 8 in the morning,** where each member is. They used to come a day after the last one, at any hour. What's new after 8 is in the next morning's email.
+- **A course part that opens on a day opens at midnight in your community's time zone,** for everybody at the same moment. It was midnight UTC. The days you chose stay the same.
+
+### Fixed
+
+- **Notes to owners and notices before a renewal wait for a full host too (Pro).** Every owner gets a note once, also when the host stops halfway. A notice that never left is sent again while there’s time. And if an email to a buyer doesn’t arrive, a typo in their address for example, you read it beside the purchase, and can send it again or copy their link. That also holds when their host takes the email first and reports later that it couldn’t be delivered, if bounce reports are on under Admin → Email.
+- **The chat bubble no longer hides a small button.** On a phone, at the top of a discussion, it could lie exactly on the “···” of the first post. It moves up a little there, so you see both. On the iPhone its shadow no longer ends in a straight edge.
+- **The editor keeps its name for screen readers.** On a new discussion, an article and in the course builder it could lose it after the first change on the page. Alt+F10 also reliably takes the keyboard to the formatting buttons.
+- **A narrow window on a computer no longer scrolls sideways.** The formatting bar you hadn't opened yet made the page wider than the window, also with strong zoom.
+- **Erasing an account also removes what your team wrote about that person in the log.** The reason typed when hiding a post, and notes on some decisions, used to stay. After the update, the scheduled task (cron) does the same for accounts erased earlier. Where a post is already gone, nothing says whose it was, so those old reasons and notes go too. What was decided, by whom and when stays.
+- **Times in messages and chat are on the reader's own clock.** They were in UTC. The dates in the admin are in your community's time zone; those about payments are still in UTC.
+- **Your color is easy to read everywhere.** Marked links, the initials in profile pictures and gray words were too faint on the soft shade of many colors, most of all in dark mode and in a header in your color. If yours was one of them, its shade for text is now a touch darker in light mode or lighter in dark mode, and what's marked in a colored header is darker than the header. A color that was easy to read stays exactly as you picked it.
+
+## 0.1.0-alpha.396
+
+### New
+
+- **Error pages that look like your community.** A wrong address, a page that isn’t open to you, too many tries, an error: each has a page of its own now, in your color, with your logo, by day and at night, in the admin too. It says in plain words what happened and what to do. A wrong address comes with a search that already has the words from it, and “too many tries” counts down.
+- **You see what went wrong, right there.** As the owner you get the reason on the broken page itself. If an extension caused it, the page names it, and you can turn it off with one button. Everybody else gets a short number they can tell you, and the same number stands in the log.
+- **Connect Stripe with one key (Pro).** Admin → Payments: paste your key and press Connect. It says whose account it is, checks that selling, refunding and canceling are allowed, opens a payment page and closes it again, and sets up Stripe’s messages to your site. If something is missing, nothing is saved, and one sentence says what to do. Before a key goes, it asks about people who can still get their money back. When your site moves to a new address, Stripe’s messages follow. Setting up sites with a script? `php artisan forumwright:connect-stripe --by=handle` takes the key through a pipe and does the same.
+
+### Changed
+
+- **Private stays private for members, too.** Whoever opens a discussion in a private group, or behind a closed tag, now gets the same “nothing at this address” as for something that doesn’t exist. So far, a member who was signed in read that it wasn’t open to them, and knew that it was there.
+- **Open pages are much lighter on your server.** Every page somebody has open asks a few times a minute whether anything is new. That now takes about 4 questions to the database instead of 18, and says the same as soon as before. You'll notice it most on shared hosting with many people around.
+- **The admin's side menu is your community's own.** What an extension brings to the admin is behind its Settings button on the Extensions page, also while an update waits, and its page has the way back at the top. What waits in an extension stands on its row and counts at Extensions. Staff who can't open the Extensions page keep the extension in their menu. With many extensions, what needs somebody stands first and a field finds the rest by name. The search in the admin (Ctrl K) finds the admin's pages and each extension's settings, and the return key opens the first.
+
+### Fixed
+
+- An extension that broke while your site was starting could take the whole site down, the admin included. It’s turned off now, and the next page works again.
+- **Invitations after an import reach everybody, however small your host's limit is.** They used to stop for good once the host took no more, and some people counted as invited who never got an email.
+- **Emails about new messages, paid groups, your download and replies by email wait for the host too,** for a day at most, instead of getting lost after three tries.
+- **Buyers get their email even if your host is full when they pay (Pro).** For a guest it has the only link to the purchase. It waits up to three days for the host. So does the word to suspended members who still pay.
+- **If live connections stop, open pages notice.** They go back to asking by themselves within 15 seconds; before, it could take up to two minutes until something new showed.
+- **The chat bubble on phones keeps out of the way.** It steps aside while you type, while you read on, and wherever it would sit on a button such as "Post reply" or "Next lesson". Scroll up and it's back.
+- **The "/" and @ menus fit above the keyboard.** On phones they ran behind the keyboard and the toolbar; now they open where there's room and scroll. The toolbar stands clear of the browser's own bars, and its edge fades when there are more buttons.
+- **The picture editor (Pro) names the right button.** It said “Close (×)” to add a picture as it is; the button is called Cancel.
+- **Icons in your menus.** Every line of the account menu and of the Menu on phones has one, so the words stand in one column. Extensions can bring theirs; a line without one gets a quiet page.
+- **Menus are readable again on pages with the header over the first picture.** On a light site their words were white on white.
+
+## 0.1.0-alpha.374
+
+### New
+
+- **Delete a course.** Builder → Details and access, at the bottom. It says who loses what, and you type the course's name. Its lessons, videos, files and questions go for good; certificates people earned stay. A course people bought and still have can't be deleted: unpublish it, and they keep it.
+- **Sell something by itself (Pro).** Admin → Payments → Products: a workshop, a print, a plan. Say what it costs, what buyers agree to and what they get: nothing automatic, a group or a role. Each product has its own page, and people pay on Stripe's, also without an account. Every buyer gets a number, and an email with their invoice. Sell a limited number, until a last day, only in some countries, or to companies only. It can be a pre-order: buyers see your date, can get their money back by themselves, and if you like, everybody is refunded when you miss it. Admin → Payments → Buyers lists who bought, pays them back, says when a refund failed, and gives you the list as a CSV file. In Stripe, add `checkout.session.async_payment_failed`, `refund.failed` and `refund.updated` to your webhook.
+- **How a purchase was paid (Pro).** Some ways to pay, such as Cash App and Pix, can give money back for 90 days only. Payments → Buyers says until when, and you get an email two weeks before if you’ve promised it for longer. In the last month before a promised date you read every week how much your Stripe balance needs.
+- **The terms as your buyers accepted them (Pro).** The words at the box can have links in them, like “I accept the [terms](…) and the [refund policy](…)”. If a link leads to an article of your knowledge base, its text is kept as it read that day, and buyers find it on their purchase page.
+- **Stripe can sell a product for you (Pro).** Under “Who sells it”, choose “Stripe, and it handles the tax”: Stripe sells it in its own name, works out sales tax and VAT, reports it and pays it. It costs 3.5% more, and it’s for digital things only. Buyers read who sells it before they pay. Off unless you choose it.
+- **The key of another Stripe account isn't taken while people still pay into the old one (Pro).** The same for a test key, and for disconnecting. The page says how many people that is and offers to end their payments first. A new key for the same account goes in at once. If a wrong key gets in another way, such as a restored backup, nobody is told that they've canceled when they haven't, and you get an email.
+- **Products paid every month or every year (Pro).** Buyers read that it renews automatically before they pay, and cancel whenever they like: members under Settings → Billing, guests on the page their email links to. They keep it until the end of the time they've paid for. Who lost that email asks for the link again on the product's page. Under Payments → Buyers you see when each one renews or ends and what it has brought in, and can end one yourself.
+- **Discount codes (Pro).** Admin → Payments → Codes: percent or an amount off, for products, groups and courses, for everything or only some, so many times, until a day. With a subscription it counts for the first payment, or for every one if you say so. Buyers type it under “Have a code?” or follow a link that has it, and read the new price and the later one before they pay. A restricted Stripe key needs write access to Coupons for it.
+- **An email about 30 days before a yearly payment (Pro),** for products and for paid groups: when, how much, and how to stop it.
+- **A billing page for your members (Pro).** Settings → Billing shows what they pay for, the next payment, every payment since this update and its invoice. They can cancel there and stay until the day they paid for, or change their mind before it. Their card and address they change on Stripe's page, one click away. When a card fails, they're told right away. For that page a restricted Stripe key needs write access to Customer portal; everything else works without.
+- **Sales tax and VAT (Pro).** Admin → Payments has a switch for Stripe Tax: Stripe works out the tax from the buyer's address and puts it on the invoice. It's off until you switch it on. First you say whether your prices include tax or it's added, and what Stripe charges for it is on the page. It counts for new payments; subscriptions that already run stay as they are. Test connection now also lists what your Stripe key may read.
+- **Suspended members who still pay (Pro).** Suspend someone who pays for a group and the dialog says so, and offers to end those memberships with it. Leave them, and the member gets an email with a link that cancels without signing in. Payments lists suspended members who still pay. The email about a failed card has the same link.
+- **Invoices for one-time payments (Pro).** Admin → Payments can have Stripe make one for courses and for groups paid once, and ask companies for their name and tax number. Both are off at first: Stripe charges for each such invoice (0.4% of the payment, at most $2). Subscriptions have invoices already.
+- **One customer for each member in Stripe (Pro).** Whoever pays for a second group or a course is the same customer in your Stripe account, with one card and one set of invoices. Worth adding to your webhook in Stripe: `invoice.paid`. Without it, renewals are added to the list once a day.
+- **More instructors for a course.** Its owner adds them by @handle, in the same place. They edit the lessons, answer questions and see the students; the price and deleting stay with the owner.
+
+### Changed
+
+- **The setup helps when your `.env` file is lost.** If it finds your community already there, it leads to the guide that gets it going again.
+- **Plainer words about what's private.** Highlights, notes and posts that came by email say that the site shows them only to you. Whoever runs the server also has its database, so “only you can see this” promised a little too much.
+
+### Fixed
+
+- **Refunding a member of a paid group while their renewal is due (Pro)** now ends the subscription. In the hour before a renewal, and as long as their card failed, a refund of their last payment changed nothing: they stayed in and could be charged again. A refund of an older month still changes nothing.
+- **"Members of a group" without a group** says what's missing in plain words. On iPhones the price in a course's settings has its space back, and on phones the "Leave group" menu isn't cut off anymore.
+- **A copy of your site leaves the real one's payments alone (Pro).** With a live Stripe key at another address than before, Admin → Payments asks once: did this site move, or is it a copy? Until you've said, nothing is changed at Stripe.
+- **Removing someone from a course lasts.** In a free course they could simply start it again. In a paid one they got back in by opening the page after paying once more, or by winning a dispute with their bank. Now they stay out until you let them back in, and they're told in the bell and by email. On phones the list of students shows the button without scrolling sideways.
+- **When the server's disk is full, what you had stays.** Pictures, banners, covers, logos, lesson videos and files: a new one takes the old one's place only once it's saved in full. If it can't be saved, whoever uploads it reads that. Before, the old one could be gone and the new one broken. A file that never arrives, because it's too large or the disk is full, is explained too.
+- **“Look again” pressed twice** says that the last look was less than a minute ago, and looks by itself when the minute is over.
+- **The course builder on a phone:** the words beside a cover or a video aren’t squeezed under the button anymore.
+- **A page doesn’t lose its address silently.** When an extension starts to answer at the address of one of your pages, Admin → Pages says so and lets you give the page another one.
+- **Search engines can read what a knowledge base article is:** its title, its author and where it belongs. One word in what the page tells them was wrong, so they couldn't use any of it.
+- **Emails for passwords and new accounts don't get lost anymore when your host takes no more emails.** Many hosts allow only so many an hour. The link then waits and goes out as soon as the host takes emails again, before digests and other notifications. Admin → Email shows since when and how many are waiting.
+- **Digests aren't skipped when your host's limit is reached.** Everybody after the limit used to miss that day's email. Now they get it later.
+- **One tap is enough to write on an iPhone.** Tapping the reply box, or Reply under somebody's reply, brings up the keyboard right away. Before, you often had to tap a second time. On a slow line you can start typing before the editor is there: every letter stays, and nothing jumps.
+- **Pro's pages are there again beside an extension with a page of its own.** With an extension like Badges turned on, Payments, Highlights, Search, the Advanced tab under Appearance and the pages for connecting networks were gone from the admin. Nothing was lost: they're back with this version, with the settings they had.
+
 ## 0.1.0-alpha.339
 
 ### Before you update
 
+- **This is a security update.** If people you don't know can open your site, install it soon.
 - **Docker, and you have a version before 0.1.0-alpha.305?** Read “Before you update” there first: it’s about extensions you copied into `extensions/` by hand.
 
 ### New

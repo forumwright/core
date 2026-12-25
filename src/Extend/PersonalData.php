@@ -5,6 +5,7 @@ namespace Forumwright\Extend;
 use Closure;
 use Forumwright\Extensions\Extension;
 use Forumwright\Privacy\PersonalData as Data;
+use Forumwright\Support\WhenMade;
 use Illuminate\Contracts\Foundation\Application;
 
 /**
@@ -45,6 +46,6 @@ final class PersonalData extends BaseExtender
 
     public function register(Application $app, Extension $extension): void
     {
-        $app->afterResolving(Data::class, fn (Data $d) => $this->sayTo($d));
+        WhenMade::tell($app, Data::class, fn (Data $d) => $this->sayTo($d));
     }
 }

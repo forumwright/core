@@ -144,10 +144,19 @@ final class Installs
         });
     }
 
-    /** Needs no steps: nothing new runs. */
-    public function turnOff(string $id): void
+    /**
+     * Needs no steps: nothing new runs.
+     *
+     * @param  string  $where  said behind it in the log, when it wasn't on the extensions page
+     */
+    public function turnOff(string $id, string $where = ''): void
     {
+        $was = in_array($id, $this->manager->enabledIds(), true);
         $this->manager->disable($id);
+        if ($was) {
+            $me = auth()->user();
+            $this->log->record($me instanceof User ? $me : null, 'extension.turn-off', details: ['changed' => [['name' => $this->nameOf($id)]]] + ($where === '' ? [] : ['message' => $where]));
+        }
         if ($this->forgetRoutes()) {
             $this->cacheRoutes();
         }

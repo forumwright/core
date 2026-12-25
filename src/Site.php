@@ -2,11 +2,16 @@
 
 namespace Forumwright;
 
+use Forumwright\Errors\ErrorPage;
+use Forumwright\Errors\Number;
+use Forumwright\Extensions\ExtensionManager;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer;
+use Throwable;
 
 /**
  * Starts a site. Everything that changes with a version is here, in core, so an update brings it along. The site's own
@@ -26,6 +31,14 @@ final class Site
             })
             ->withExceptions(function (Exceptions $exceptions): void {
                 $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
+                // Every error gets its number in the log, and the page shows the same one. An extension that breaks the site while
+                // it starts is off with the next request.
+                $exceptions->context(fn (Throwable $e): array => ['number' => Number::of($e)]);
+                $exceptions->report(function (Throwable $e): void {
+                    ExtensionManager::brokeTheStart($e);
+                });
+                $exceptions->render(fn (Throwable $e, Request $request) => ErrorPage::answer($e, $request));
+                HtmlErrorRenderer::setTemplate(Forumwright::path('resources/errors/last.php'));
             })->create();
 
         // Our settings first, then what the site's own config folder changes in them.

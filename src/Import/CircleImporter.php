@@ -291,7 +291,10 @@ final class CircleImporter extends ForumImporter
                 $this->remember('course', (int) $space['id'], $course->id);
                 $n++;
             } else {
-                $course = Course::query()->findOrFail($courseId);
+                $course = Course::query()->find($courseId);
+                if ($course === null) {
+                    continue; // deleted here since: an import run again doesn't bring it back
+                }
             }
             foreach ($this->all('course_sections', ['space_id' => $space['id']]) as $si => $section) {
                 $moduleId = $this->target('module', (int) $section['id']) ?? $this->rememberNew('module', (int) $section['id'],

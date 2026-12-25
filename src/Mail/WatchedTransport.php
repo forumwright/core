@@ -12,7 +12,7 @@ use Symfony\Component\Mime\RawMessage;
 
 /**
  * Any way of sending, with an eye on what goes wrong: an address the server says doesn't exist is stopped (that's no
- * error, and never holds up the emails after it); anything else is remembered for Admin → Email.
+ * error, and never holds up the emails after it); "not now" gives it a rest; anything else is remembered for Admin → Email.
  */
 final class WatchedTransport implements TransportInterface
 {
@@ -31,7 +31,10 @@ final class WatchedTransport implements TransportInterface
                     return null;
                 }
             } else {
-                $this->delivery->failed($said, one: $aboutThem);
+                $this->delivery->failed($said, one: $aboutThem && ! Delivery::saysNotNow($e, $said));
+            }
+            if (Delivery::saysNotNow($e, $said)) {
+                $this->delivery->rest($said, $e instanceof UnexpectedResponseException || $e->getCode() !== 0);
             }
             // A page never breaks because an email couldn't leave (signing up, asking for a new password). A queued
             // job does fail, so the queue tries it again.

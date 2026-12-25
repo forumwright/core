@@ -6,6 +6,7 @@ use Forumwright\Access\AccessResolver;
 use Forumwright\Federation\SentNotes;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\Groups;
+use Forumwright\Livewire\TakesUploads;
 use Forumwright\Members\Banners;
 use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
@@ -18,12 +19,11 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 
 /** The Manage tab: what's waiting (join requests, hidden posts), the group's settings, and its moderators. */
 final class GroupManage extends Component
 {
-    use WithFileUploads;
+    use TakesUploads;
 
     #[Locked]
     public int $groupId;

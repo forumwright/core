@@ -44,7 +44,7 @@
             <p>The one-line install shows an address with the code in it: open that one. Or list the folder yourself, in the folder with your compose.yaml:</p>
             <code>docker compose exec app ls storage</code>
         </details>
-        <p class="note"><b>Did your community run here before?</b> Then don’t set it up again: put your <b>.env</b> file back.</p>
+        <p class="note"><b>Did your community run here before?</b> Then don’t set it up again: put your <b>.env</b> file back. Is it lost? <a href="https://community.forumwright.com/kb/170-my-env-file-is-lost">This guide</a> gets your community going again.</p>
     </main>
 </body>
 </html>

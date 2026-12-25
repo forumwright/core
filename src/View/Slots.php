@@ -22,7 +22,7 @@ final class Slots
         'knowledge.home.after', 'layout.footer', 'layout.head', 'layout.header.end', 'layout.header.start', 'layout.menu',
         'legal.privacy.after', 'lesson.aside', 'lesson.bar', 'lesson.outline.top', 'profile.after', 'profile.certificates',
         'profile.tabs', 'profile.under_head', 'search.box', 'search.top', 'settings.erase.goes', 'settings.erase.stays',
-        'settings.notifications.top', 'thread.tools', 'thread.top', 'words.menu',
+        'settings.notifications.top', 'settings.tabs', 'thread.tools', 'thread.top', 'words.menu',
     ];
 
     /** @var array<string, list<array{view: string|Closure, priority: int, owner: string}>> */

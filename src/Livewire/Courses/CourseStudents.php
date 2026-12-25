@@ -13,6 +13,7 @@ use Forumwright\Models\CourseProgress;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -57,7 +58,15 @@ final class CourseStudents extends Component
 
             return;
         }
-        $courses->enroll($user, $this->course(), 'owner');
+        $c = $this->course();
+        if ($courses->wasRemoved($courses->enrollment($user, $c))) {
+            $courses->letBack($this->me(), $c, $user);
+            $this->give = '';
+            session()->flash('saved', __('forumwright::courses.access_given', ['name' => $user->display_name]));
+
+            return;
+        }
+        $courses->enroll($user, $c, 'owner');
         app(AuditLog::class)->record($this->me(), 'course.access_given', 'course', $this->courseId, ['user' => $user->id]);
         $this->give = '';
         session()->flash('saved', __('forumwright::courses.access_given', ['name' => $user->display_name]));
@@ -70,7 +79,7 @@ final class CourseStudents extends Component
         $c = $this->course();
         $n = 0;
         User::query()->whereIn('id', DB::table('import_map')->select('target_id')->where('source', $source)->where('kind', 'user'))
-            ->whereNotIn('id', CourseEnrollment::query()->select('user_id')->where('course_id', $c->id)->whereNull('ended_at'))
+            ->whereNotIn('id', $this->settled($c))
             ->whereNotIn('id', GroupMember::query()->select('user_id')->where('group_id', $c->group_id)->where('state', GroupMember::BLOCKED))
             ->orderBy('id')->limit(5000)->get()->each(function (User $u) use ($courses, $c, &$n) {
                 $courses->enroll($u, $c, 'import');
@@ -88,7 +97,17 @@ final class CourseStudents extends Component
 
     public function restoreAccess(int $userId, Courses $courses): void
     {
-        $courses->enroll(User::query()->findOrFail($userId), $this->course(), 'owner');
+        $courses->letBack($this->me(), $this->course(), User::query()->findOrFail($userId));
+    }
+
+    /**
+     * Those who have it, and those who were taken out by hand: nobody comes back in by accident.
+     *
+     * @return Builder<CourseEnrollment>
+     */
+    private function settled(Course $c): Builder
+    {
+        return CourseEnrollment::query()->select('user_id')->where('course_id', $c->id)->where(fn (Builder $q) => $q->whereNull('ended_at')->orWhere('ended_reason', 'owner'));
     }
 
     public function render(): View
@@ -126,7 +145,7 @@ final class CourseStudents extends Component
             'modules' => CourseModule::query()->where('course_id', $c->id)->count(),
             // Imports with members not yet in the course: one button each.
             'imports' => DB::table('import_map')->where('kind', 'user')
-                ->whereNotIn('target_id', CourseEnrollment::query()->select('user_id')->where('course_id', $c->id)->whereNull('ended_at'))
+                ->whereNotIn('target_id', $this->settled($c))
                 ->groupBy('source')->selectRaw('source, count(*) as n')->pluck('n', 'source'),
         ])->title(__('forumwright::courses.tab_students').' · '.$c->title);
     }

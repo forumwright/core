@@ -3,7 +3,7 @@
     @php $waitLook = $rowWait['look']; $waitId = 'w'.$waitLook->id; $waitEdit = request('edit') === $waitId; @endphp
     <section class="fwh-wait" id="{{ $waitId }}" aria-labelledby="{{ $waitId }}-h">
         <div class="fwh-wait-top">@include('forumwright::helper.icon', ['name' => 'clock', 'size' => 22])<div><h2 id="{{ $waitId }}-h">{{ __('forumwright::helper.waiting') }}</h2><p>{{ __('forumwright::helper.waiting_'.($rowWait['row']['kind'] === 'ask' ? 'ask' : 'text'), ['helper' => $helper['name']]) }}</p></div></div>
-        <form method="POST" action="{{ $post->actUrl() }}">
+        <form method="POST" data-fw-posts action="{{ $post->actUrl() }}">
             @csrf<input type="hidden" name="look" value="{{ $waitLook->id }}">
             <div class="fwh-box">
                 <p class="fwh-by">@include('forumwright::helper.avatar', ['user' => $helper['user'], 'size' => 44])<span class="fwh-names"><strong>{{ $helper['name'] }}</strong> @include('forumwright::helper.badge') <span class="fwh-mu">{{ $waitLook->created_at?->diffForHumans() }}</span></span></p>

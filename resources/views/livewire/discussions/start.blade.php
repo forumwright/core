@@ -1,7 +1,7 @@
 <div class="mx-auto max-w-3xl">
     <nav aria-label="Breadcrumb" class="mb-3 text-sm text-fw-muted"><a href="{{ route('forumwright.discussions') }}" class="no-underline"><bdi>{{ __('forumwright::discussions.discussions') }}</bdi></a> › <span class="font-bold text-fw-text"><bdi>{{ __('forumwright::discussions.start') }}</bdi></span></nav>
     @if ($asking !== [])<div class="mb-4">@include('forumwright::networks.ask', ['live' => true])</div>@endif
-    <form wire:submit="submit" class="rounded-[22px] bg-fw-surface p-4 shadow-[0_14px_36px_rgba(15,26,46,.12)] sm:p-6" novalidate>
+    <form wire:submit="submit" data-fw-posts class="rounded-[22px] bg-fw-surface p-4 shadow-[0_14px_36px_rgba(15,26,46,.12)] sm:p-6" novalidate>
 <div aria-hidden="true" style="position:absolute;inset-inline-start:-10000px;inline-size:1px;block-size:1px;overflow:hidden"><label>Website<input type="text" wire:model="website" tabindex="-1" autocomplete="off"></label></div>
         <div class="flex items-center gap-3">
             @include('forumwright::partials.avatar', ['user' => $me, 'size' => 46])
@@ -66,7 +66,7 @@
         @error('title')<p class="fw-error" role="alert">{{ $message }}</p>@enderror
 
         {{-- 3. The words: the same editor as everywhere. --}}
-        <label for="sd-body" class="sr-only">{{ __('forumwright::groups.write_post') }}</label>
+        <label id="sd-body-label" for="sd-body" class="sr-only">{{ __('forumwright::groups.write_post') }}</label>
         <div wire:ignore class="mt-3">
             @include('forumwright::partials.editor-open')
             <textarea id="sd-body" @if (app(\Forumwright\Members\FirstLooks::class)->open(auth()->user(), \Forumwright\Members\FirstLooks::EDITOR)) data-look-first @endif @include('forumwright::partials.editor-attrs') @if ($body !== '') data-fw-editor-open @endif wire:model="body" rows="8" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" placeholder="{{ __('forumwright::discussions.body_placeholder') }}" class="fw-input"></textarea>

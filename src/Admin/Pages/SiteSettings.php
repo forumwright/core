@@ -20,15 +20,18 @@ use Forumwright\Admin\Concerns\ChangesTheSite;
 use Forumwright\Admin\Hero;
 use Forumwright\App\HomeScreen;
 use Forumwright\Http\Controllers\HomeController;
+use Forumwright\Members\Zones;
+use Forumwright\Models\CourseModule;
 use Forumwright\Models\User;
 use Forumwright\Pages\Pages;
 use Forumwright\Settings\Settings;
 use Forumwright\Settings\Sharing;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\HtmlString;
 
 /**
- * The site's name, tagline, sign-ups, approval and the first trust level.
+ * The site's name, tagline, time zone, sign-ups, approval and the first trust level.
  *
  * @property-read Schema $form
  */
@@ -57,6 +60,7 @@ final class SiteSettings extends Page implements HasSchemas
         $this->form->fill([
             'name' => (string) $settings->get('site.name', config('app.name')),
             'tagline' => (string) $settings->get('site.tagline', ''),
+            'time_zone' => app(Zones::class)->site(),
             'home' => HomeController::front($settings),
             'home_members' => (string) $settings->get('site.home_members', 'discussions'),
             'registration_open' => (bool) $settings->get('registration.open', config('forumwright.registration_open')),
@@ -83,6 +87,8 @@ final class SiteSettings extends Page implements HasSchemas
                 'page' => 'The home page, like everyone else',
             ])->visible(fn (Get $get): bool => $get('home') === 'page'),
             TextInput::make('tagline')->label('Tagline')->maxLength(160)->helperText('One line under the name on the home page.'),
+            Select::make('time_zone')->label('Time zone')->required()->selectablePlaceholder(false)->searchable()->options(self::zones())->live()
+                ->helperText(fn (?string $state) => new HtmlString(view('forumwright::admin.time-zone', ['moves' => self::moves($state)])->render())),
             Toggle::make('registration_open')->label('Anyone can create an account'),
             Select::make('approval')->label('New members')->required()->options([
                 'none' => 'Can take part right away (the trust levels still limit links and uploads)',
@@ -111,6 +117,7 @@ final class SiteSettings extends Page implements HasSchemas
         if (isset($data['home_members'])) {
             $settings->set('site.home_members', $data['home_members'] === 'page' ? 'page' : 'discussions');
         }
+        $settings->set(Zones::SITE, Zones::known((string) $data['time_zone']) ?? 'UTC');
         $settings->set('registration.open', (bool) $data['registration_open']);
         $settings->set('registration.approval', $data['approval'] === 'all' ? 'all' : 'none');
         $settings->set('trust.level1_hours', max(0, min(720, (int) $data['level1_hours'])));
@@ -121,6 +128,37 @@ final class SiteSettings extends Page implements HasSchemas
         app(Sharing::class)->set((array) ($data['share_networks'] ?? []));
         $settings->set('app.background', preg_match(HomeScreen::COLOUR, (string) ($data['app_background'] ?? '')) ? strtolower((string) $data['app_background']) : HomeScreen::LIGHT);
         Notification::make()->title('Saved.')->success()->send();
+    }
+
+    /** What this browser says, from the button under the field. */
+    public function useZone(string $zone): void
+    {
+        if (($known = Zones::fromBrowser($zone)) !== null) {
+            $this->data['time_zone'] = $known;
+        }
+    }
+
+    /** What another zone does to courses that open on a coming day, or null. */
+    private static function moves(?string $to): ?string
+    {
+        $from = app(Zones::class)->site();
+        if (Zones::known($to) === null || $to === $from) {
+            return null;
+        }
+        $coming = CourseModule::query()->where('unlock', CourseModule::DATE)->where('unlock_at', '>', now()->subDays(2))
+            ->withCount(['lessons' => fn ($q) => $q->where('status', 'published')])->get()
+            ->filter(fn (CourseModule $m) => max($m->opensAt($from), $m->opensAt($to)) > now());
+        $n = (int) $coming->sum('lessons_count');
+
+        return $n === 0 ? null : number_format($n).($n === 1 ? ' lesson' : ' lessons').' will open at midnight in '.Zones::city($to).' instead of midnight '.($from === 'UTC' ? 'UTC' : 'in '.Zones::city($from)).'.';
+    }
+
+    /** @return array<string, string> "New York, United States (9:14 AM)" */
+    private static function zones(): array
+    {
+        $now = now();
+
+        return array_column(array_map(fn (array $z) => [$z['id'], $z['city'].($z['country'] === '' ? '' : ', '.$z['country']).' ('.$now->copy()->utc()->addMinutes($z['away'])->isoFormat('LT').')'], Zones::all()), 1, 0);
     }
 
     /** @return array<string, mixed> */

@@ -17,17 +17,18 @@ use Illuminate\Contracts\Foundation\Application;
  */
 final class Menu extends BaseExtender
 {
-    /** @var list<array{label: string, route: string, when: (Closure(?User): bool)|null}> */
+    /** @var list<array{label: string, route: string, when: (Closure(?User): bool)|null, icon: string|null}> */
     private array $links = [];
 
     /**
      * @param  string  $label  words, or better a key of your own: it's said in the reader's language
      * @param  string  $route  the name of a route. The link is marked on every page whose route begins the same: badges.index on badges.*
      * @param  (Closure(?User): bool)|null  $when  who sees it. Without it: everybody
+     * @param  string|null  $icon  one of the toolkit's, or your own (recipes:pot), for the Menu on phones. Without it: a quiet page
      */
-    public function link(string $label, string $route, ?Closure $when = null): self
+    public function link(string $label, string $route, ?Closure $when = null, ?string $icon = null): self
     {
-        $this->links[] = ['label' => $label, 'route' => $route, 'when' => $when];
+        $this->links[] = ['label' => $label, 'route' => $route, 'when' => $when, 'icon' => $icon];
 
         return $this;
     }

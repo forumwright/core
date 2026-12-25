@@ -39,7 +39,7 @@ final class CoreDownload
     {
         $d->inDownload('profile.json', 'mail_senders', 'role_user', 'import_invites', 'fed_bluesky_accounts', 'fed_reached',
             'users.handle', 'users.display_name', 'users.email', 'users.email_verified_at', 'users.pending_email', 'users.email_problem', 'users.email_problem_said', 'users.email_problem_at',
-            'users.avatar_path', 'users.banner_path', 'users.banner_focus', 'users.cover_color', 'users.bio', 'users.pronouns', 'users.location', 'users.website', 'users.locale',
+            'users.avatar_path', 'users.banner_path', 'users.banner_focus', 'users.cover_color', 'users.bio', 'users.pronouns', 'users.location', 'users.website', 'users.locale', 'users.time_zone', 'users.time_zone_fixed',
             'users.followers_count', 'users.following_count', 'users.trust_level', 'users.trust_locked', 'users.awaiting_approval_at', 'users.suspended_at', 'users.suspended_reason',
             'users.messages_from', 'users.share_read_receipts', 'users.share_typing', 'users.show_online', 'users.online_to', 'users.last_seen_at',
             'users.notify_message_email', 'users.notify_digest', 'users.notify_prefs', 'users.last_digest_at', 'users.fed_share', 'users.first_looks', 'users.created_at')
@@ -65,6 +65,7 @@ final class CoreDownload
             ->inDownload('pictures', 'inline_images', 'page_pictures');
 
         $d->notInDownload(self::SECRET, 'password_reset_tokens', 'mail_reply_tokens', 'fed_keys', 'users.password', 'users.legacy_password', 'users.remember_token', 'users.app_authentication_secret', 'users.app_authentication_recovery_codes')
+            ->notInDownload('An email about their account that couldn’t leave yet: it’s gone within a day.', 'mail_owed')
             ->notInDownload('It is the download itself.', 'account_exports')
             ->notInDownload('The staff’s own notes. The README says to ask the people who run the site.', 'member_notes')
             ->notInDownload('A spam sign that staff taught the site: it says nothing about them.', 'spam_signals')
@@ -111,6 +112,7 @@ final class CoreDownload
             'email_problem' => $user->email_problem === null ? null : ['what' => $user->email_problem, 'since' => $at('email_problem_at'), 'said' => $user->email_problem_said],
             'two_step_sign_in' => $user->getAttribute('app_authentication_secret') !== null,
             'bio' => $user->bio, 'pronouns' => $user->pronouns, 'location' => $user->location, 'website' => $user->website, 'locale' => $user->locale,
+            'time_zone' => $user->time_zone, 'time_zone_chosen_by_you' => $user->time_zone_fixed,
             'picture' => $zip->picture('public', $user->avatar_path, 'avatar'),
             'cover' => ['picture' => $zip->picture('public', $user->banner_path, 'cover'), 'position' => $user->banner_focus, 'color' => $user->cover_color],
             'followers' => $user->followers_count, 'following' => $user->following_count,

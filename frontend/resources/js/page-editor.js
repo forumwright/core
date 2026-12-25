@@ -861,3 +861,4 @@ reload();
 if (!boot.pro && live && blocks.some((b) => kindOf(b)?.pro)) app.append(h('p', { class: 'pe-toast', role: 'status' }, `${t('lapsed')} ${t('lapsed_line')}`));
 if (!boot.mine) takenBy(boot.editor);
 if (location.hash === '#add') pickBlock();
+if (boot.mine && location.hash === '#publish') publishDialog(); // Admin → Pages: "Give it another address"

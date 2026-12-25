@@ -3,6 +3,7 @@
 namespace Forumwright\Pages;
 
 use Forumwright\Groups\PostImages;
+use Forumwright\Members\Pictures as Uploads;
 use Forumwright\Models\Page;
 use Forumwright\Models\PagePicture;
 use Illuminate\Http\UploadedFile;
@@ -10,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Pictures on built pages: uploads, re-encoded in up to three widths, and the drawings every site comes with. A stored
@@ -163,7 +165,12 @@ final class Pictures
             $img = PostImages::encode($file, 'picture', $side);
             $first ??= $img;
             if (! isset($sizes[$img['width']])) { // a small picture has only its own size
-                $disk->put($path.'-'.$img['width'].'.'.$img['ext'], $img['bytes']);
+                try {
+                    Uploads::keep('public', $path.'-'.$img['width'].'.'.$img['ext'], $img['bytes'], 'picture');
+                } catch (ValidationException $e) {
+                    $disk->delete(array_map(fn (int $w): string => $path.'-'.$w.'.'.$first['ext'], $sizes));
+                    throw $e;
+                }
                 $sizes[$img['width']] = $img['width'];
             }
         }

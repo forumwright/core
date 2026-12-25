@@ -9,7 +9,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Layout('forumwright::layouts.app')]
+#[Layout('forumwright::layouts.app', ['door' => true])]
 #[Title('Reset your password')]
 final class ForgotPassword extends Component
 {
@@ -19,7 +19,7 @@ final class ForgotPassword extends Component
 
     public function send(): void
     {
-        $this->validate(['email' => 'required|string|email|max:255']);
+        $this->validate(['email' => 'required|string|email|max:255'], ['required' => __('forumwright::auth.fill_in'), 'email.email' => __('forumwright::auth.email_wrong')]);
         $key = 'forgot:'.request()->ip();
         if (! RateLimiter::tooManyAttempts($key, 5)) {
             RateLimiter::hit($key, 3600);
@@ -27,6 +27,12 @@ final class ForgotPassword extends Component
         }
         // Same answer whether or not the address has an account.
         $this->sent = true;
+    }
+
+    /** Nothing came: the form again, with the address still in it. */
+    public function again(): void
+    {
+        $this->sent = false;
     }
 
     public function render(): View

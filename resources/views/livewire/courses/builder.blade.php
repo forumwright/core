@@ -30,13 +30,13 @@
     @endif
 
     @if ($tab === 'details' && $canManage)
-        <form wire:submit="saveDetails" class="mx-auto mt-6 grid max-w-3xl gap-1 px-4 pb-12 sm:px-0">
+        <form wire:submit="saveDetails" class="mx-auto mt-6 grid max-w-3xl gap-1 px-4 sm:px-0">
             <label for="cd-title" class="fw-label">{{ __('forumwright::courses.field_title') }}</label>
             <input id="cd-title" wire:model="title" maxlength="120" class="fw-input text-lg font-bold">
             @error('title')<p class="fw-error">{{ $message }}</p>@enderror
             <label for="cd-pitch" class="fw-label">{{ __('forumwright::courses.field_pitch') }}</label>
             <input id="cd-pitch" wire:model="pitch" maxlength="300" class="fw-input">
-            <label for="cd-desc" class="fw-label">{{ __('forumwright::courses.field_description') }}</label>
+            <label id="cd-desc-label" for="cd-desc" class="fw-label">{{ __('forumwright::courses.field_description') }}</label>
             <div wire:key="desc-editor">
                 @include('forumwright::partials.editor-open')
                 <textarea id="cd-desc" @include('forumwright::partials.editor-attrs') data-fw-editor-open wire:model="description" rows="5" class="fw-input"></textarea>
@@ -55,14 +55,15 @@
                         @else
                             @include('forumwright::courses.partials.cover', ['course' => $course, 'class' => 'h-16 w-28 rounded-[10px] !text-2xl'])
                         @endif
-                        <span class="min-w-0 flex-1 text-sm text-fw-muted">{{ $cover ? __('forumwright::courses.cover_ready') : __('forumwright::courses.cover_help') }}</span>
+                        <span class="min-w-0 flex-[1_1_9rem] text-sm text-fw-muted">{{ $cover ? __('forumwright::courses.cover_ready') : __('forumwright::courses.cover_help') }}</span>
                         <label class="fw-btn fw-btn-ghost !min-h-10 cursor-pointer">{{ $course->cover_path || $cover ? __('forumwright::courses.replace') : __('forumwright::courses.choose_picture') }}<input id="cd-cover" type="file" wire:model="cover" accept="image/jpeg,image/png,image/webp" class="sr-only"></label>
                     </div>
                     @error('cover')<p class="fw-error">{{ $message }}</p>@enderror
                 </div>
             </div>
             @php $showPaid = $canSell && ($mayCharge || $course->access === 'paid'); @endphp
-            <fieldset class="mt-5">
+            <div class="mt-5">{{-- Safari leaves out a fieldset's own margin in a grid --}}
+            <fieldset>
                 <legend class="fw-label">{{ __('forumwright::courses.field_access') }}</legend>
                 <div class="grid gap-2.5 {{ $showPaid ? 'sm:grid-cols-3' : 'sm:grid-cols-2' }}">
                     <label class="flex cursor-pointer gap-3 rounded-2xl border-2 p-4 {{ $access === 'open' ? 'border-fw-accent bg-fw-accent-soft' : 'border-fw-line' }}"><input type="radio" wire:model.live="access" value="open" class="mt-1"><span><b class="block text-fw-text">{{ __('forumwright::courses.access_open') }}</b><span class="text-sm text-fw-muted">{{ __('forumwright::courses.access_open_help') }}</span></span></label>
@@ -77,6 +78,7 @@
                 @error('charge')<p class="fw-error" role="alert">{{ $message }}</p>@enderror
                 <x-forumwright::slot name="course.access" :course="$course" :access="$access" />
             </fieldset>
+            </div>
             @if ($access === 'paid' && $canSell && ! $mayCharge)
                 <div class="mt-3"><p class="text-lg font-extrabold text-fw-text">{{ $course->priceLabel() }}</p><p class="fw-help">{{ __('forumwright::courses.only_allowed_on') }}</p></div>
             @elseif ($access === 'paid' && $canSell)
@@ -89,14 +91,16 @@
             @endif
             @if ($access === 'group' || $access === 'paid')
                 <label for="cd-group" class="fw-label">{{ $access === 'paid' ? __('forumwright::courses.field_group_also') : __('forumwright::courses.field_group') }}</label>
-                <select id="cd-group" wire:model="accessGroupId" class="fw-input">
+                @if ($access === 'group' && $groups->isEmpty())<p class="text-sm text-fw-muted">{{ __('forumwright::courses.group_none') }} <a href="{{ route('forumwright.groups') }}" class="font-semibold text-fw-accent">{{ __('forumwright::courses.group_make') }}</a></p>@endif
+                <select id="cd-group" wire:model="accessGroupId" class="fw-input" @error('accessGroupId') aria-invalid="true" aria-describedby="cd-group-e" @enderror>
                     <option value="">{{ $access === 'paid' ? __('forumwright::courses.no_group') : __('forumwright::courses.pick_group') }}</option>
                     @foreach ($groups as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach
                 </select>
-                @error('accessGroupId')<p class="fw-error">{{ $message }}</p>@enderror
+                @error('accessGroupId')<p id="cd-group-e" class="fw-error" role="alert">{{ $message }}</p>@enderror
             @endif
             <div class="mt-6 flex justify-end"><button class="fw-btn fw-btn-primary">{{ __('forumwright::courses.save_details') }}</button></div>
         </form>
+        @include('forumwright::livewire.courses.builder-owner')
     @else
         <div class="mx-auto mt-6 flex max-w-7xl flex-wrap items-start gap-6 px-4 pb-12 sm:px-9">
             <section aria-label="{{ __('forumwright::courses.tab_outline') }}" class="flex min-w-0 flex-[1_1_22rem] flex-col gap-3 lg:max-w-[30rem]">
@@ -176,12 +180,12 @@
                                 <div class="mt-2.5 flex flex-wrap items-center gap-3.5 rounded-[14px] border border-fw-line bg-fw-bg p-3">
                                     @if ($video)
                                         <video src="{{ $video->temporaryUrl() }}" preload="metadata" class="h-[68px] w-[120px] rounded-[10px] bg-black object-cover" x-on:loadedmetadata="$wire.set('lVideoSeconds', Math.round($event.target.duration), false)"></video>
-                                        <span class="min-w-0 flex-1 text-sm"><b class="block truncate text-fw-text">{{ $video->getClientOriginalName() }}</b><span class="text-xs text-fw-muted">{{ __('forumwright::courses.video_ready') }}</span></span>
+                                        <span class="min-w-0 flex-[1_1_9rem] text-sm"><b class="block truncate text-fw-text">{{ $video->getClientOriginalName() }}</b><span class="text-xs text-fw-muted">{{ __('forumwright::courses.video_ready') }}</span></span>
                                     @elseif ($lesson->video_path)
                                         <video src="{{ route('forumwright.courses.video', ['course' => $course->slug, 'lesson' => $lesson->id]) }}" preload="metadata" class="h-[68px] w-[120px] rounded-[10px] bg-black object-cover" x-on:loadedmetadata="if (! $wire.lVideoSeconds) $wire.set('lVideoSeconds', Math.round($event.target.duration), false)"></video>
-                                        <span class="min-w-0 flex-1 text-sm"><b class="block text-fw-text">{{ __('forumwright::courses.video_uploaded') }}</b><span class="text-xs text-fw-muted">@if ($lesson->video_seconds){{ gmdate($lesson->video_seconds >= 3600 ? 'G:i:s' : 'i:s', $lesson->video_seconds) }} · @endif{{ __('forumwright::courses.video_done_at') }}</span></span>
+                                        <span class="min-w-0 flex-[1_1_9rem] text-sm"><b class="block text-fw-text">{{ __('forumwright::courses.video_uploaded') }}</b><span class="text-xs text-fw-muted">@if ($lesson->video_seconds){{ gmdate($lesson->video_seconds >= 3600 ? 'G:i:s' : 'i:s', $lesson->video_seconds) }} · @endif{{ __('forumwright::courses.video_done_at') }}</span></span>
                                     @else
-                                        <span class="min-w-0 flex-1 text-sm text-fw-muted">{{ __('forumwright::courses.video_pick', ['mb' => $videoLimit]) }}</span>
+                                        <span class="min-w-0 flex-[1_1_9rem] text-sm text-fw-muted">{{ __('forumwright::courses.video_pick', ['mb' => $videoLimit]) }}</span>
                                     @endif
                                     <label class="fw-btn fw-btn-ghost !min-h-10 cursor-pointer">{{ $lesson->video_path || $video ? __('forumwright::courses.replace') : __('forumwright::courses.choose_video') }}<input type="file" wire:model="video" accept="video/mp4,video/webm,video/quicktime,.m4v" class="sr-only"></label>
                                 </div>
@@ -190,7 +194,7 @@
                             @endif
                         </fieldset>
                         <div>
-                            <label for="le-body" class="text-[13px] font-bold text-fw-text">{{ __('forumwright::courses.lesson_text') }}</label>
+                            <label id="le-body-label" for="le-body" class="text-[13px] font-bold text-fw-text">{{ __('forumwright::courses.lesson_text') }}</label>
                             <div class="mt-1.5">
                                 @include('forumwright::partials.editor-open')
                                 <textarea id="le-body" @include('forumwright::partials.editor-attrs') data-fw-editor-open wire:model="lBody" rows="8" class="fw-input"></textarea>
@@ -208,7 +212,7 @@
                                     <li><label class="cursor-pointer font-bold text-fw-accent">+ {{ __('forumwright::courses.add_file') }}<input type="file" wire:model="newFiles" multiple class="sr-only"></label>
                                         @if ($newFiles)<span class="ms-1 text-fw-muted">{{ trans_choice('forumwright::courses.files_waiting', count($newFiles), ['count' => count($newFiles)]) }}</span>@endif</li>
                                 </ul>
-                                @error('newFiles.*')<p class="fw-error">{{ $message }}</p>@enderror
+                                @if ($said = $errors->first('newFiles') ?: $errors->first('newFiles.*'))<p class="fw-error" role="alert">{{ $said }}</p>@endif
                             </div>
                             <div class="grid content-start gap-2.5 text-sm text-fw-text">
                                 <label class="flex items-center gap-2.5"><input type="checkbox" wire:model="lPublished" class="size-[18px]">{{ __('forumwright::courses.lesson_published') }}</label>

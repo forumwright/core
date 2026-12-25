@@ -2,6 +2,7 @@
 
 namespace Forumwright\Groups;
 
+use Forumwright\Members\Pictures;
 use Forumwright\Models\Post;
 use Forumwright\Models\PostImage;
 use Illuminate\Http\UploadedFile;
@@ -25,7 +26,7 @@ final class PostImages
     {
         $img = self::encode($file, 'photos');
         $path = 'posts/'.$groupId.'/'.Str::lower(Str::random(24)).'.'.$img['ext'];
-        Storage::disk('local')->put($path, $img['bytes']);
+        Pictures::keep('local', $path, $img['bytes'], 'photos');
 
         return ['path' => $path, 'width' => $img['width'], 'height' => $img['height']];
     }

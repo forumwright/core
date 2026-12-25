@@ -8,6 +8,7 @@ use Forumwright\Groups\Posting;
 use Forumwright\Knowledge\Articles;
 use Forumwright\Livewire\Concerns\DraftsPoll;
 use Forumwright\Livewire\Concerns\OrdersPhotos;
+use Forumwright\Livewire\TakesUploads;
 use Forumwright\Models\KbArticle;
 use Forumwright\Models\Prefix;
 use Forumwright\Models\Tag;
@@ -15,6 +16,7 @@ use Forumwright\Models\User;
 use Forumwright\Moderation\BotTrap;
 use Forumwright\Networks\Answers;
 use Forumwright\Networks\Networks;
+use Forumwright\Support\Drafts;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -24,7 +26,6 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\WithFileUploads;
 
 /** Start a discussion: a title with an optional prefix, a main tag and up to three more, the editor, photos. */
 #[Layout('forumwright::layouts.app', ['wide' => true])]
@@ -33,7 +34,7 @@ final class StartDiscussion extends Component
 {
     use DraftsPoll;
     use OrdersPhotos;
-    use WithFileUploads;
+    use TakesUploads;
 
     #[Url(as: 'tag', except: '')]
     public string $tagSlug = '';
@@ -54,6 +55,9 @@ final class StartDiscussion extends Component
 
     /** Left empty by people; bots fill every field (BotTrap). */
     public string $website = '';
+
+    /** Which of the browser's drafts this is (Support\Drafts). */
+    public string $ticket = '';
 
     #[Locked]
     public int $startedAt = 0;
@@ -169,6 +173,7 @@ final class StartDiscussion extends Component
         }
 
         $this->attachPoll($post);
+        Drafts::arrived($this->ticket);
 
         return $this->redirect($post->url(), navigate: false);
     }

@@ -5,6 +5,7 @@ namespace Forumwright\Courses;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\AuditLog;
 use Forumwright\Groups\GroupAccess;
+use Forumwright\Members\Zones;
 use Forumwright\Models\Course;
 use Forumwright\Models\CourseEnrollment;
 use Forumwright\Models\CourseLesson;
@@ -14,6 +15,8 @@ use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
+use Forumwright\Notifications\Notifier;
+use Forumwright\Notifications\TellMember;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\Pro;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -44,6 +47,7 @@ final class Courses
         private readonly AccessResolver $access,
         private readonly GroupAccess $groups,
         private readonly AuditLog $log,
+        private readonly Zones $zones,
     ) {}
 
     /** Selling courses: Forumwright Pro's paid courses, with its Stripe setup. */
@@ -126,13 +130,76 @@ final class Courses
     }
 
     /** Can start the course themselves, free: an open course, or one included with a group they belong to. */
-    public function canEnroll(?User $user, Course $course): bool
+    public function canEnroll(?User $user, Course $course, ?CourseEnrollment $enrollment = null): bool
     {
-        if ($user === null || ! $course->isPublished()) {
+        if ($user === null || ! $course->isPublished() || $this->wasRemoved($enrollment ?? $this->enrollment($user, $course))) {
             return false;
         }
 
         return $course->access === Course::OPEN || $this->inAccessGroup($user, $course);
+    }
+
+    /** Someone who runs the course took them out: they don't come back by themselves, free or paid. */
+    public function wasRemoved(?CourseEnrollment $enrollment): bool
+    {
+        return $enrollment !== null && $enrollment->ended_at !== null && $enrollment->ended_reason === 'owner';
+    }
+
+    /** Back in, the way they had it before: who bought it is still a buyer. */
+    public function letBack(User $me, Course $course, User $user): void
+    {
+        $e = $this->enrollment($user, $course);
+        if ($e === null || $e->ended_at === null) {
+            return;
+        }
+        $this->enroll($user, $course, $e->source === 'group' && ! $this->inAccessGroup($user, $course) ? 'owner' : $e->source);
+        $this->log->record($me, 'course.access_restored', 'course', $course->id, ['user' => $user->id]);
+        TellMember::dispatch($user->id, 'course', $course->id.':back');
+    }
+
+    /** Edits the lessons, sees the students and answers questions. Their own place as a student, if any, stays. */
+    public function addInstructor(User $me, Course $course, User $user): void
+    {
+        $this->instructor($me, $course, $user, true);
+    }
+
+    public function removeInstructor(User $me, Course $course, User $user): void
+    {
+        $this->instructor($me, $course, $user, false);
+    }
+
+    private function instructor(User $me, Course $course, User $user, bool $on): void
+    {
+        if (! $this->canManage($me, $course)) {
+            throw new AuthorizationException;
+        }
+        if ($on && (! $user->hasVerifiedEmail() || $user->isSuspended())) {
+            throw ValidationException::withMessages(['instructor' => __('forumwright::courses.instructor_cant')]);
+        }
+        $changed = $this->db->transaction(function () use ($course, $user, $on): bool {
+            Group::query()->whereKey($course->group_id)->lockForUpdate()->value('id');
+            $m = GroupMember::query()->where('group_id', $course->group_id)->where('user_id', $user->id)->first();
+            $active = $m?->state === 'active';
+            if (($active && $m->role === GroupMember::OWNER) || ($on === ($active && $m->role === GroupMember::MODERATOR))) {
+                return false; // the owner, or nothing to change
+            }
+            if ($on) {
+                ($m ?? new GroupMember(['group_id' => $course->group_id, 'user_id' => $user->id]))->forceFill(['role' => GroupMember::MODERATOR, 'state' => 'active'])->save();
+            } elseif ($this->enrollment($user, $course)?->isActive()) {
+                $m?->forceFill(['role' => GroupMember::MEMBER])->save(); // a student too: that stays
+            } else {
+                $m?->delete();
+            }
+            $now = GroupMember::query()->where('group_id', $course->group_id)->where('state', 'active')->count();
+            Group::query()->whereKey($course->group_id)->update(['members_count' => $now]);
+
+            return true;
+        });
+        $this->groups->flush();
+        if ($changed) {
+            $this->log->record($me, $on ? 'course.instructor_added' : 'course.instructor_removed', 'course', $course->id, ['user' => $user->id]);
+            app(Notifier::class)->tell($user->id, 'course', $course->id.($on ? ':teach' : ':teach_no'));
+        }
     }
 
     public function inAccessGroup(User $user, Course $course): bool
@@ -176,9 +243,15 @@ final class Courses
         }
         $course->forceFill(['status' => $on ? Course::PUBLISHED : Course::DRAFT, 'published_at' => $on ? ($course->published_at ?? now()) : $course->published_at])->save();
         $this->recount($course);
+        $this->remember();
+        $this->log->record($user, $on ? 'course.publish' : 'course.unpublish', 'course', $course->id);
+    }
+
+    /** What the header's Courses link goes by. */
+    public function remember(): void
+    {
         app(Settings::class)->set('courses.any_published', Course::query()->where('status', Course::PUBLISHED)->exists());
         app(Settings::class)->set('courses.any_closed', Course::query()->where('status', '!=', Course::PUBLISHED)->whereNotNull('published_at')->where('students_count', '>', 0)->exists());
-        $this->log->record($user, $on ? 'course.publish' : 'course.unpublish', 'course', $course->id);
     }
 
     /** Lesson count and total length, from published lessons. */
@@ -249,6 +322,9 @@ final class Courses
             $this->groups->flush();
             if ($by !== null) {
                 $this->log->record($by, 'course.access_removed', 'course', $course->id, ['user' => $user->id]);
+                TellMember::dispatch($user->id, 'course', $course->id.($e->source === 'purchase' ? ':removed_paid' : ':removed'))->afterCommit();
+            } elseif (in_array($reason, ['refund', 'dispute'], true)) {
+                TellMember::dispatch($user->id, 'course', $course->id.($reason === 'refund' ? ':refunded' : ':disputed'))->afterCommit();
             }
         });
     }
@@ -273,12 +349,12 @@ final class Courses
         $next = null;
         foreach ($modules as $m) {
             $opensAt = match ($m->unlock) {
-                CourseModule::DATE => $m->unlock_at,
-                CourseModule::DAYS => $enrollment?->enrolled_at?->copy()->addDays((int) $m->unlock_days),
+                CourseModule::DATE => $m->opensAt($this->zones->site()), // everyone at the same moment
+                CourseModule::DAYS => $enrollment?->enrolled_at === null ? null : $this->zones->local($enrollment->enrolled_at->copy()->addDays((int) $m->unlock_days), $user),
                 default => null,
             };
             $open = $editor || match ($m->unlock) {
-                CourseModule::DATE => $m->unlock_at === null || $m->unlock_at->isPast(),
+                CourseModule::DATE => $opensAt === null || $opensAt->isPast(),
                 CourseModule::DAYS => $enrollment !== null && $opensAt !== null && $opensAt->isPast(),
                 CourseModule::AFTER => $previousDone,
                 default => true,
@@ -405,7 +481,7 @@ final class Courses
     private function freeSlug(string $model, string $base, array $reserved): string
     {
         $slug = $base;
-        for ($i = 2; $model::query()->where('slug', $slug)->exists() || in_array($slug, $reserved, true); $i++) {
+        for ($i = 2; $model::query()->withoutGlobalScopes()->where('slug', $slug)->exists() || in_array($slug, $reserved, true); $i++) {
             $slug = $base.'-'.$i;
         }
 

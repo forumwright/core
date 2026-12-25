@@ -25,14 +25,15 @@
                         @php
                             $mine = $m->user_id === $me->id;
                             $prev = $w['thread'][$i - 1] ?? null;
-                            $newDay = ! $prev || ! $prev->created_at?->isSameDay($m->created_at);
+                            $at = \Forumwright\Members\Zones::reader($m->created_at);
+                            $newDay = ! $prev || \Forumwright\Members\Zones::reader($prev->created_at)?->toDateString() !== $at?->toDateString();
                             $counts = $m->reactions->groupBy('emoji')->map->count();
                             $showName = $w['conversation']?->is_group && ! $mine && (! $prev || $prev->user_id !== $m->user_id);
                         @endphp
-                        @if ($newDay)<li class="my-1 self-center text-[11px] font-semibold text-fw-muted">{{ $m->created_at?->isToday() ? __('forumwright::messages.today') : $m->created_at?->isoFormat('ll') }}</li>@endif
+                        @if ($newDay)<li class="my-1 self-center text-[11px] font-semibold text-fw-muted">{{ $at?->isToday() ? __('forumwright::messages.today') : $at?->isoFormat('ll') }}</li>@endif
                         <li wire:key="dm-{{ $m->id }}" x-data="{ tools: false }" class="group flex max-w-[82%] flex-col {{ $mine ? 'items-end self-end' : 'items-start self-start' }}">
                             @if ($showName)<span class="mx-2 mb-0.5 text-[11px] font-bold text-fw-accent">{{ $m->author?->display_name ?? __('forumwright::members.deleted_member') }}</span>@endif
-                            <div x-on:click="if (! $event.target.closest('a')) tools = ! tools" class="relative rounded-2xl px-3 py-2 {{ $m->deleted_at ? 'border border-dashed border-fw-line italic text-fw-muted' : ($mine ? 'rounded-ee-md bg-fw-accent text-fw-on-accent' : 'rounded-es-md bg-fw-surface text-fw-text ring-1 ring-fw-line') }}" title="{{ $m->created_at?->isoFormat('LT') }}">
+                            <div x-on:click="if (! $event.target.closest('a')) tools = ! tools" class="relative rounded-2xl px-3 py-2 {{ $m->deleted_at ? 'border border-dashed border-fw-line italic text-fw-muted' : ($mine ? 'rounded-ee-md bg-fw-accent text-fw-on-accent' : 'rounded-es-md bg-fw-surface text-fw-text ring-1 ring-fw-line') }}" title="{{ $at?->isoFormat('LT') }}">
                                 @if ($m->deleted_at)
                                     {{ __('forumwright::messages.deleted') }}
                                 @else
@@ -76,7 +77,7 @@
                         @if ($pictures[$k] ?? null)
                             <p class="mb-1.5 flex items-center gap-2 text-xs text-fw-muted"><span class="min-w-0 flex-1 truncate">📎 {{ __('forumwright::messages.picture') }}</span><button type="button" wire:click="clearPicture('{{ $k }}')" class="font-bold text-fw-text">{{ __('forumwright::messages.remove_picture') }}</button></p>
                         @endif
-                        @if ($problems[$k] ?? null)<p class="fw-error mb-1.5 text-xs" role="alert">{{ $problems[$k] }}</p>@endif
+                        @if ($problem = $problems[$k] ?? (empty($pictures[$k]) ? $errors->first('pictures.'.$k) : null))<p class="fw-error mb-1.5 text-xs" role="alert">{{ $problem }}</p>@endif
                         <div class="flex items-center gap-1.5">
                             <label class="grid {{ $phone ? 'size-11' : 'size-9' }} shrink-0 cursor-pointer place-items-center rounded-xl bg-fw-accent-soft text-fw-accent hover:brightness-95" title="{{ __('forumwright::messages.add_picture') }}">
                                 <span class="sr-only">{{ __('forumwright::messages.add_picture') }}</span>

@@ -4,6 +4,7 @@ namespace Forumwright\Content;
 
 use Closure;
 use Forumwright\Groups\PostImages;
+use Forumwright\Members\Pictures;
 use Forumwright\Models\KbArticle;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
@@ -36,7 +37,7 @@ final class InlineImages
         $img = PostImages::encode($file, 'picture');
         $token = Str::random(24);
         $path = 'inline/'.$user->id.'/'.Str::lower(Str::random(24)).'.'.$img['ext'];
-        Storage::disk('local')->put($path, $img['bytes']);
+        Pictures::keep('local', $path, $img['bytes'], 'picture');
         $id = DB::table('inline_images')->insertGetId([
             'user_id' => $user->id, 'token' => $token, 'path' => $path,
             'width' => $img['width'], 'height' => $img['height'], 'bytes' => strlen($img['bytes']), 'created_at' => now(),

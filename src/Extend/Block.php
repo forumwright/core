@@ -5,6 +5,7 @@ namespace Forumwright\Extend;
 use Forumwright\Extensions\Extension;
 use Forumwright\Pages\Block as PageBlock;
 use Forumwright\Pages\BlockRegistry;
+use Forumwright\Support\WhenMade;
 use Illuminate\Contracts\Foundation\Application;
 
 /**
@@ -27,7 +28,7 @@ final class Block extends BaseExtender
 
     public function register(Application $app, Extension $extension): void
     {
-        $app->afterResolving(BlockRegistry::class, function (BlockRegistry $registry) use ($app, $extension): void {
+        WhenMade::tell($app, BlockRegistry::class, function (BlockRegistry $registry) use ($app, $extension): void {
             foreach ($this->classes as $class) {
                 try {
                     $registry->add($app->make($class), $extension->id);

@@ -16,7 +16,7 @@
             <div class="mt-5 flex flex-wrap items-center gap-3 border-t border-fw-line pt-5">
                 @if ($export && $export->status === 'ready' && $export->expires_at > now())
                     <a href="{{ route('forumwright.settings.data.download') }}" class="fw-btn fw-btn-primary min-h-11">{{ __('forumwright::members.export_download') }}</a>
-                    <span class="text-sm text-fw-muted">{{ __('forumwright::members.export_ready', ['size' => \Illuminate\Support\Number::fileSize((int) $export->bytes, 1), 'date' => \Illuminate\Support\Carbon::parse($export->expires_at)->isoFormat('LL')]) }}</span>
+                    <span class="text-sm text-fw-muted">{{ __('forumwright::members.export_ready', ['size' => \Illuminate\Support\Number::fileSize((int) $export->bytes, 1), 'date' => \Forumwright\Members\Zones::reader($export->expires_at)->isoFormat('LL')]) }}</span>
                 @elseif ($export && in_array($export->status, ['pending', \Forumwright\Members\AccountExport::BUILDING], true))
                     <span class="inline-flex items-center gap-2 font-semibold text-fw-text"><span class="fw-pulse shrink-0" aria-hidden="true"></span>{{ __('forumwright::members.export_pending') }}</span>
                 @else

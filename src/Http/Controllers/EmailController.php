@@ -5,6 +5,7 @@ namespace Forumwright\Http\Controllers;
 use Forumwright\Access\NewPassword;
 use Forumwright\Mail\BounceReports;
 use Forumwright\Mail\Delivery;
+use Forumwright\Mail\Owed;
 use Forumwright\Members\EmailAddress;
 use Forumwright\Models\User;
 use Illuminate\Contracts\View\View;
@@ -33,7 +34,7 @@ final class EmailController extends Controller
         }
         $sent = $address->ask($me, $data['email']);
 
-        return redirect()->route('forumwright.settings.email')->with('status', __($sent ? 'forumwright::members.email_link_sent' : 'forumwright::members.email_link_failed', ['email' => $me->pending_email ?? $me->email]));
+        return redirect()->route('forumwright.settings.email')->with('status', __('forumwright::members.'.($sent ? 'email_link_sent' : (app(Owed::class)->waits($me, Owed::CONFIRM, Owed::NEW_ADDRESS) ? 'email_link_waits' : 'email_link_failed')), ['email' => $me->pending_email ?? $me->email]));
     }
 
     public function password(Request $request, NewPassword $new): RedirectResponse

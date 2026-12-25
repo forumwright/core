@@ -16,7 +16,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-#[Layout('forumwright::layouts.app')]
+#[Layout('forumwright::layouts.app', ['door' => true])]
 #[Title('Create your account')]
 final class Register extends Component
 {
@@ -30,6 +30,10 @@ final class Register extends Component
 
     /** Left empty by people; bots fill every field. */
     public string $website = '';
+
+    /** @var list<string> two that nobody has, when the one they picked is taken */
+    #[Locked]
+    public array $free = [];
 
     #[Locked]
     public int $startedAt = 0;
@@ -55,15 +59,15 @@ final class Register extends Component
             throw ValidationException::withMessages(['email' => __('forumwright::auth.try_again')]);
         }
 
-        $data = $this->validate([
-            'display_name' => ['required', 'string', 'min:1', 'max:80'],
-            'handle' => Handle::rules(),
-            'email' => ['required', 'string', 'email:strict', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', Password::min(10), 'max:1000'],
-        ], [], [
-            'display_name' => __('forumwright::members.display_name'),
-            'handle' => __('forumwright::members.handle'),
-        ]);
+        $this->free = [];
+        try {
+            $data = $this->fields();
+        } catch (ValidationException $e) {
+            if (isset($e->errors()['handle']) && preg_match(Handle::PATTERN, $this->handle)) {
+                $this->free = Handle::free($this->handle, $this->display_name);
+            }
+            throw $e;
+        }
         RateLimiter::hit($key, 3600);
 
         $user = User::create($data);
@@ -74,8 +78,28 @@ final class Register extends Component
         return $this->redirectRoute('verification.notice', navigate: false);
     }
 
+    /** @return array<string, mixed> */
+    private function fields(): array
+    {
+        return $this->validate([
+            'display_name' => ['required', 'string', 'min:1', 'max:80'],
+            'handle' => Handle::rules(),
+            'email' => ['required', 'string', 'email:strict', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', Password::min(10), 'max:1000'],
+        ], [
+            'required' => __('forumwright::auth.fill_in'),
+            'handle.regex' => __('forumwright::members.handle_help'),
+            'email.email' => __('forumwright::auth.email_wrong'),
+            'email.unique' => __('forumwright::auth.email_taken'),
+            'password.min' => __('forumwright::auth.password_short'),
+        ], [
+            'display_name' => __('forumwright::members.display_name'),
+            'handle' => __('forumwright::members.handle'),
+        ]);
+    }
+
     public function render(): View
     {
-        return view('forumwright::auth.register', ['open' => app(Approvals::class)->signUpsOpen()]);
+        return view('forumwright::auth.register', ['open' => app(Approvals::class)->signUpsOpen(), 'approval' => app(Approvals::class)->requiredForNewMembers()]);
     }
 }

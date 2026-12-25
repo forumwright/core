@@ -7,7 +7,6 @@ use Forumwright\Access\PasswordGuesses;
 use Forumwright\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -34,8 +33,9 @@ final class TouchLastSeen
         if ($user instanceof User && $user->anonymized_at === null && ! $response->headers->hasCacheControlDirective('public') && ! Cookie::hasQueued(PasswordGuesses::COOKIE) && ! $this->guesses->knows($user)) {
             $response->headers->setCookie($this->guesses->remember($user));
         }
-        if ($user instanceof User && $user->anonymized_at === null && Cache::add('forumwright:seen:'.$user->id, 1, self::EVERY)) {
-            DB::table('users')->where('id', $user->id)->update(['last_seen_at' => now()]);
+        $due = now()->subSeconds(self::EVERY);
+        if ($user instanceof User && $user->anonymized_at === null && ($user->last_seen_at === null || $user->last_seen_at <= $due)) {
+            DB::table('users')->where('id', $user->id)->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<=', $due))->update(['last_seen_at' => now()]);
         }
 
         return $response;

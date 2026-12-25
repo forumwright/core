@@ -111,6 +111,6 @@ final class Fed
     public function shares(?User $user): bool
     {
         // fed_share empty (a member not reloaded since they were made) means the default: on.
-        return $user !== null && $this->enabled() && ($user->fed_share ?? true) && $user->isFromHere() && $user->anonymized_at === null && $user->suspended_at === null;
+        return $user !== null && $this->enabled() && ($user->fed_share ?? true) && $user->isFromHere() && $user->anonymized_at === null && $user->suspended_at === null && $user->awaiting_approval_at === null;
     }
 }
