@@ -3,7 +3,7 @@
 //   const demo = play(el, { words, icon, touch, highlight, steps, ended }); demo.stop();  (demo.fit() after making it smaller)
 // words: lang/first-look.php. icon(name): the editor's own icons (editor.js). steps: any of the ones below, in order.
 // It takes the width of its place, from 240 px; small: its height too, so the page never moves. It starts once it's in
-// sight and says "fw-demo-done" on el at the end. Someone who asks for less motion gets the steps as still pictures.
+// sight and says "fw-demo-done" on el at the end. Someone who asks for less motion gets the steps as still pictures (still: always).
 import '../css/editor-demo.css';
 
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -18,7 +18,7 @@ const DESK = ['heading', 'select', 'list', 'slash', 'draft'];
 const TOUCH = ['list', 'select', 'slash', 'draft'];
 const SPARKS = ['#2b59c3', '#e5484d', '#f5a524', '#30a46c', '#8e4ec6'];
 
-export function play(el, { words, icon, touch = false, highlight = false, steps = touch ? TOUCH : DESK, small = false, ended = () => {} }) {
+export function play(el, { words, icon, touch = false, highlight = false, steps = touch ? TOUCH : DESK, small = false, still = calm.matches, ended = () => {} }) {
     const own = words[touch ? 'touch' : 'desk'];
     const key = (text) => make('kbd', 'fw-demo-key', text);
     let run = 0;
@@ -36,20 +36,20 @@ export function play(el, { words, icon, touch = false, highlight = false, steps 
     const buttons = (names) => names.map((name) => { const b = drawn('fw-demo-button', icon(name)); b.dataset.is = name; return b; });
     const bar = make('div', 'fw-demo-bar', make('b', '', words.text), line(), ...(touch ? [...buttons(blocks), line(), ...buttons(inline.slice(0, 5))] : [...buttons(inline), line(), ...buttons(blocks), line(), ...buttons(['more'])]));
 
-    if (calm.matches) {
-        const still = words.still;
+    if (still) {
+        const say = words.still;
         const row = (left, right, how) => make('li', '', make('span', 'fw-demo-how', ...left), make('span', '', right, make('small', '', how)));
         const some = make('span', 'fw-demo-bar', ...buttons(['bold', 'italic', 'underline', 'link', 'bullet']));
         some.firstChild.classList.add('is-on');
         const has = (step) => steps.includes(step);
         const list = make('ol', 'fw-demo-stills',
-            ...(!has('heading') ? [] : [row([key('#'), key('#'), key(words.keys.space)], make('b', 'fw-demo-big', still.heading), still.heading_how)]),
-            ...(has('select') ? [row([make('span', 'fw-demo-marked', still.words)], some, touch ? still.words_how_touch : still.words_how)] : []),
-            ...(has('list') ? [row(touch ? [make('span', 'fw-demo-bar', ...buttons(['bullet']))] : [key('-'), key(words.keys.space)], make('span', 'fw-demo-dot', still.list), touch ? still.list_how_touch : still.list_how)] : []),
-            ...(has('slash') ? [row([key('/')], make('span', 'fw-demo-row', ...['heading', 'bullet', 'checklist', 'quote'].map((name) => drawn('fw-demo-tile', icon(name)))), still.menu_how)] : []));
-        el.replaceChildren(list, ...(has('draft') ? [make('p', 'fw-demo-saved-line', make('b', '', `✓ ${words.saved}`), ` ${still.draft}`)] : []));
+            ...(!has('heading') ? [] : [row([key('#'), key('#'), key(words.keys.space)], make('b', 'fw-demo-big', say.heading), say.heading_how)]),
+            ...(has('select') ? [row([make('span', 'fw-demo-marked', say.words)], some, touch ? say.words_how_touch : say.words_how)] : []),
+            ...(has('list') ? [row(touch ? [make('span', 'fw-demo-bar', ...buttons(['bullet']))] : [key('-'), key(words.keys.space)], make('span', 'fw-demo-dot', say.list), touch ? say.list_how_touch : say.list_how)] : []),
+            ...(has('slash') ? [row([key('/')], make('span', 'fw-demo-row', ...['heading', 'bullet', 'checklist', 'quote'].map((name) => drawn('fw-demo-tile', icon(name)))), say.menu_how)] : []));
+        el.replaceChildren(list, ...(has('draft') ? [make('p', 'fw-demo-saved-line', make('b', '', `✓ ${words.saved}`), ` ${say.draft}`)] : []));
         finish();
-        return { stop() {}, fit() {} };
+        return { stop() {}, again() {}, fit() {} };
     }
 
     const page = make('div', 'fw-demo-page');

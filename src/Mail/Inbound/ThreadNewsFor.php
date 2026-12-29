@@ -3,6 +3,7 @@
 namespace Forumwright\Mail\Inbound;
 
 use Forumwright\Content\RichText;
+use Forumwright\Embeds\Embeds;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Models\MemberNotification;
 use Forumwright\Models\Post;
@@ -24,7 +25,7 @@ final class ThreadNewsFor
 
     private const LENGTH = 1200;
 
-    public function __construct(private readonly ReplyAddresses $addresses, private readonly PostAccess $access) {}
+    public function __construct(private readonly ReplyAddresses $addresses, private readonly PostAccess $access, private readonly Embeds $embeds) {}
 
     public function on(): bool
     {
@@ -48,9 +49,9 @@ final class ThreadNewsFor
             ->orWhere(fn ($q) => $q->whereIn('user_id', $actors)->where('created_at', '>=', $since)
                 ->where(fn ($q) => $q->whereIn('parent_id', $parents)->when($rows->contains('kind', 'reply'), fn ($q) => $q->orWhereRaw('1 = 1')))))
             ->orderBy('id')->limit(100)->get();
-        $said = $replies->map(fn (Reply $r) => ['name' => $r->author->display_name ?? (string) __('forumwright::notifications.someone'), 'text' => $this->text($r->body)]);
+        $said = $replies->map(fn (Reply $r) => ['name' => $r->author->display_name ?? (string) __('forumwright::notifications.someone'), 'text' => $this->text($r->body), 'by' => $r->author, 'card' => $this->embeds->forMail($r)]);
         if ($rows->contains(fn (MemberNotification $n) => $n->kind === 'mention' && $n->reply_id === null)) {
-            $said->prepend(['name' => $post->author->display_name ?? (string) __('forumwright::notifications.someone'), 'text' => $this->text($post->body)]);
+            $said->prepend(['name' => $post->author->display_name ?? (string) __('forumwright::notifications.someone'), 'text' => $this->text($post->body), 'by' => $post->author, 'card' => $this->embeds->forMail($post)]);
         }
         if ($said->isEmpty()) {
             return null; // taken down since

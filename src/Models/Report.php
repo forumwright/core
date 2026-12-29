@@ -47,6 +47,18 @@ class Report extends Model
         };
     }
 
+    /** The words somebody wrote in an invitation: only what was reported, like a message. */
+    public function reportedInvite(): ?GroupInvite
+    {
+        return $this->subject_type === 'invite' ? $this->invite : null;
+    }
+
+    /** @return BelongsTo<GroupInvite, $this> for loading many at once; read it through reportedInvite() */
+    public function invite(): BelongsTo
+    {
+        return $this->belongsTo(GroupInvite::class, 'subject_id');
+    }
+
     /** @return BelongsTo<Message, $this> for loading many at once; read it through reportedMessage() */
     public function message(): BelongsTo
     {

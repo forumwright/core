@@ -52,12 +52,12 @@ final class Zones
     }
 
     /**
-     * The last second of a day where the site is, in UTC: the one before the next day begins. In Cairo or Santiago the hour before
+     * The last second of a day where the site is, or on this reader's clock, in UTC: the one before the next day begins. In Cairo or Santiago the hour before
      * midnight is there twice in fall, and endOfDay() takes the first.
      */
-    public function dayEnds(string $date): Carbon
+    public function dayEnds(string $date, ?User $reader = null): Carbon
     {
-        return Carbon::parse($date, $this->site())->startOfDay()->addDay()->startOfDay()->subSecond()->utc();
+        return Carbon::parse($date, $this->of($reader))->startOfDay()->addDay()->startOfDay()->subSecond()->utc();
     }
 
     /** For a view: a saved moment on the clock of whoever is looking. */

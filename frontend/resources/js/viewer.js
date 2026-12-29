@@ -1,7 +1,7 @@
 // The full-size picture viewer (app.js loads it when the first picture opens). In a discussion it goes through every
 // picture on the page, the post's and the replies'; anywhere else, through the pictures of that one text. The list is
 // made on opening, so replies that arrived live count, and what the page doesn't show (hidden, folded) isn't in it.
-const PICTURES = '.fw-prose img[src^="/i/"], a[data-fw-photo]';
+const PICTURES = '.fw-prose img[src^="/i/"]:not(.fw-embed *), a[data-fw-photo]';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const icon = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const words = JSON.parse(document.body.dataset.fwViewer);

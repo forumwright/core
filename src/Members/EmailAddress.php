@@ -79,5 +79,6 @@ final class EmailAddress
         // A reset link already sent to the old address stops working with it.
         DB::table('password_reset_tokens')->where('email', $old)->delete();
         $this->owed->forget($user, Owed::RESET, Owed::CONFIRM, Owed::NEW_ADDRESS);
+        DB::table('opening_tokens')->where('email', $old)->delete();
     }
 }

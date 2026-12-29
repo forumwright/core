@@ -6,6 +6,10 @@ return [
     // (a site shared by link before launch). Self-hosted installs index by default.
     'indexing' => (bool) env('FW_INDEXING', true),
 
+    // Your other websites that may show this community inside a frame: https://example.com, several with a comma. Nobody else may.
+    // People can sign in inside the frame only when both sites share a domain.
+    'framed_by' => env('FW_FRAMED_BY'),
+
     // Release stage shown as a banner on every page: alpha, beta, rc, or empty for none.
     'stage' => env('FW_STAGE'),
 
@@ -23,10 +27,20 @@ return [
         'contact' => env('FW_OPERATOR_CONTACT'),
     ],
 
+    // The name passkeys belong to. Empty: this site's own address. A parent of it, like example.com for forum.example.com: they
+    // work there too, so the site can move within that name. Set it before anybody makes one: a later change is a new address to
+    // every passkey there is. Whether members can make any is the owner's switch in the admin, under Who gets in.
+    // "off" is the emergency brake, for a fault in passkeys themselves: at once nobody can sign in with one, whatever the switch
+    // says. Whoever has only passkeys needs their password and a recovery code then.
+    'passkeys' => env('FW_PASSKEYS'),
+
     'safe_mode' => (bool) env('FW_SAFE_MODE', false),
 
     // A site from Composer: back up the database before "composer update" changes anything.
     'backup_before_update' => (bool) env('FW_BACKUP_BEFORE_UPDATE', true),
+
+    // Tables a backup takes along without their rows: what's kept only for a while, when somebody was told that it's gone afterward. Pro adds one.
+    'backups_empty' => [],
 
     // Where folder extensions live.
     'extensions_path' => env('FW_EXTENSIONS_PATH', base_path('extensions')),

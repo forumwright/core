@@ -77,7 +77,7 @@ final class Settings
         try {
             $rows = $this->db->table('settings')->pluck('value', 'key');
         } catch (QueryException) {
-            // Not installed yet (no table): defaults only, and try again next request.
+            // Not installed yet (no table), or the database is away: defaults only, and try again.
             return [];
         }
         $values = [];

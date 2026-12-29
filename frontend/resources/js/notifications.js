@@ -18,9 +18,16 @@ const focus = (el) => {
 const part = (name) => (root) => [...root.querySelectorAll(`[data-${name}]`)];
 const [ofNew, ofAny] = [part('new'), part('any')];
 const make = (tag, className, html = '') => { const el = document.createElement(tag); el.className = className; el.innerHTML = html; return el; };
+// On a page of ours at another address the buttons go to one place, as JSON (Here\HereController). Their own addresses say what they do.
+const far = bell?.dataset.fwDo;
+const order = (url, method) => {
+    const [id, verb] = new URL(url, location.href).pathname.split('/notifications')[1].split('/').filter(Boolean);
+    const one = Number(id) || 0;
+    return { do: one ? (method === 'DELETE' ? 'delete' : verb) : (method === 'DELETE' ? 'delete-all' : 'read-all'), id: one };
+};
 const get = async (url) => {
-    const res = await fetch(url, { headers: { Accept: 'text/html' }, credentials: 'same-origin' });
-    if (!res.ok || res.redirected) throw new Error(String(res.status));
+    const res = await fetch(url, { headers: { Accept: 'text/html' }, credentials: far ? 'include' : 'same-origin' });
+    if (res.status !== 200 || res.redirected) throw new Error(String(res.status));
     return new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('[data-fw-notes]');
 };
 
@@ -117,11 +124,12 @@ function mind(host, source) {
         busy++;
         let n = null;
         try {
+            const at = box().querySelector('[name="at"]').value;
             const body = new FormData();
-            body.set('_token', token());
-            body.set('_method', method);
-            body.set('at', box().querySelector('[name="at"]').value);
-            const res = await fetch(url, { method: 'POST', body, headers: { Accept: 'application/json' }, credentials: 'same-origin', keepalive: true });
+            Object.entries({ _token: token(), _method: method, at }).forEach(([k, v]) => body.set(k, v));
+            const res = await (far
+                ? fetch(far, { method: 'POST', body: JSON.stringify({ ...order(url, method), at: Number(at) }), headers: { 'Content-Type': 'application/json' }, credentials: 'include', keepalive: true })
+                : fetch(url, { method: 'POST', body, headers: { Accept: 'application/json' }, credentials: 'same-origin', keepalive: true }));
             if (!res.ok) throw new Error(String(res.status));
             n = (await res.json()).bell;
         } catch {

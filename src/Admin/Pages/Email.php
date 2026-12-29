@@ -14,6 +14,7 @@ use Forumwright\Mail\InboxCheck;
 use Forumwright\Mail\MailSetup;
 use Forumwright\Mail\MailTest;
 use Forumwright\Mail\Owed;
+use Forumwright\Mail\SiteName;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Illuminate\Support\Facades\RateLimiter;
@@ -273,7 +274,6 @@ final class Email extends Page
             return;
         }
         $now = app(MailSetup::class)->current();
-        $settings = app(Settings::class);
         $this->service = $now['service'] === 'log' && ! app(MailSetup::class)->chosen() ? 'smtp' : $now['service'];
         $this->host = $now['service'] === 'log' ? '' : $now['host'];
         $this->port = (string) $now['port'];
@@ -284,7 +284,7 @@ final class Email extends Page
         $this->steps = [];
         $placeholder = in_array($now['from_address'], ['', 'hello@example.com'], true);
         $this->fromAddress = $placeholder ? '' : $now['from_address'];
-        $this->fromName = $placeholder || in_array($now['from_name'], ['', 'Laravel', 'Example'], true) ? (string) $settings->get('site.name', config('app.name')) : $now['from_name'];
+        $this->fromName = $placeholder ? SiteName::now() : $now['from_name'];
     }
 
     /**

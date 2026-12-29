@@ -211,7 +211,7 @@ final class Documents
             'to' => [self::PUBLIC], 'cc' => [$site.'/followers'], 'sensitive' => false,
             'attachment' => [$image
                 ? ['type' => 'Image', 'mediaType' => 'image/webp', 'url' => SiteAddress::during(fn () => $post->imageUrl($image->id)), 'width' => $image->width, 'height' => $image->height, 'name' => $post->title]
-                : ['type' => 'Image', 'mediaType' => 'image/png', 'url' => SiteAddress::during(fn () => app(ShareImage::class)->url()), 'width' => ShareImage::WIDTH, 'height' => ShareImage::HEIGHT, 'name' => (string) app(Settings::class)->get('site.name', config('app.name'))]],
+                : ['type' => 'Image', 'mediaType' => app(ShareImage::class)->type(), 'url' => SiteAddress::during(fn () => app(ShareImage::class)->url()), 'width' => ShareImage::WIDTH, 'height' => ShareImage::HEIGHT, 'name' => (string) app(Settings::class)->get('site.name', config('app.name'))]],
         ];
     }
 
@@ -330,6 +330,14 @@ final class Documents
     public function deleteAccount(int $userId): array
     {
         $url = $this->fed->base().'/ap/users/'.$userId;
+
+        return ['@context' => $this->context(), 'id' => $url.'#delete', 'type' => 'Delete', 'actor' => $url, 'to' => [self::PUBLIC], 'object' => $url];
+    }
+
+    /** @return array<string, mixed> the group itself is gone */
+    public function deleteGroup(int $groupId): array
+    {
+        $url = $this->fed->base().'/ap/groups/'.$groupId;
 
         return ['@context' => $this->context(), 'id' => $url.'#delete', 'type' => 'Delete', 'actor' => $url, 'to' => [self::PUBLIC], 'object' => $url];
     }

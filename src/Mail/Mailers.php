@@ -20,7 +20,10 @@ final class Mailers extends MailManager
     protected function getConfig(string $name)
     {
         if ($name !== 'forumwright') {
-            return parent::getConfig($name);
+            $config = parent::getConfig($name);
+
+            // A mailer from a config file can have a sender of its own. With nothing there's no such mailer, and Laravel says so.
+            return empty($config) ? $config : $config + ['from' => ['name' => $this->setup()->envSender()] + (array) config('mail.from')];
         }
         $setup = $this->setup()->current();
 

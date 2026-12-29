@@ -1,0 +1,37 @@
+// The words resumes use for things, in four languages: headings, jobs, schools, months.
+export const HEADS = {
+    work: '(?:work|professional|employment|career|job|relevant|teaching|clinical)?\\s*(?:experience|history|background)|employment|experience|career|jobs|work|positions? held|berufserfahrung|beruflicher werdegang|berufspraxis|berufliche erfahrung(?:en)?|werdegang|praxiserfahrung|experiencia(?: laboral| profesional)?|trayectoria(?: profesional| laboral)?|expériences?(?: professionnelles?)?|parcours(?: professionnel)?',
+    education:
+        'education(?:al background)?|academic (?:background|history)|studies|schooling|schools?|qualifications|training|ausbildung|studium|bildung|schulbildung|bildungsweg|akademische ausbildung|ausbildung und studium|aus- und (?:weiter|fort)bildung|studium und ausbildung|educación|formación(?: académica)?|estudios|formation|études|diplômes',
+    skills: '(?:technical|key|core|professional|other|additional|computer|clinical|soft)?\\s*(?:skills|competenc(?:ies|es)|expertise|strengths|abilities|proficiencies)|top skills|tools|technologies|software|tech stack|areas of expertise|kenntnisse|fähigkeiten|kompetenzen|fachkenntnisse|edv-kenntnisse|it-kenntnisse|stärken|habilidades|aptitudes|competencias|herramientas|conocimientos|compétences|outils',
+    languages: 'languages?|sprachen|sprachkenntnisse|idiomas|lenguas|langues',
+    certs: '(?:professional )?(?:certifications?|certificates?|licen[sc]es?|credentials|licensure|certs)|zertifikate|zertifizierungen|weiterbildung(?:en)?|fortbildung(?:en)?|certificados|certificaciones|cursos|certifications',
+    about: '(?:professional |career |personal )?(?:summary|profile|objective|statement)|about(?: me)?|overview|introduction|perfil(?: profesional)?|sobre mí|resumen|extracto|profil|über mich|kurzprofil|à propos|résumé',
+    other: 'references?|interests?|hobbies|volunteer(?:ing| work| experience)?|community(?: service)?|projects?|publications?|contact(?: details| information)?|details|activities|(?:leadership|clubs|activities)|memberships?|affiliations?|awards?|honou?rs|achievements|referenzen|interessen|persönliche daten|persönliches|kontakt|ehrenamt|contacto|datos (?:personales|de contacto)|intereses|referencias|voluntariado|proyectos|links|centres d.intérêt|contact|(?:persönliche )?angaben|hobbys?|centres d.intérêt',
+};
+export const JOB =
+    /\b(?:manager|engineer|developer|designer|teacher|editor|assistant|director|officer|specialist|analyst|consultant|nurse|chef|cook|driver|clerk|technician|electrician|plumber|carpenter|accountant|bookkeeper|administrator|coordinator|supervisor|lead|leader|head|intern|trainee|apprentice|photographer|writer|representative|associate|agent|advisor|adviser|therapist|hygienist|dentist|doctor|physician|surgeon|pharmacist|librarian|instructor|professor|lecturer|tutor|researcher|scientist|programmer|architect|artist|barista|waiter|waitress|server|cashier|receptionist|secretary|mechanic|operator|foreman|journeyman|worker|picker|packer|loader|sales\w*|marketer|strategist|planner|producer|owner|founder|partner|president|vice president|ceo|cto|cfo|auditor|controller|buyer|merchandiser|recruiter|paralegal|lawyer|attorney|baker|gardener|nanny|caregiver|coach|trainer|volunteer|counselor|inspector|estimator|copywriter|illustrator|animator|sous|staff|leiter(?:in)?|mitarbeiter(?:in)?|assistent(?:in)?|buchhalter(?:in)?|sachbearbeiter(?:in)?|entwickler(?:in)?|lehrer(?:in)?|praktikant(?:in)?|verkäufer(?:in)?|berater(?:in)?|referent(?:in)?|kauffrau|kaufmann|fachkraft|auszubildende[r]?|diseñador[a]?|director[a]?|gerente|asistente|profesor[a]?|ingenier[oa]|desarrollador[a]?|becari[oa]|coordinador[a]?|técnic[oa]|responsable|jef[ea]|ilustrador[a]?|encargad[oa]|développeu(?:r|se)|ingénieure?|chargée? de|traduct(?:eur|rice)|rédact(?:eur|rice)|vendeu(?:r|se)|caissi(?:er|ère)|infirmi(?:er|ère)|\w*therapeut(?:in)?|\w*leitung|violin|viola|cello|porter|barber|stylist|cleaner|guard|professeure?|stagiaire)\b/iu;
+export const ORG =
+    /\b(?:inc|llc|ltd|co|corp|corporation|company|group|gmbh|ag|kg|ohg|e\.?v|s\.?a|s\.?l|sarl|plc|university|college|school|academy|institute|hospital|clinic|center|centre|studios?|labs?|agency|partners|restaurant|bistro|café|cafe|kitchen|grill|hotel|bakery|bank|credit union|logistics|warehouse|supply|electric|systems|solutions|software|media|press|review|ledger|gallery|museum|district|county|city of|services|associates|dental|medical|health|care|foods|market|store|library|foundation|society|church|agencia|estudio|editorial|imprenta|universidad|escuela|instituto|klinik|schule|hochschule|universität|steuerbüro|kanzlei|verlag|werke|bros|brothers|& sons|works|industries|technologies|manufacturing|construction|contractors|trucking|haul|feed|barbershop|salon|cuts|insurance|inn|players|orchestra|tiers|éditions|agence|praxis|zentrum)\b\.?/iu;
+export const DEGREE =
+    /\b(?:bachelor\w*|master\w*|b\.?\s?a\b|b\.?\s?s\.?(?:c|n)?\b|m\.?\s?a\b|m\.?\s?s\.?c?\b|mba|ph\.?d|doctor\w*|associate|diploma|diplom\w*|degree|certificate|minor|major|abitur|fachabitur|ausbildung|lehre|studium|mittlere reife|geprüfte[rn]?|\w*prüfung|matura|brevet|bts|dut|maîtrise|licence|grado|licenciatura|máster|técnico superior|ciclo formativo|bachillerato|ged|a\.?a\.?s?\b|a-levels|apprenticeship|programs?|courses?|licence|baccalauréat|steuerfachangestellte\w*|kaufmann|kauffrau)\b/iu;
+export const SCHOOL =
+    /(?:universit|college|school|academy|institut|hochschule|schule\b|kolleg|escuela|academia|conservator|lycée|gymnasium|berufs\w*schule|akademie|training center|faculté|kunsthochschule|polytechnic|seminary|école)/iu;
+export const TONGUES =
+    'english,englisch,inglés,anglais,german,deutsch,alemán,allemand,spanish,spanisch,español,castellano,espagnol,french,französisch,francés,français,italian,italienisch,italiano,italien,portuguese,portugiesisch,portugués,portugais,dutch,niederländisch,neerlandés,polish,polnisch,polaco,russian,russisch,ruso,ukrainian,ukrainisch,ucraniano,turkish,türkisch,turco,arabic,arabisch,árabe,hebrew,hebräisch,hindi,urdu,bengali,punjabi,tamil,telugu,gujarati,marathi,mandarin,cantonese,chinese,chinesisch,chino,japanese,japanisch,japonés,korean,koreanisch,coreano,vietnamese,vietnamesisch,tagalog,filipino,thai,indonesian,malay,swahili,yoruba,igbo,hausa,amharic,somali,greek,griechisch,griego,czech,tschechisch,checo,slovak,hungarian,ungarisch,romanian,rumänisch,rumano,bulgarian,serbian,croatian,bosnian,swedish,schwedisch,sueco,norwegian,danish,finnish,catalan,catalán,katalanisch,valenciano,euskera,basque,basco,gallego,galician,welsh,irish,gaelic,latin,latein,persian,farsi,american sign language,asl,sign language,haitian creole,creole'.split(
+        ',',
+    );
+export function levelOf(s) {
+    s = (s || '').toLowerCase();
+    const m = s.match(/\b([abc][12])\b/i);
+    if (m) return { level: m[1].toUpperCase() };
+    const T = [
+        [/nativ|mother tongue|muttersprach|matern|bilingu|first language/, 'native'],
+        [/full professional|fluen|fließend|fluid|verhandlungssicher|courant|proficient|avanzad|advanced|sehr gut/, 'C1'],
+        [/professional working|gut\b|good|upper|business/, 'B2'],
+        [/limited working|conversation|intermediate|intermedi|konversation|working knowledge|medio/, 'B1'],
+        [/elementary|basic|grundkennt|beginner|básic|notions|débutant|schulkennt/, 'A2'],
+    ];
+    for (const [r, l] of T) if (r.test(s)) return l === 'native' ? { level: l } : { level: l, guess: s.trim() };
+    return { level: null, guess: s.trim() };
+}

@@ -17,6 +17,8 @@ final class Draw
         public readonly bool $first = false,
         /** Before every path: where a block inside another keeps its words. */
         private readonly string $in = '',
+        /** A small line above its heading. */
+        public readonly string $above = '',
     ) {}
 
     /** For a block inside this one. */
@@ -38,8 +40,9 @@ final class Draw
             return new HtmlString('');
         }
         $h = $this->main ? 'h1' : 'h2';
+        $above = $path === 'heading' && $this->above !== '' ? '<p class="pb-above">'.e($this->above).'</p>' : '';
 
-        return new HtmlString("<{$h} class=\"".e($class).'" style="--n:'.self::longest($words).'"'.$this->ed($path, __('forumwright::pages.hint_heading')).'>'.nl2br(e($words), false)."</{$h}>");
+        return new HtmlString("{$above}<{$h} class=\"".e($class).'" style="--n:'.self::longest($words).'"'.$this->ed($path, __('forumwright::pages.hint_heading')).'>'.nl2br(e($words), false)."</{$h}>");
     }
 
     /**
@@ -59,7 +62,28 @@ final class Draw
 
     public function line(string $words, string $class = 'pb-lead', string $path = 'line'): HtmlString
     {
-        return new HtmlString($words === '' && ! $this->editing ? '' : '<p class="'.e($class).'"'.$this->ed($path, __('forumwright::pages.hint_line')).'>'.nl2br(e($words), false).'</p>');
+        return new HtmlString($words === '' && ! $this->editing ? '' : '<p class="'.e($class).'"'.$this->ed($path, __('forumwright::pages.hint_line')).'>'.self::marked($words).'</p>');
+    }
+
+    /** Plain words with three small marks: **bold**, ==New== for a small gold mark, and [words](address) for a link. Everything else is only text. */
+    public static function marked(string $words): HtmlString
+    {
+        $html = self::linked(nl2br(e($words), false));
+        if (str_contains($html, '**') || str_contains($html, '==')) { // between tags only, so an address is never touched and no tag is cut in two
+            $html = implode('', array_map(fn (string $s): string => str_starts_with($s, '<') ? $s : preg_replace(['/\*\*(?=\S)([^*]{1,200})(?<=\S)\*\*/u', '/(?<!=)==(?=[^\s=])([^=]{1,20})(?<=\S)==(?!=)/u'], ['<b>$1</b>', '<em class="pb-gold">$1</em>'], $s) ?? $s, preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$html]));
+        }
+
+        return new HtmlString($html);
+    }
+
+    /** [words](address) becomes a link, in words that are escaped already. An address that isn't allowed leaves only the words. */
+    private static function linked(string $html): string
+    {
+        return ! str_contains($html, '](') ? $html : (string) preg_replace_callback('/\[([^\[\]]{1,160})\]\(([^()\s]{1,500})\)/', function (array $m): string {
+            $href = Link::href(Link::clean(html_entity_decode($m[2], ENT_QUOTES | ENT_HTML5)));
+
+            return $href === '' ? $m[1] : '<a href="'.e($href).'"'.(Link::outside($href) ? ' target="_blank" rel="noopener"' : '').'>'.$m[1].'</a>';
+        }, $html);
     }
 
     /** @param array{label?: string, to?: string}|null $button */

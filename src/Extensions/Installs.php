@@ -11,6 +11,7 @@ use Forumwright\Update\Updater;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\Query\Builder as Rows;
 use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -73,7 +74,7 @@ final class Installs
                 throw new Refused($package.' is installed already.');
             }
 
-            return ['phase' => 'resolve', 'require' => [$package => $constraint] + $require, 'only' => [$package], 'enable' => [...$this->on(), ...($turnOn ? [Sets::idFor($package)] : [])]];
+            return ['phase' => 'resolve', 'require' => [$package => $constraint] + $require, 'only' => [$package], 'enable' => array_values(array_unique([...$this->on(), ...($turnOn ? [Sets::idFor($package)] : [])]))]; // it may be on from a folder
         });
     }
 
@@ -152,12 +153,13 @@ final class Installs
     public function turnOff(string $id, string $where = ''): void
     {
         $was = in_array($id, $this->manager->enabledIds(), true);
+        $cached = $this->forgetRoutes(); // first: once it's off, a cached address of its own leads nowhere (an error 500)
         $this->manager->disable($id);
         if ($was) {
             $me = auth()->user();
             $this->log->record($me instanceof User ? $me : null, 'extension.turn-off', details: ['changed' => [['name' => $this->nameOf($id)]]] + ($where === '' ? [] : ['message' => $where]));
         }
-        if ($this->forgetRoutes()) {
+        if ($cached) {
             $this->cacheRoutes();
         }
         $this->restartWorkers();
@@ -491,7 +493,7 @@ final class Installs
     {
         $this->allRunning($job);
         $pending = $this->pending($job);
-        $erase = is_string($job['erase'] ?? null) ? ($this->data()[$job['erase']] ?? null) : null;
+        $erase = is_string($job['erase'] ?? null) ? ($this->data()[$job['erase']] ?? ($this->told($job['erase'])->exists() ? ['tables' => [], 'columns' => [], 'migrations' => []] : null)) : null;
         Sets::rememberPointer();
         if ($pending !== [] || $erase !== null) {
             $job['down'] = ! $this->app->isDownForMaintenance(); // the owner's own maintenance stays theirs to end
@@ -512,6 +514,7 @@ final class Installs
             if ($erase !== null) {
                 Structure::drop(['tables' => $erase['tables'], 'columns' => $erase['columns']], $shape);
                 DB::table('migrations')->whereIn('migration', $erase['migrations'])->delete();
+                $this->told($job['erase'])->delete();
                 $this->settings->set(self::DATA_KEY, array_diff_key($this->data(), [$job['erase'] => 1]));
                 Remembered::wake($job['erase']);
             }
@@ -525,6 +528,12 @@ final class Installs
         $this->settings->set(ExtensionManager::FAILED_KEY, array_diff_key($this->manager->failures(), array_flip($job['enable'])));
 
         return $job;
+    }
+
+    /** The notifications an extension told members (Notifications\Tell). */
+    private function told(string $id): Rows
+    {
+        return DB::table('member_notifications')->where('kind', 'like', addcslashes($id, '\\%_').'.%');
     }
 
     /**

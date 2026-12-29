@@ -63,10 +63,19 @@ final class MembersResource extends Resource
         return $n > 0 ? (string) $n : null;
     }
 
+    /**
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    private static function whoWaits(Builder $query, bool $yes): Builder
+    {
+        return $yes ? $query->waiting() : $query->whereNot(fn (Builder $q) => $q->waiting());
+    }
+
     /** Members waiting for a moderator's yes. */
     public static function waiting(): int
     {
-        return User::query()->whereNotNull('awaiting_approval_at')->whereNull('anonymized_at')->count();
+        return User::query()->waiting()->count();
     }
 
     public static function getNavigationBadgeColor(): string
@@ -115,8 +124,8 @@ final class MembersResource extends Resource
                         default => $query,
                     }),
                 TernaryFilter::make('awaiting')->label('Needs approval')->queries(
-                    true: fn (Builder $query) => $query->whereNotNull('awaiting_approval_at'),
-                    false: fn (Builder $query) => $query->whereNull('awaiting_approval_at'),
+                    true: fn (Builder $query) => self::whoWaits($query, true),
+                    false: fn (Builder $query) => self::whoWaits($query, false),
                 ),
                 TernaryFilter::make('suspended')->queries(
                     true: fn (Builder $query) => $query->whereNotNull('suspended_at'),
@@ -125,7 +134,7 @@ final class MembersResource extends Resource
             ])
             ->recordActions([
                 Action::make('approve')->label('Approve')->icon(Heroicon::OutlinedCheckBadge)->color('success')->button()
-                    ->visible(fn (User $u) => $u->awaiting_approval_at !== null && self::mayActOn($u))
+                    ->visible(fn (User $u) => $u->isWaiting() && self::mayActOn($u))
                     ->action(function (User $u) {
                         app(Approvals::class)->approve(self::me(), $u);
                         Notification::make()->title("@{$u->handle} is approved.")->success()->send();
@@ -198,7 +207,7 @@ final class MembersResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     BulkAction::make('approve_many')->label('Approve')->icon(Heroicon::OutlinedCheckBadge)->requiresConfirmation()
-                        ->action(fn (Collection $users) => self::each($users, fn (User $u) => $u->awaiting_approval_at && app(Approvals::class)->approve(self::me(), $u))),
+                        ->action(fn (Collection $users) => self::each($users->filter->isWaiting(), fn (User $u) => app(Approvals::class)->approve(self::me(), $u), 'forumwright::moderation.let_in')),
                     BulkAction::make('give_role_many')->label('Give a role')->icon(Heroicon::OutlinedPlusCircle)
                         ->schema([Select::make('role')->label('Role')->required()->options(fn () => self::grantableRoles(null)->pluck('name', 'id')->all())])
                         ->action(function (Collection $users, array $data) {
@@ -306,7 +315,7 @@ final class MembersResource extends Resource
      *
      * @param  Collection<int, User>  $users
      */
-    private static function each(Collection $users, \Closure $do): void
+    private static function each(Collection $users, \Closure $do, ?string $said = null): void
     {
         $done = 0;
         $skipped = 0;
@@ -323,6 +332,9 @@ final class MembersResource extends Resource
                 $skipped++;
             }
         }
-        Notification::make()->title($done.' done'.($skipped ? ", {$skipped} skipped (at or above your role)" : '').'.')->success()->send();
+        $title = $said !== null && $done > 0
+            ? trans_choice($said, $done).($skipped ? " {$skipped} skipped (at or above your role)." : '')
+            : $done.' done'.($skipped ? ", {$skipped} skipped (at or above your role)" : '').'.';
+        Notification::make()->title($title)->success()->send();
     }
 }

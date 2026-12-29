@@ -2,6 +2,7 @@
 
 namespace Forumwright\Federation;
 
+use Forumwright\Door\Door;
 use Forumwright\Networks\Networks;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -47,7 +48,12 @@ final class RecallPosts implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
     }
 
-    public function handle(Publisher $publisher, BlueskyAnswers $answers, Fed $fed): void
+    public function handle(Publisher $publisher, BlueskyAnswers $answers, Fed $fed, Door $door): void
+    {
+        $door->aboutCopies(fn () => $this->recall($publisher, $answers, $fed));
+    }
+
+    private function recall(Publisher $publisher, BlueskyAnswers $answers, Fed $fed): void
     {
         if ($fed->enabled() && ($wait = $this->look ? $answers->recall() : $answers->askToDelete()) !== null) {
             self::dispatch(false)->delay(now()->addSeconds($wait));

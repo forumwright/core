@@ -5,12 +5,15 @@ namespace Forumwright;
 use Forumwright\Errors\ErrorPage;
 use Forumwright\Errors\Number;
 use Forumwright\Extensions\ExtensionManager;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
 /**
@@ -37,6 +40,10 @@ final class Site
                 $exceptions->report(function (Throwable $e): void {
                     ExtensionManager::brokeTheStart($e);
                 });
+                // As JSON, something that isn't there answers like something that's closed to them (abort(404)): not with the name of
+                // a model and a number, which would tell the two apart.
+                $exceptions->render(fn (NotFoundHttpException $e, Request $request) => $e->getPrevious() instanceof ModelNotFoundException && ($request->is('api/*') || $request->expectsJson())
+                    ? new JsonResponse(['message' => ''], 404) : null);
                 $exceptions->render(fn (Throwable $e, Request $request) => ErrorPage::answer($e, $request));
                 HtmlErrorRenderer::setTemplate(Forumwright::path('resources/errors/last.php'));
             })->create();

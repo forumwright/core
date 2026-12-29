@@ -5,6 +5,7 @@ namespace Forumwright\Http\Controllers;
 use Forumwright\Content\RichText;
 use Forumwright\Courses\Courses;
 use Forumwright\Courses\Video;
+use Forumwright\Door\Door;
 use Forumwright\Errors\NotHere;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Groups\Posting;
@@ -63,6 +64,9 @@ final class CourseController
         $editor = $courses->canEdit($viewer, $course);
         $access = $courses->hasAccess($viewer, $course, $enrollment);
         $outline = $courses->outline($viewer, $course, $enrollment, $editor);
+        if ($viewer && $access) {
+            $courses->finish($viewer, $course, $enrollment, $outline);
+        }
         $resume = $enrollment?->last_lesson_id ? $outline['modules']->flatMap->lessons->firstWhere('id', $enrollment->last_lesson_id) : null;
 
         $instructors = $this->instructors($course);
@@ -76,7 +80,8 @@ final class CourseController
             'outline' => $outline, 'resume' => $resume ?? $outline['next'], 'canEnroll' => ! $access && $courses->canEnroll($viewer, $course, $enrollment), 'sellable' => Courses::canSell(),
             'instructors' => $instructors, 'talk' => $this->recentQuestions($course, $access || $editor),
             'stats' => $viewer && $enrollment ? $this->stats($viewer, $course) : ['watched' => '0', 'streak' => 0],
-            'accessGroup' => $course->access_group_id ? $course->accessGroup()->first(['id', 'slug', 'name', 'color', 'paid_amount', 'paid_currency', 'paid_interval']) : null,
+            // A stranger isn't told what groups there are.
+            'accessGroup' => $course->access_group_id && ! app(Door::class)->outside() ? $course->accessGroup()->first() : null,
         ]);
     }
 
@@ -98,13 +103,14 @@ final class CourseController
         }
         if ($viewer && $access) {
             $courses->seen($viewer, $course, $l);
+            $courses->finish($viewer, $course, $enrollment, $outline);
         }
         // Previous and next among the lessons this student may open, in outline order.
         $flat = $outline['modules']->flatMap(fn ($m) => $m->lessons->filter(fn ($x) => $editor || $x->isPublished())->map(fn ($x) => [$x, $outline['state'][$m->id]['open']]))->values();
         $at = $flat->search(fn ($pair) => $pair[0]->id === $l->id);
         $prev = $at > 0 ? $flat[$at - 1][0] : null;
         $nextPair = $at !== false ? $flat->get($at + 1) : null;
-        $thread = $l->post_id ? Post::query()->with(['author:id,handle,display_name,avatar_path', 'group'])->find($l->post_id) : null;
+        $thread = $l->post_id ? Post::query()->with(['author:id,handle,display_name,avatar_path,trust_level', 'group'])->find($l->post_id) : null;
         $threadData = $thread && ($access || $editor)
             ? $this->threadData($request, $thread, $posts, $viewer, $posts->canModerate($viewer, $thread))
             : null;
@@ -278,7 +284,7 @@ final class CourseController
         }
 
         $lately = Reply::query()->whereIn('post_id', $threads->keys()->all())->whereNull('hidden_at')->orderByDesc('created_at')->orderByDesc('id')->limit(3)
-            ->with('author:id,handle,display_name,avatar_path')->get()->each(fn ($r) => $r->setAttribute('lesson_title', $threads[$r->post_id] ?? ''));
+            ->with('author:id,handle,display_name,avatar_path,trust_level')->get()->each(fn ($r) => $r->setAttribute('lesson_title', $threads[$r->post_id] ?? ''));
         app(Names::class)->expect($lately->pluck('author'));
 
         return $lately;

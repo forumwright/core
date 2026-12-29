@@ -1,7 +1,7 @@
 {{-- Actions on a post or reply: plain POST forms, so they work without JavaScript. --}}
 @php $act = $post->actUrl(); $isReply = isset($reply); $subject = $isReply ? $reply : $post; @endphp
 <details class="relative" x-data x-on:click.outside="$el.removeAttribute('open')">
-    <summary class="list-none cursor-pointer rounded-full px-2.5 py-1 text-sm font-semibold text-fw-muted hover:bg-fw-bg hover:text-fw-text" aria-label="{{ __('forumwright::members.more') }}">···</summary>
+    <summary class="list-none cursor-pointer rounded-full px-1 py-1 text-sm font-semibold text-fw-muted hover:bg-fw-bg hover:text-fw-text" aria-label="{{ __('forumwright::members.more') }}"><x-fw::icon name="more" :size="20" class="inline-block align-middle" /></summary>
     <div class="fw-card absolute end-0 z-30 mt-1 flex w-60 flex-col p-1.5 shadow-xl">
         @if ($canModerate)
             @if (! $isReply)
@@ -20,6 +20,19 @@
         @endif
         @if ($viewer && (($canEditOwn && $subject->user_id === $viewer->id && ! $subject->hidden_at && ! $post->locked_at) || $canModerate) && $subject->hidden_reason !== 'deleted by author')
             <a href="{{ $post->url() }}?edit={{ $isReply ? 'r'.$reply->id : 'p' }}#{{ $isReply ? 'r'.$reply->id : 'post' }}" class="w-full rounded-lg px-3 py-2 text-start font-semibold text-fw-text no-underline hover:bg-fw-bg">{{ __('forumwright::groups.edit') }}</a>
+        @endif
+        @if ($canModerate && ! $subject->hidden_at && $viewer?->can('moderate.posts'))
+            @php $rowSites = app(\Forumwright\Embeds\Embeds::class)->sites($subject); $rowId = 'never-'.($isReply ? 'r'.$reply->id : 'p'); @endphp
+            @if ($rowSites !== [])
+                <form method="POST" action="{{ route('forumwright.embeds.never') }}" data-fw-confirm="{{ __('forumwright::embeds.never_confirm') }}" data-fw-confirm-ok="{{ __('forumwright::embeds.never_ok') }}">@csrf
+                    @if (count($rowSites) === 1)
+                        <input type="hidden" name="site" value="{{ $rowSites[0] }}"><button class="w-full rounded-lg px-3 py-2 text-start font-semibold text-fw-text wrap-anywhere hover:bg-fw-bg">{{ __('forumwright::embeds.never', ['site' => $rowSites[0]]) }}</button>
+                    @else
+                        <label class="block px-3 pt-2 text-xs font-semibold text-fw-muted" for="{{ $rowId }}">{{ __('forumwright::embeds.never', ['site' => '…']) }}</label>
+                        <span class="flex items-center gap-1.5 p-1.5"><select id="{{ $rowId }}" name="site" class="fw-input min-w-0 !py-1.5 text-sm">@foreach ($rowSites as $rowSite)<option>{{ $rowSite }}</option>@endforeach</select><button class="fw-btn fw-btn-quiet !min-h-9 shrink-0">{{ __('forumwright::embeds.never_do') }}</button></span>
+                    @endif
+                </form>
+            @endif
         @endif
         <x-forumwright::slot name="thread.tools" :post="$post" :reply="$isReply ? $reply : null" :viewer="$viewer" :moderate="$canModerate" />
         {{-- Mute: the thread (on the post), or the person (on someone else's reply). --}}

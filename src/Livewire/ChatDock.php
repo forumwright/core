@@ -2,6 +2,7 @@
 
 namespace Forumwright\Livewire;
 
+use Forumwright\Embeds\Embeds;
 use Forumwright\Members\Connections;
 use Forumwright\Messaging\Messenger;
 use Forumwright\Models\ConnectionLabel;
@@ -196,8 +197,8 @@ final class ChatDock extends Component
 
             return;
         }
-        if ($picture !== null && (! str_starts_with((string) $picture->getMimeType(), 'image/') || $picture->getSize() > 8192 * 1024)) {
-            $this->problems[$key] = __('forumwright::messages.picture_invalid');
+        if ($picture !== null && (! ($is = str_starts_with((string) $picture->getMimeType(), 'image/')) || $picture->getSize() > 8192 * 1024)) {
+            $this->problems[$key] = __($is ? 'forumwright::members.picture_too_large' : 'forumwright::messages.picture_invalid');
 
             return;
         }
@@ -329,6 +330,7 @@ final class ChatDock extends Component
             $unread = false;
             $typing = $messenger->typingNames($c, $others);
             $seen = $messenger->seenBy($me, $c, $others);
+            app(Embeds::class)->primeMessages($thread);
         }
         $link = $first instanceof User && $connections->enabled() ? $connections->between($me, $first) : null;
 
@@ -374,7 +376,7 @@ final class ChatDock extends Component
         $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
         $mine = $connections->enabled() ? $connections->connectedIds($me) : [];
         $found = User::query()->active()->people()->fromHere()->arrived()->where('id', '!=', $me->id)
-            ->where(fn ($q) => $q->where('handle', 'like', mb_strtolower($like))->orWhere('display_name', 'like', $like))
+            ->where(fn ($q) => $q->whereLike('handle', mb_strtolower($like))->orWhereLike('display_name', $like))
             ->orderBy('handle')->limit(12)->get(['id', 'handle', 'display_name', 'avatar_path']);
 
         return $found->sortBy(fn (User $u) => in_array($u->id, $mine, true) ? 0 : 1)->take(6)->values();

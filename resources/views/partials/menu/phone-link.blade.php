@@ -1,0 +1,1 @@
+<x-fw::menu-link :href="$item['url']" :icon="$item['icon']" :active="$item['active']" :class="isset($item['button']) ? 'fw-phone-button' : ''" :target="($item['tab'] ?? false) ? '_blank' : null" :rel="($item['tab'] ?? false) ? 'noopener' : null">{{ $item['label'] }}@include('forumwright::partials.menu.tab', ['item' => $item])</x-fw::menu-link>

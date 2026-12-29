@@ -1,7 +1,7 @@
 @php
     $author = $post->author;
     // Every link preview on the page in one query.
-    app(\Forumwright\Links\LinkPreviews::class)->prime(collect([$post->body])->merge(collect($top ?? [])->pluck('body'))->merge(collect($children ?? [])->flatten()->pluck('body')));
+    app(\Forumwright\Embeds\Embeds::class)->prime(collect([$post->body])->merge(collect($top ?? [])->pluck('body'))->merge(collect($children ?? [])->flatten()->pluck('body')));
     $headline = $post->title ?: \Illuminate\Support\Str::limit(\Forumwright\Content\RichText::plain($post->body), 80);
     $hidden = $post->hidden_at !== null;
     // Where it lives: its group, or (a discussion) its main tag.
@@ -76,7 +76,8 @@
                     @if ($author)@include($post->via ? 'forumwright::networks.avatar' : 'forumwright::partials.avatar', ['user' => $author, 'size' => 42, 'via' => $post->via])@endif
                     <div class="min-w-0">
                         <p class="font-bold text-fw-text">@if ($author && $post->via)<a href="{{ $post->url() }}?person={{ $author->id }}#person" rel="nofollow" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $author->display_name }}</a> @include('forumwright::networks.from', ['via' => $post->via])@elseif ($author){{ \Forumwright\View\Names::open($author) }}<a href="{{ route('forumwright.profile', $author->handle) }}" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $author->display_name }}</a>{{ \Forumwright\View\Names::beside($author) }} <span class="font-medium text-fw-muted"><bdi dir="ltr">{{ '@'.$author->handle }}</bdi></span>@else{{ __('forumwright::members.deleted_member') }}@endif</p>
-                        <p class="text-[13px] text-fw-muted"><time datetime="{{ $post->created_at?->toIso8601String() }}">{{ $post->created_at?->diffForHumans() }}</time>@if ($post->editedThere()) · {{ __('forumwright::networks.edited_there', ['when' => $post->edited_at->diffForHumans()]) }}@elseif ($post->edited_at) · {{ __('forumwright::groups.edited') }}@endif@if ($post->by_email && ! $hidden) @include('forumwright::posts.partials.by-email')@endif</p>
+                        <p class="text-[13px] text-fw-muted"><time datetime="{{ $post->created_at?->toIso8601String() }}">{{ $post->created_at?->diffForHumans() }}</time>@if ($post->editedThere()) · {{ __('forumwright::networks.edited_there', ['when' => $post->edited_at->diffForHumans()]) }}@elseif ($post->edited_at) · {{ __('forumwright::groups.edited') }}@endif
+@if ($post->by_email && ! $hidden) @include('forumwright::posts.partials.by-email')@endif</p>
                     </div>
                 </div>
                 @if ($post->hidden_reason === \Forumwright\Moderation\ModQueue::HELD)
@@ -87,9 +88,8 @@
                 @if (request('edit') === 'p' && $viewer && (($canEditOwn && $post->user_id === $viewer->id && ! $hidden && ! $post->locked_at) || $canModerate))
                     @include('forumwright::posts.partials.edit-form')
                 @elseif (! $hidden || $canModerate || ($post->hidden_reason === \Forumwright\Moderation\ModQueue::HELD && $viewer?->id === $post->user_id))
-                    <div class="fw-prose mt-3.5 text-[17px] leading-relaxed text-fw-text" data-fw-words="post-{{ $post->id }}">{{ \Forumwright\Content\RichText::render($post->body) }}</div>
+                    <div class="fw-prose mt-3.5 text-[17px] leading-relaxed text-fw-text" data-fw-words="post-{{ $post->id }}">{{ app(\Forumwright\Embeds\Embeds::class)->body($post->body, by: $post) }}</div>
                     @if ($post->has_poll && ($poll = \Forumwright\Models\Poll::query()->with(['options', 'post'])->where('post_id', $post->id)->first()))@include('forumwright::polls.card', ['poll' => $poll])@endif
-                    @include('forumwright::links.card', ['body' => $post->body])
                     @if ($post->images->isNotEmpty())
                         <div class="mt-4 grid gap-2 {{ $post->images->count() === 1 ? 'grid-cols-1' : 'grid-cols-2' }}">
                             @foreach ($post->images as $img)

@@ -3,8 +3,11 @@
 namespace Forumwright\Models;
 
 use Forumwright\Access\HasPermissionScope;
+use Forumwright\Groups\GoneGroups;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -30,9 +33,11 @@ use Illuminate\Support\Facades\Storage;
  * @property string $visibility public | private
  * @property string|null $join_question
  * @property int|null $created_by
+ * @property bool $members_invite every member may invite others, by name
  * @property int $members_count
  * @property int $posts_count
  * @property Carbon|null $last_post_at
+ * @property Carbon|null $deleting_at it's gone for everyone; what was in it is still being deleted (GroupRemoval)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -42,13 +47,37 @@ class Group extends Model implements HasPermissionScope
 
     public const PRIVATE = 'private';
 
+    /** Nothing finds one on its way out but who asks for it by name (withoutGlobalScope). Its posts still know it, and GroupAccess says no. */
+    public const GOING = 'going';
+
+    protected static function booted(): void
+    {
+        self::addGlobalScope(self::GOING, fn (Builder $q) => $q->whereNull($q->qualifyColumn('deleting_at')));
+    }
+
+    public function isGoing(): bool
+    {
+        return ($this->attributes['deleting_at'] ?? null) !== null;
+    }
+
+    /** An old link to one that was deleted says so, if everyone could read it. */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $group = parent::resolveRouteBinding($value, $field);
+        if ($group === null && GoneGroups::wasPublicAt((string) $value)) {
+            throw new HttpResponseException(response()->view('forumwright::groups.gone', status: 410));
+        }
+
+        return $group;
+    }
+
     protected $fillable = ['slug', 'name', 'tagline', 'about', 'rules', 'category', 'color', 'visibility', 'join_question', 'created_by'];
 
-    protected $attributes = ['color' => '#1e3a8a', 'visibility' => 'public', 'members_count' => 0, 'posts_count' => 0];
+    protected $attributes = ['color' => '#1e3a8a', 'visibility' => 'public', 'members_invite' => false, 'members_count' => 0, 'posts_count' => 0];
 
     protected function casts(): array
     {
-        return ['members_count' => 'integer', 'posts_count' => 'integer', 'last_post_at' => 'datetime'];
+        return ['members_invite' => 'boolean', 'members_count' => 'integer', 'posts_count' => 'integer', 'last_post_at' => 'datetime', 'deleting_at' => 'datetime'];
     }
 
     public function getRouteKeyName(): string

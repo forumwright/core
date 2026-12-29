@@ -10,12 +10,16 @@ use Forumwright\Access\HasPermissionScope;
 use Forumwright\Access\PasswordGuesses;
 use Forumwright\Access\PermissionRegistry;
 use Forumwright\Access\RoleEditor;
+use Forumwright\Access\RulesChanged;
 use Forumwright\Access\StaffOnly;
+use Forumwright\Access\TellLetIn;
 use Forumwright\Access\TrustLevels;
 use Forumwright\Admin\AdminRegistry;
+use Forumwright\Admin\Bands;
 use Forumwright\Admin\ByEmail;
 use Forumwright\Admin\Navigation;
 use Forumwright\Admin\News;
+use Forumwright\Admin\SharePicture;
 use Forumwright\Admin\Widgets\SiteOverview;
 use Forumwright\App\ServiceWorker;
 use Forumwright\Audit\OldLines;
@@ -31,6 +35,18 @@ use Forumwright\Console\Restore;
 use Forumwright\Console\SendDigests;
 use Forumwright\Content\InlineImages;
 use Forumwright\Courses\CourseRemoval;
+use Forumwright\Courses\OldCovers;
+use Forumwright\Door\Door;
+use Forumwright\Door\Lock;
+use Forumwright\Door\NewAddresses;
+use Forumwright\Door\Nowhere;
+use Forumwright\Door\Opening;
+use Forumwright\Door\Openings;
+use Forumwright\Door\PublicFiles;
+use Forumwright\Door\TellMembers;
+use Forumwright\Embeds\Embeds;
+use Forumwright\Embeds\Places;
+use Forumwright\Errors\ErrorPage;
 use Forumwright\Extensions\ExtensionManager;
 use Forumwright\Extensions\Installs;
 use Forumwright\Extensions\Job;
@@ -46,15 +62,20 @@ use Forumwright\Forum\TagAccess;
 use Forumwright\Forum\TagMoves;
 use Forumwright\Forum\TagPermissions;
 use Forumwright\Groups\GroupAccess;
+use Forumwright\Groups\GroupRemoval;
+use Forumwright\Groups\Invites;
 use Forumwright\Groups\JoinGates;
 use Forumwright\Groups\Posting;
+use Forumwright\Groups\Tabs;
 use Forumwright\Helper\Announced;
 use Forumwright\Helper\Helper;
 use Forumwright\Helper\Passage;
 use Forumwright\Helper\Privacy as HelperPrivacy;
 use Forumwright\Helper\Setup as HelperSetup;
+use Forumwright\Here\Hint;
 use Forumwright\Http\Middleware\IndexingHeader;
 use Forumwright\Http\Middleware\QuietSession;
+use Forumwright\Http\Middleware\SafeHeaders;
 use Forumwright\Http\Middleware\SafeModeCookie;
 use Forumwright\Http\Middleware\TouchLastSeen;
 use Forumwright\Http\Middleware\WaitForDatabase;
@@ -63,6 +84,7 @@ use Forumwright\Install\Folders;
 use Forumwright\Install\InstallController;
 use Forumwright\Install\Installer;
 use Forumwright\Install\SetupCode;
+use Forumwright\Joining\Answers as JoiningAnswers;
 use Forumwright\Knowledge\Articles;
 use Forumwright\Knowledge\ArticleSearch;
 use Forumwright\Knowledge\Sources;
@@ -70,7 +92,9 @@ use Forumwright\Links\LinkPreviews;
 use Forumwright\Live\Live;
 use Forumwright\Live\PulseExtras;
 use Forumwright\Livewire as Components;
+use Forumwright\Mail\AccountMail;
 use Forumwright\Mail\Delivery;
+use Forumwright\Mail\Faces;
 use Forumwright\Mail\Inbound\Receiver;
 use Forumwright\Mail\Mailers;
 use Forumwright\Mail\MailSetup;
@@ -85,6 +109,10 @@ use Forumwright\Members\Follows;
 use Forumwright\Members\Gifts\Gifts;
 use Forumwright\Members\Mutes;
 use Forumwright\Members\Payers;
+use Forumwright\Menu\GroupNames;
+use Forumwright\Menu\Menus;
+use Forumwright\Menu\Things;
+use Forumwright\Messaging\MessageKinds;
 use Forumwright\Models\Group;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
@@ -93,6 +121,7 @@ use Forumwright\Models\User;
 use Forumwright\Networks\Answers;
 use Forumwright\Networks\Networks;
 use Forumwright\Networks\Outsiders;
+use Forumwright\Notifications\Kinds;
 use Forumwright\Notifications\Notifier;
 use Forumwright\Pages\BlockRegistry;
 use Forumwright\Pages\Epoch;
@@ -102,6 +131,7 @@ use Forumwright\Pages\Renderer;
 use Forumwright\Privacy\CoreData;
 use Forumwright\Privacy\Erasures;
 use Forumwright\Privacy\PersonalData;
+use Forumwright\Profiles\ResumeDesigns;
 use Forumwright\Reactions\Reactions;
 use Forumwright\Search\ArticlesChanged;
 use Forumwright\Search\ArticleSource;
@@ -113,6 +143,7 @@ use Forumwright\Support\OpenFiles;
 use Forumwright\Support\Pro;
 use Forumwright\Support\Release;
 use Forumwright\Support\SiteAddress;
+use Forumwright\Support\SqliteConnection;
 use Forumwright\Support\WhenMade;
 use Forumwright\Update\FinishController;
 use Forumwright\Update\LastStep;
@@ -132,6 +163,8 @@ use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\FileBasedMaintenanceMode;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -141,15 +174,19 @@ use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\Channels\MailChannel;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\JobTimedOut;
+use Illuminate\Routing\Events\RouteMatched;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Session\SessionManager;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Cache;
@@ -177,8 +214,13 @@ final class ForumwrightServiceProvider extends ServiceProvider
         config(['view.paths' => [...(array) config('view.paths'), Forumwright::path('resources/site')]]); // the site's own error pages win over ours
         // The private folder (backups, attachments) never has a web address, whatever config/filesystems.php or a cached copy says.
         config(['filesystems.disks.local.serve' => false]);
+        config(['auth.passwords.'.Opening::BROKER => ['table' => 'opening_tokens', 'expire' => Opening::DAYS * 1440, 'throttle' => 0] + (array) config('auth.passwords.users', ['provider' => 'users'])]);
 
+        Connection::resolverFor('sqlite', fn (mixed $pdo, string $database, string $prefix, array $config): SqliteConnection => new SqliteConnection($pdo, $database, $prefix, $config));
         $this->app->scoped(LinkPreviews::class);
+        $this->app->scoped(ResumeDesigns::class);
+        $this->app->scoped(Embeds::class);
+        $this->app->singleton(Places::class);
         $this->app->scoped(Theme::class);
         $this->app->scoped(Mutes::class);
         $this->app->scoped(Reactions::class);
@@ -191,21 +233,27 @@ final class ForumwrightServiceProvider extends ServiceProvider
             return $networks;
         });
         $this->app->scoped(Answers::class);
+        $this->app->singleton(MessageKinds::class);
         $this->app->singleton(JoinGates::class);
         $this->app->singleton(Payers::class);
         $this->app->singleton(Gifts::class);
         $this->app->singleton(CourseRemoval::class);
+        $this->app->singleton(GroupRemoval::class);
         $this->app->scoped(Pro::class);
         $this->app->scoped(Watch::class);
         $this->app->singleton(ServiceWorker::class);
         $this->app->singleton(Settings::class, fn ($app) => new Settings($app['db']->connection()));
         $this->app->singleton(Slots::class, fn ($app) => new Slots($app['view'], $app['log']));
         $this->app->singleton(Names::class);
+        $this->app->singleton(Tabs::class);
+        $this->app->singleton(Bands::class);
+        $this->app->singleton(Kinds::class);
         $this->app->singleton(AdminRegistry::class);
         $this->app->singleton(MailSetup::class);
+        $this->app->scoped(Faces::class);
         $this->app->singleton(PersonalData::class);
         WhenMade::tell($this->app, PersonalData::class, fn (PersonalData $d) => $this->app->make(Remembered::class)->sayFor($d));
-        $this->app->extend(Markdown::class, fn (Markdown $m, $app) => new ReadableText($app->make('view'), $app['config']->get('mail.markdown', [])));
+        $this->app->extend(Markdown::class, fn (Markdown $m, $app) => new ReadableText($app->make('view'), ['paths' => [...(array) $app['config']->get('mail.markdown.paths', []), Forumwright::path('resources/views/mail-parts')]] + (array) $app['config']->get('mail.markdown', []))); // a site's own templates come first
         $this->app->singleton(Delivery::class, fn ($app) => new Delivery($app['db']->connection(), $app->make(Settings::class), $app->make(Repository::class)));
         $this->app->extend('mail.manager', fn ($manager, $app) => new Mailers($app));
         $this->app->singleton(PermissionRegistry::class);
@@ -218,9 +266,22 @@ final class ForumwrightServiceProvider extends ServiceProvider
         $this->app->singleton(Epoch::class);
         $this->app->scoped(Renderer::class);
         $this->app->scoped(Pages::class);
+        $this->app->scoped(Door::class);
+        $this->app->singleton(Openings::class);
+        $this->app->singleton(PublicFiles::class, function () {
+            $files = new PublicFiles;
+            foreach (['users' => 'avatar_path', 'groups' => 'banner_path', 'courses' => 'cover_path', 'dossier_entries' => 'image_path'] as $table => $column) {
+                $files->add($table, $column);
+            }
+            $files->add('users', 'banner_path');
+            $files->add('page_pictures', 'path', fn (object $p): array => array_map(fn (string $w): string => '-'.$w.'.'.$p->ext, explode(',', (string) $p->widths)));
+
+            return $files;
+        });
         $this->app->singleton(TrustLevels::class);
         $this->app->singleton(Approvals::class);
         $this->app->singleton(GroupAccess::class);
+        $this->app->scoped(GroupNames::class);
         $this->app->singleton(TagAccess::class);
         $this->app->singleton(Articles::class);
         $this->app->bind(ArticleSource::class, ArticleSearch::class);
@@ -261,6 +322,9 @@ final class ForumwrightServiceProvider extends ServiceProvider
                 $this->app->make(Kernel::class)->prependMiddleware(WaitForDatabase::class);
             }
         }
+        if ($this->app->bound(Kernel::class)) {
+            $this->app->make(Kernel::class)->prependMiddleware(SafeHeaders::class); // around everything, the setup and every error too
+        }
         // The longest article we take (ArticleText::MAX) is sent twice while someone writes, up to 18 bytes a character.
         if (is_int($most = config('livewire.payload.max_size'))) {
             config(['livewire.payload.max_size' => max($most, 4 * 1024 * 1024)]);
@@ -295,6 +359,10 @@ final class ForumwrightServiceProvider extends ServiceProvider
             Live::channels();
         }
         $this->loadViewsFrom(Forumwright::path('resources/views'), 'forumwright');
+        // Laravel's own email for passwords and addresses, signed with the community's name. A site's own version still wins.
+        if (! is_dir(resource_path('views/vendor/notifications'))) {
+            $this->app['view']->prependNamespace('notifications', Forumwright::path('resources/views/mail-parts/notifications'));
+        }
         Blade::anonymousComponentPath(Forumwright::path('resources/views/toolkit'), Kit::PREFIX); // <x-fw::button>
         $this->loadTranslationsFrom(Forumwright::path('resources/lang'), 'forumwright');
         if (! $this->app->routesAreCached()) {
@@ -318,6 +386,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
         }
 
         Livewire::component('forumwright.admin.by-email', ByEmail::class);
+        Livewire::component('forumwright.admin.share-picture', SharePicture::class);
         Livewire::component('forumwright.follow-button', Components\FollowButton::class);
         Livewire::component('forumwright.connect-button', Components\ConnectButton::class);
         Livewire::component('forumwright.chat-dock', Components\ChatDock::class);
@@ -327,8 +396,11 @@ final class ForumwrightServiceProvider extends ServiceProvider
         Livewire::component('forumwright.time-zone', Components\TimeZone::class);
         Livewire::component('forumwright.profile-actions', Components\ProfileActions::class);
         Livewire::component('forumwright.join-group', Components\Groups\JoinButton::class);
+        Livewire::component('forumwright.group-invite', Components\Groups\InvitePeople::class);
+        Livewire::component('forumwright.group-invitations', Components\Groups\Invitations::class);
         Livewire::component('forumwright.group-people', Components\Groups\GroupPeople::class);
         Livewire::component('forumwright.post-composer', Components\Groups\PostComposer::class);
+        Livewire::component('forumwright.group-delete', Components\Groups\DeleteGroup::class);
         Livewire::component('forumwright.group-manage', Components\Groups\GroupManage::class);
 
         // Every registered permission is a Gate ability: $user->can('post.links'), @can('post.links', $group).
@@ -350,7 +422,10 @@ final class ForumwrightServiceProvider extends ServiceProvider
             }
         });
 
+        User::updated(TellLetIn::confirmed(...));
+
         // Fewer people can read something now: what the community posted about it on Bluesky may have to come down.
+        User::updated(fn (User $u) => app(JoiningAnswers::class)->decided($u));
         User::updated(function (User $u): void {
             if ($u->wasChanged(['fed_share', 'suspended_at', 'anonymized_at'])) {
                 RecallPosts::soon();
@@ -396,6 +471,15 @@ final class ForumwrightServiceProvider extends ServiceProvider
             $shown::deleted($redraw);
         }
 
+        // A menu's links keep the name, the address and who may open it: asked again when one of those changes. Without a
+        // menu of one's own, or without a link to that kind of thing, nothing is asked.
+        foreach (Things::TOLD as $thing => [$kind, $told]) {
+            $again = fn () => rescue(fn () => $this->app->make(Menus::class)->refresh($kind)); // the change itself stands
+            $thing::updated(fn (Model $m) => $m->wasChanged($told) ? $again() : null);
+            $thing::deleted($again);
+        }
+        Event::listen(RulesChanged::class, fn () => rescue(fn () => $this->app->make(Menus::class)->refresh('tag', 'group', 'section')));
+
         // A post an article was made from is gone: the article's editor hears about it (no query on a site without articles).
         foreach ([Post::class, Reply::class] as $words) {
             $words::updated(function (Post|Reply $w): void {
@@ -434,8 +518,11 @@ final class ForumwrightServiceProvider extends ServiceProvider
         Event::listen(PasswordReset::class, fn (PasswordReset $e) => $e->user instanceof User ? $this->app->make(Receiver::class)->stopAccepting($e->user) : null);
         // Emails and background jobs link to the site's own address, whoever's request they start in.
         $this->app->bind(MailChannel::class, NoticeChannel::class);
+        $this->app->make(Bands::class)->listen();
         VerifyEmail::createUrlUsing(fn (User $u): string => SiteAddress::signed('verification.verify', ['id' => $u->getKey(), 'hash' => sha1($u->getEmailForVerification())], now()->addMinutes((int) config('auth.verification.expire', 60))));
         ResetPassword::createUrlUsing(fn (User $u, string $token): string => route('password.reset', ['token' => $token, 'email' => $u->getEmailForPasswordReset()]));
+        VerifyEmail::toMailUsing(fn (User $u, string $url): MailMessage => AccountMail::confirm($u, $url));
+        ResetPassword::toMailUsing(fn (User $u, string $token): MailMessage => AccountMail::password($u, route('password.reset', ['token' => $token, 'email' => $u->getEmailForPasswordReset()])));
         Event::listen(JobProcessing::class, fn () => SiteAddress::start());
         Event::listen([JobProcessed::class, JobExceptionOccurred::class], fn () => SiteAddress::stop());
         Event::listen(MessageSending::class, fn (MessageSending $e) => $this->app->make(Delivery::class)->sending($e));
@@ -450,7 +537,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([PromoteTrustLevels::class, PruneSessions::class, MakeOwner::class, ResetAuthenticator::class, Console\ResetLink::class, SendDigests::class, Console\SendOwed::class, ImportFlarum::class, CheckForUpdates::class, Console\Backup::class, Restore::class, Console\CollectMail::class, Console\CheckPersonalData::class, Console\HelperKey::class, Console\CheckLook::class]);
+            $this->commands([PromoteTrustLevels::class, PruneSessions::class, MakeOwner::class, Console\OpenDoor::class, ResetAuthenticator::class, Console\ResetLink::class, SendDigests::class, Console\SendOwed::class, ImportFlarum::class, CheckForUpdates::class, Console\Backup::class, Restore::class, Console\CollectMail::class, Console\CheckPersonalData::class, Console\HelperKey::class, Console\CheckLook::class]);
         }
         Event::listen(CommandStarting::class, function (CommandStarting $event) {
             if ($event->command === 'schedule:run') {
@@ -480,15 +567,19 @@ final class ForumwrightServiceProvider extends ServiceProvider
             // Nightly backups at a quiet hour that differs per site, kept for a week (Admin → Backups changes both).
             $schedule->command('forumwright:backup --reason=nightly')->dailyAt('03:'.str_pad((string) (crc32('b'.config('app.url')) % 60), 2, '0', STR_PAD_LEFT))->withoutOverlapping(120);
             $schedule->call(fn () => app(AccountExport::class)->prune())->daily()->name('forumwright-export-prune')->withoutOverlapping(120);
+            $schedule->call(fn () => app(Invites::class)->prune())->daily()->name('forumwright-group-invites')->withoutOverlapping(120);
+            $schedule->call(fn () => app(JoiningAnswers::class)->prune(microtime(true) + 20))->daily()->name('forumwright-joining-answers')->withoutOverlapping(120);
             $schedule->call(fn () => app(InlineImages::class)->prune())->daily()->name('forumwright-inline-prune')->withoutOverlapping(120);
             $schedule->call(fn () => app(Posting::class)->refreshHot())->hourly()->name('forumwright-hot-rank')->withoutOverlapping(55);
             $schedule->call(fn () => app(Erasures::class)->due())->everyTenMinutes()->name('forumwright-erasures')->withoutOverlapping(5); // erased accounts with something left to remove
             $schedule->call(fn () => app(CourseRemoval::class)->run())->everyMinute()->name('forumwright-course-removal')->withoutOverlapping(5)->when(fn () => CourseRemoval::unfinished()->exists()); // what's left of deleted courses
+            $schedule->call(fn () => app(GroupRemoval::class)->run())->everyMinute()->name('forumwright-group-removal')->withoutOverlapping(5)->when(fn () => GroupRemoval::hasWork()); // what's left of deleted groups
             $schedule->call(fn () => app(TagMoves::class)->run())->everyMinute()->name('forumwright-tag-moves')->withoutOverlapping(5)->when(fn () => Tag::query()->whereNotNull('moving_to')->exists()); // discussions leaving a tag that's being deleted
             $schedule->call(fn () => CoreData::emptyDeleted(microtime(true) + 20))->everyTenMinutes()->name('forumwright-deleted-posts')->withoutOverlapping(5)->when(fn () => CoreData::deletedLeft()); // once: what was deleted before titles and pictures went too
             $schedule->call(fn () => app(Pages::class)->tick())->everyMinute()->name('forumwright-pages')->withoutOverlapping(10)->when(fn () => app(Pages::class)->waits()); // a page whose date came
             $schedule->call(fn () => app(Pictures::class)->sweep())->daily()->name('forumwright-page-pictures')->withoutOverlapping(120);
             $schedule->call(fn () => OldLines::run(microtime(true) + 20))->everyMinute()->name('forumwright-audit-old-lines')->withoutOverlapping(5)->when(fn () => OldLines::left()); // once: the log from before it kept whom a line is about
+            $schedule->call(fn () => OldCovers::run(microtime(true) + 20))->everyMinute()->name('forumwright-old-covers')->withoutOverlapping(5)->when(fn () => OldCovers::left()); // once: a cover's file said where the photo was taken
             // The dashboard shows whether the scheduler runs, and Forumwright's news.
             $schedule->call(fn () => Cache::forever(SiteOverview::BEAT, time()))->everyMinute()->name('forumwright-beat');
             // Shared hosting (no queue worker): the cron line runs the queue too, a minute at a time.
@@ -496,6 +587,8 @@ final class ForumwrightServiceProvider extends ServiceProvider
                 $schedule->command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping(15)->runInBackground();
             }
             $schedule->call(fn () => app(BlueskyStatus::class)->askAgain())->hourly()->name('forumwright-bluesky-ask')->withoutOverlapping(10);
+            $schedule->job(TellMembers::class)->everyFiveMinutes()->name('forumwright-tell-members')->when(fn () => TellMembers::due());
+            $schedule->job(NewAddresses::class)->everyFiveMinutes()->name('forumwright-door-files')->when(fn () => app(Settings::class)->get(NewAddresses::KEY) !== null); // the community closed, and some pictures still have their old address
             $schedule->call(fn () => RecallPosts::soon())->hourly()->name('forumwright-bluesky-recall')->withoutOverlapping(5);
             $schedule->call(fn () => app(Installs::class)->recover())->everyMinute()->evenInMaintenanceMode()->name('forumwright-extensions-recover');
             $schedule->call(fn () => app(Watch::class)->look(older: 0))->dailyAt('05:'.str_pad((string) (crc32('x'.config('app.url')) % 60), 2, '0', STR_PAD_LEFT))->name('forumwright-extensions-watch')->withoutOverlapping(10)->when(fn () => Sets::current() !== null);
@@ -505,10 +598,24 @@ final class ForumwrightServiceProvider extends ServiceProvider
             $schedule->call(fn () => app(Helper::class)->sweep())->everyTenMinutes()->name('forumwright-helper')->withoutOverlapping(10)->when(fn () => app(HelperSetup::class)->userId() !== null);
         });
 
+        // After every address of extensions and of the site itself, so it takes none away.
+        $this->app->booted(function (): void {
+            if (! $this->app->routesAreCached()) {
+                Route::match(Nowhere::METHODS, '/{nowhere}', fn () => abort(404))->where('nowhere', '.*')->middleware([Nowhere::class, 'web'])->fallback()->name(Nowhere::NAME);
+            }
+        });
+        // The error pages and the sign-in page ask whether somebody may see what's inside. A missing page is said to nobody in
+        // particular: when the community is closed, whoever is signed in and let in still gets the page for members.
+        ErrorPage::$mayLookInside = fn (?User $me): bool => app(Door::class)->lets($me ?? (Auth::guard('web')->hasUser() && ($known = Auth::guard('web')->user()) instanceof User ? $known : null));
+        // A closed community: the lock goes on every address, before anything of it runs.
+        Event::listen(RouteMatched::class, [Lock::class, 'hang']);
+        $this->app->make(Kernel::class)->addToMiddlewarePriorityBefore(SubstituteBindings::class, Lock::class);
         // Through the HTTP kernel: it resets the router's groups when it starts, so a router-only push is lost.
         $this->app->make(Kernel::class)->appendMiddlewareToGroup('web', TouchLastSeen::class);
         // A session from before the password changed ends at its next page, wherever sessions are kept.
         $this->app->make(Kernel::class)->appendMiddlewareToGroup('web', AuthenticateSession::class);
+        $this->app->make(Kernel::class)->prependMiddlewareToGroup('web', Hint::class); // for a page of ours on another address. Around the others: they may sign somebody out
+        EncryptCookies::except(Hint::NAME); // a page's script looks whether it's there
         AuthenticateSession::redirectUsing(function (Request $request): string {
             $request->session()->flash('status', __('forumwright::members.password_out'));
 

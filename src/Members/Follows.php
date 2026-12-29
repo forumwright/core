@@ -5,6 +5,7 @@ namespace Forumwright\Members;
 use Forumwright\Helper\Setup;
 use Forumwright\Models\User;
 use Forumwright\Notifications\Notifier;
+use Forumwright\Support\InTurn;
 use Illuminate\Database\Connection;
 
 /**
@@ -26,6 +27,7 @@ final class Follows
         }
 
         $added = $this->db->transaction(function () use ($follower, $followee) {
+            InTurn::hold('users', $follower->id, $followee->id);
             $added = $this->db->table('follows')->insertOrIgnore([
                 'follower_id' => $follower->id, 'followee_id' => $followee->id,
                 'accepted_at' => now(), 'created_at' => now(),
@@ -37,7 +39,7 @@ final class Follows
             $this->db->table('users')->where('id', $followee->id)->increment('followers_count');
 
             return true;
-        });
+        }, InTurn::TRIES);
         if ($added) {
             $this->notifier->notify($followee, 'follow', $follower);
         }
@@ -48,6 +50,7 @@ final class Follows
     public function unfollow(User $follower, User $followee): bool
     {
         return $this->db->transaction(function () use ($follower, $followee) {
+            InTurn::hold('users', $follower->id, $followee->id);
             $removed = $this->db->table('follows')
                 ->where('follower_id', $follower->id)->where('followee_id', $followee->id)->delete();
             if ($removed === 0) {
@@ -57,7 +60,7 @@ final class Follows
             $this->decrement($followee->id, 'followers_count');
 
             return true;
-        });
+        }, InTurn::TRIES);
     }
 
     public function isFollowing(User $follower, User $followee): bool

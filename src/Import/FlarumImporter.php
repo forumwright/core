@@ -117,7 +117,7 @@ final class FlarumImporter extends ForumImporter
                 'last_seen_at' => $u->last_seen_at ?? null,
                 'created_at' => $joined, 'updated_at' => now(),
             ]);
-            $this->remember('user', (int) $u->id, $id);
+            $this->remember('user', (int) $u->id, $id, made: true);
         }
 
         return $rows->count();

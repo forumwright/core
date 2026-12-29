@@ -7,6 +7,8 @@
 [dir=rtl] .fwa-field select{background-position:left 10px center}
 .fwa{--fwa-line:var(--gray-200);--fwa-muted:var(--gray-500);--fwa-text:var(--gray-950);--fwa-card:#fff;--fwa-soft:var(--gray-50);color:var(--fwa-text)}
 .dark .fwa{--fwa-line:color-mix(in oklab,#fff 12%,transparent);--fwa-muted:var(--gray-400);--fwa-text:#fff;--fwa-card:var(--gray-900);--fwa-soft:color-mix(in oklab,#fff 4%,transparent)}
+/* Boxes to tick beside pictures: level with their middle */
+.fwa-rx img{translate:0 -7.9%}/* as .fw-rx-faces in app.css */.fwa-level .fi-fo-checkbox-list-option{align-items:center}.fwa-level .fi-fo-checkbox-list-option .fi-checkbox-input{margin-top:0}
 .fwa-cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;margin-top:20px}
 .fwa-side{flex:1 1 300px;max-width:360px;min-width:0}
 .fwa-main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px}
@@ -45,6 +47,8 @@
 .fwa-field label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
 .fwa-field input,.fwa-field select,.fwa-field textarea{width:100%;min-height:40px;border:1px solid var(--fwa-line);border-radius:10px;padding-block:6px;padding-inline-start:10px;background-color:var(--fwa-card);color:var(--fwa-text);font:inherit}.fwa-field input,.fwa-field textarea{padding-inline-end:10px}
 .fwa-field input[type=color]{padding:3px;height:40px}
+/* An iPhone makes these wider than their card (as in app.css) */
+@supports (-webkit-touch-callout:none){.fwa-field input:is([type=date],[type=time],[type=month],[type=week],[type=datetime-local]){appearance:none;display:flex;align-items:center}.fwa-field input::-webkit-date-and-time-value{margin:0;text-align:start}}
 .fwa-error{color:var(--danger-600);font-weight:600;font-size:13px;margin-top:4px}
 .dark .fwa-error{color:var(--danger-400)}
 .fwa-list{list-style:none;margin:0;padding:0}
@@ -71,6 +75,7 @@
 .fwa-tl{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--fwa-line)}
 .fwa-tl:first-child{border-top:0}
 .fwa-remark{background:var(--fwa-soft);border-radius:12px;padding:10px 12px;margin-top:10px}
+.fwa-said{margin:0;overflow-wrap:anywhere}[dir=rtl] .fwa-said{text-align:right}.fwa-said a,.fwa-said b{font-weight:700;color:var(--fwa-text)}.fwa-said a{transition:color .15s}.fwa-said a:hover{color:var(--primary-600)}.dark .fwa-said a:hover{color:var(--primary-400)}
 
 /* Dashboard (fwd-): the Pro banner, news, the site overview. */
 .fwd-pro{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center;padding:28px 30px;border-radius:20px;color:#fff;background:linear-gradient(135deg,#0d1b3d 0%,#1b3a80 55%,#2b59c3 100%);box-shadow:0 18px 40px -18px rgb(13 27 61/.7)}
@@ -85,7 +90,7 @@
 .fwd-pro-list strong{display:block;font-size:14px;color:#fff}
 .fwd-pro-list span{display:block;margin-block-start:2px;font-size:12.5px;color:rgb(255 255 255/.72);line-height:1.4}
 .fwd-pro-side{display:grid;justify-items:stretch;gap:10px;min-inline-size:210px;text-align:center}
-.fwd-pro-price{font-size:34px;font-weight:800;line-height:1;color:#fff}.fwd-pro-price span{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgb(255 255 255/.7);margin-block-end:4px}.fwd-pro-price small{font-size:15px;font-weight:600;color:rgb(255 255 255/.75)}
+.fwd-pro-price{max-inline-size:210px;margin-inline:auto;font-size:19px;font-weight:800;line-height:1.3;color:#fff;text-wrap:balance}
 .fwd-pro-cta{display:block;padding:12px 18px;border-radius:999px;background:#ffc857;color:#1a1300;font-weight:800;text-decoration:none;box-shadow:0 8px 20px -8px rgb(255 200 87/.8)}.fwd-pro-cta:hover{background:#ffd47a}
 .fwd-pro-key{color:#fff;font-weight:700;font-size:14px;text-decoration:underline;text-underline-offset:3px}
 .fwd-pro-later{justify-self:center;padding:4px 10px;border-radius:999px;background:none;border:0;color:rgb(255 255 255/.7);font-size:13px;font-weight:600;cursor:pointer}.fwd-pro-later:hover{color:#fff;background:rgb(255 255 255/.1)}

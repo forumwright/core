@@ -57,12 +57,12 @@ final class Appearance extends Page implements HasSchemas
     protected static ?int $navigationSort = 91;
 
     /**
-     * More tabs on this one Appearance page (Pro adds "Advanced", the theme editor). Each is a Filament page that
+     * More tabs on this one Appearance page: the menu builder, and Pro adds "Advanced", the theme editor. Each is a Filament page that
      * isn't in the menu itself: the menu shows Appearance, highlighted on any of its tabs.
      *
      * @var list<array{page: class-string<Page>, label: string, badge?: string}>
      */
-    public static array $tabs = [];
+    public static array $tabs = [['page' => MenuAdmin::class, 'label' => 'Menu']];
 
     /** @var (Closure(): array{changed: bool, font: ?string})|null what another tab adds to the look: Pro's theme editor sets it */
     public static ?Closure $more = null;
@@ -151,7 +151,7 @@ final class Appearance extends Page implements HasSchemas
                     ->disk('public')->directory('branding/logos')->image()->acceptedFileTypes(['image/png', 'image/svg+xml', 'image/webp', 'image/jpeg'])->maxSize(1024),
                 FileUpload::make('icon_upload')->label('Icon')->helperText('A square picture, at least 512 by 512. The browser tab icon, the home-screen app icon and the splash screen are made from it.')
                     ->disk('local')->directory('branding-uploads')->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])->maxSize(4096),
-                self::keeps('site.share_image', FileUpload::make('share_image'))->label('Share picture')->helperText('What a link to your community shows on Discord, Slack, Facebook, X and in messages. 1200 by 630 (it’s cropped to that). Empty: one made from your color and icon.')
+                self::keeps('site.share_image', FileUpload::make('share_image'))->label('Share picture')->helperText('What a link to your community shows on Discord, Slack, Facebook, X and in messages. 1200 by 630 (it’s cropped to that). Empty: one made from your name, tagline, color and icon.')
                     ->disk('public')->directory('branding/share')->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])->maxSize(4096)
                     ->imageAspectRatio('1200:630')->imageResizeMode('cover')->imageResizeTargetWidth('1200')->imageResizeTargetHeight('630'),
             ]),
@@ -172,7 +172,12 @@ final class Appearance extends Page implements HasSchemas
         return $field->preventFilePathTampering(allowFilePathUsing: fn (string $file): bool => $file === app(Settings::class)->get($setting))
             ->saveUploadedFileUsing(function (FileUpload $component, TemporaryUploadedFile $file): string {
                 if (! str_contains((string) $file->getMimeType(), 'svg')) {
-                    return Pictures::kept('public', $component->saveUploadedFile($file), $file, $component->getStatePath());
+                    $path = Pictures::kept('public', $component->saveUploadedFile($file), $file, $component->getStatePath());
+                    if (($bare = Pictures::bare($saved = (string) Storage::disk('public')->get($path))) !== $saved) {
+                        Pictures::keep('public', $path, $bare, $component->getStatePath()); // a photo's file says where it was taken
+                    }
+
+                    return $path;
                 }
                 // An SVG can carry scripts: only its drawing is kept.
                 $svg = SafeSvg::clean((string) $file->get()) ?? throw ValidationException::withMessages([$component->getStatePath() => 'We couldn’t read that SVG. Export it again as a plain SVG, or use a PNG.']);
@@ -226,6 +231,7 @@ final class Appearance extends Page implements HasSchemas
         Cache::forget(Theme::previewKey($this->me()));
         Notification::make()->title('Saved. Everyone sees the new look now.')->success()->send();
         $this->dispatch('fw-theme-preview');
+        $this->dispatch('fw-share-picture');
     }
 
     public function resetIcon(Settings $settings, BrandIcons $icons): void
@@ -234,6 +240,7 @@ final class Appearance extends Page implements HasSchemas
         $settings->set('theme.icon', null);
         $icons->forget(is_string($old) ? $old : null);
         Notification::make()->title('Back to the Forumwright icon.')->success()->send();
+        $this->dispatch('fw-share-picture');
     }
 
     /** @return array<string, mixed> */

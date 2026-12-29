@@ -2,12 +2,12 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Embeds\Embeds;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Forum\Visible;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Helper\Shown;
-use Forumwright\Links\LinkPreviews;
 use Forumwright\Live\PulseExtras;
 use Forumwright\Messaging\Messenger;
 use Forumwright\Models\Group;
@@ -41,13 +41,17 @@ final class LiveController extends Controller
         $since = $request->integer('since');
         // Nearly every check finds nothing new. So first one question about what's there; is it what this page was told
         // last time, there's nothing to tell, and nobody's rights to ask about. Anything else goes the whole way, below.
-        $parts = $postId > 0 ? $extras->signs($request, $viewer, $postId) : [];
+        $member = $viewer !== null && $viewer->hasVerifiedEmail() ? $viewer : null;
+        $parts = $extras->signs($request, $viewer, $postId, $member);
         $there = $this->there($request, $viewer, $postId, $list !== '' && $since > 0, $notifier, $messenger, $parts ?? []);
-        $out = $viewer !== null && $viewer->hasVerifiedEmail() ? ['bell' => (int) $there['bell'], 'messages' => (int) $there['messages']] : [];
+        $out = $member !== null ? ['bell' => (int) $there['bell'], 'messages' => (int) $there['messages']] : [];
         $due = $parts === null || PulseExtras::due($there);
         $sign = $parts === null ? null : self::sign($request, $viewer, $there);
         if (! $due && hash_equals((string) $sign, (string) $request->query('has', ''))) {
             return response()->json($out + ['same' => true])->header('Cache-Control', 'no-store');
+        }
+        if ($member !== null) {
+            $out += $extras->member($request, $member, $there);
         }
         $told = true;
         if (ModQueue::canUse($viewer)) {
@@ -108,8 +112,7 @@ final class LiveController extends Controller
         if ($post > 0) {
             $replies = fn () => Reply::query()->where('post_id', $post)->tap(self::arrived($request, 'after'))->whereNull('hidden_at');
             $ask += ['replies' => $replies()->selectRaw('count(*)'), 'newest' => $replies()->selectRaw('max(id)')]
-                + collect(['reaction_counts', 'hidden_at', 'group_id', 'main_tag_id'])->mapWithKeys(fn (string $c) => [$c => Post::query()->whereKey($post)->select($c)])->all()
-                + $parts;
+                + collect(['reaction_counts', 'hidden_at', 'group_id', 'main_tag_id'])->mapWithKeys(fn (string $c) => [$c => Post::query()->whereKey($post)->select($c)])->all();
         }
         if ($list) {
             $posts = fn () => Post::query()->tap(self::arrived($request, 'since'))->whereNull('hidden_at');
@@ -118,6 +121,7 @@ final class LiveController extends Controller
         if ($request->boolean('mod')) {
             $ask += ModQueue::signs();
         }
+        $ask += $parts;
         if ($ask === []) {
             return [];
         }
@@ -166,7 +170,7 @@ final class LiveController extends Controller
         $post = Post::query()->findOrFail($request->integer('post'));
         abort_unless($access->canRead($viewer, $post), 404);
         $replies = Reply::query()->where('post_id', $post->id)->tap(self::arrived($request, 'after'))->whereNull('hidden_at')
-            ->orderBy('id')->limit(50)->with('author:id,handle,display_name,avatar_path')->get();
+            ->orderBy('id')->limit(50)->with('author:id,handle,display_name,avatar_path,trust_level')->get();
         $moderates = $access->canModerate($viewer, $post);
         $shared = [
             'helper' => app(Shown::class)->on($post, $viewer, $moderates, $replies, page: false),
@@ -177,7 +181,7 @@ final class LiveController extends Controller
         ];
         app(Reactions::class)->prime($viewer, $replies);
         app(Names::class)->expect($replies->pluck('author'));
-        app(LinkPreviews::class)->prime($replies->pluck('body'));
+        app(Embeds::class)->prime($replies->pluck('body'));
 
         return response()->json([
             'at' => $at,

@@ -5,6 +5,7 @@ namespace Forumwright\Http\Controllers;
 use Forumwright\Access\PlaceLevels;
 use Forumwright\Content\ArticleText;
 use Forumwright\Content\CodeColors;
+use Forumwright\Embeds\Embeds;
 use Forumwright\Knowledge\Articles;
 use Forumwright\Knowledge\Checked;
 use Forumwright\Knowledge\Feedback;
@@ -16,6 +17,7 @@ use Forumwright\Search\Search;
 use Forumwright\Settings\Settings;
 use Forumwright\Settings\Theme;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +40,7 @@ final class KnowledgeController
         $sections = $open->whereNull('parent_id')->filter(fn (KbSection $s) => $first->has($s->id))->values();
         $q = $request->query('q');
         $q = is_string($q) ? trim(mb_substr($q, 0, 100)) : '';
+        $last = $this->articles->last();
         $found = $q === '' ? null : $this->articles->inOrder($search->articles($q, $viewer, 20, $request->query('exact') === '1'));
 
         return view('forumwright::knowledge.index', [
@@ -45,7 +48,7 @@ final class KnowledgeController
             'closed' => $writer ? $this->closedToMembers($sections) : [], 'q' => $q, 'found' => $found, 'corrected' => $search->corrected, 'all' => $open,
             'words' => array_slice(array_values(array_filter((array) $this->settings->get('kb.words', []), is_string(...))), 0, 5),
             'path' => $this->path($viewer), 'drafts' => $writer ? $this->drafts($viewer) : collect(),
-            'recent' => $this->articles->readable($viewer)->orderByDesc('changed_at')->orderByDesc('id')->limit(3)->get(['id', 'title', 'section_id', 'changed_at']),
+            'recent' => $this->articles->readable($viewer)->when($last !== [], fn (Builder $b) => $b->whereNotIn('section_id', $last))->orderByDesc('changed_at')->orderByDesc('id')->limit(3)->get(['id', 'title', 'section_id', 'changed_at']),
         ]);
     }
 
@@ -76,7 +79,7 @@ final class KnowledgeController
         ]);
     }
 
-    public function show(Request $request, string $article, Writing $writing, Checked $checked, Feedback $feedback, Theme $theme): View|RedirectResponse
+    public function show(Request $request, string $article, Writing $writing, Checked $checked, Feedback $feedback, Theme $theme, Embeds $embeds): View|RedirectResponse
     {
         $viewer = $this->viewer($request);
         $a = KbArticle::query()->with('author:id,handle,display_name,avatar_path')->findOrFail((int) strtok($article, '-'));
@@ -95,7 +98,7 @@ final class KnowledgeController
         $step = $path === null ? false : $path['articles']->search(fn (KbArticle $x) => $x->id === $a->id);
 
         return view('forumwright::knowledge.article', [
-            'article' => $a, 'text' => $text, 'body' => ArticleText::render($preview ? CodeColors::add($text['body']) : $a->forReaders(), $theme->forcedScheme()), 'outline' => ArticleText::outline($text['body']), 'section' => $section, 'beside' => $beside,
+            'article' => $a, 'text' => $text, 'body' => $embeds->page(ArticleText::render($preview ? CodeColors::add($text['body']) : $a->forReaders(), $theme->forcedScheme()), ! $preview), 'outline' => ArticleText::outline($text['body']), 'section' => $section, 'beside' => $beside,
             'parent' => $section?->parent_id === null ? null : $this->articles->sections()->get($section->parent_id),
             'next' => $at === false ? $beside->take(2) : $beside->slice($at + 1)->concat($beside->take($at))->take(2),
             'path' => $path, 'step' => $step, 'viewer' => $viewer, 'edits' => $edits, 'preview' => $preview, 'reads' => $reads, 'public' => $this->articles->canRead(null, $a),

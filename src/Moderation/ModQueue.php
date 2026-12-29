@@ -11,8 +11,10 @@ use Forumwright\Forum\PostAccess;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\Posting;
+use Forumwright\Joining\Answers;
 use Forumwright\Messaging\Messenger;
 use Forumwright\Models\Group;
+use Forumwright\Models\GroupInvite;
 use Forumwright\Models\Message;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
@@ -41,7 +43,7 @@ final class ModQueue
      * What deciding on each kind takes. A reported profile is about the person, and what can be done about it (warn,
      * suspend) needs moderate.members, so that's who sees and closes it.
      */
-    private const NEEDS = ['post' => 'moderate.posts', 'reply' => 'moderate.posts', 'message' => 'moderate.posts',
+    private const NEEDS = ['post' => 'moderate.posts', 'reply' => 'moderate.posts', 'message' => 'moderate.posts', 'invite' => 'moderate.posts',
         'profile' => 'moderate.members', 'member' => 'moderate.members'];
 
     public function __construct(
@@ -67,10 +69,16 @@ final class ModQueue
         return $user !== null && isset(self::NEEDS[$type]) && $user->can(self::NEEDS[$type]);
     }
 
+    /** @return list<string> every kind there is to decide on */
+    public static function types(): array
+    {
+        return array_keys(self::NEEDS);
+    }
+
     /** @return list<string> the kinds of report they may see, as the reports table names them */
     public static function reportTypes(?User $user): array
     {
-        return array_values(array_map(self::stored(...), array_filter(['post', 'reply', 'message', 'profile'], fn (string $t) => self::may($user, $t))));
+        return array_values(array_map(self::stored(...), array_filter(self::types(), fn (string $t) => $t !== 'member' && self::may($user, $t))));
     }
 
     /** Reports about a person (their profile, or a member who is waiting) are stored as "user". */
@@ -92,12 +100,20 @@ final class ModQueue
 
         return function (QueryBuilder|Builder $q) use ($viewer, $types, $posts): void {
             $q->whereIn('subject_type', $types ?? self::reportTypes($viewer));
+            $q->where(fn ($q) => $q->where('subject_type', '!=', 'post')->orWhereNotIn('subject_id', self::going()))
+                ->where(fn ($q) => $q->where('subject_type', '!=', 'reply')->orWhereNotIn('subject_id', DB::table('replies')->select('id')->whereIn('post_id', self::going())));
             if ($posts !== null) {
                 $q->where(fn ($q) => $q->whereNotIn('subject_type', ['post', 'reply'])
                     ->orWhere(fn ($q) => $q->where('subject_type', 'post')->whereIn('subject_id', $posts()))
                     ->orWhere(fn ($q) => $q->where('subject_type', 'reply')->whereIn('subject_id', DB::table('replies')->select('id')->whereIn('post_id', $posts()))));
             }
         };
+    }
+
+    /** The posts of groups that are being deleted: gone for everyone, though their rows are there for some minutes. */
+    private static function going(): QueryBuilder
+    {
+        return DB::table('posts')->select('id')->whereIn('group_id', DB::table('groups')->select('id')->whereNotNull('deleting_at'));
     }
 
     /**
@@ -136,8 +152,8 @@ final class ModQueue
         $posts = $this->postsWithin($viewer);
 
         return [
-            'post' => Post::query()->where('hidden_reason', self::HELD)->when($posts !== null, fn (Builder $q) => $q->whereIn('id', $posts())),
-            'reply' => Reply::query()->where('hidden_reason', self::HELD)->when($posts !== null, fn (Builder $q) => $q->whereIn('post_id', $posts())),
+            'post' => Post::query()->where('hidden_reason', self::HELD)->whereNotIn('id', self::going())->when($posts !== null, fn (Builder $q) => $q->whereIn('id', $posts())),
+            'reply' => Reply::query()->where('hidden_reason', self::HELD)->whereNotIn('post_id', self::going())->when($posts !== null, fn (Builder $q) => $q->whereIn('post_id', $posts())),
         ];
     }
 
@@ -171,7 +187,7 @@ final class ModQueue
             'reports' => fn () => DB::table('reports')->where('status', 'open'),
             'held_posts' => fn () => DB::table('posts')->where('hidden_reason', self::HELD),
             'held_replies' => fn () => DB::table('replies')->where('hidden_reason', self::HELD),
-            'asking' => fn () => DB::table('users')->whereNotNull('awaiting_approval_at'),
+            'asking' => fn () => User::query()->waiting()->toBase(),
         ] as $name => $rows) {
             $out[$name] = $rows()->selectRaw('count(*)');
             $out[$name.'_which'] = $rows()->selectRaw('sum(id)');
@@ -191,7 +207,7 @@ final class ModQueue
             array_push($all, $held['post']->whereNotIn('id', $reported('post')), $held['reply']->whereNotIn('id', $reported('reply')));
         }
         if (self::may($viewer, 'member')) {
-            $all[] = User::query()->whereNotNull('awaiting_approval_at')->whereNull('anonymized_at');
+            $all[] = User::query()->waiting();
         }
         $one = DB::query(); // it's on every page they open, and in every live check
         foreach ($all as $i => $part) {
@@ -207,7 +223,7 @@ final class ModQueue
         $reports = DB::table('reports')->where('status', 'open')->tap($this->seenBy($viewer))->orderBy('id')->limit(500)->get();
         $groups = $reports->groupBy(fn ($r) => ($r->subject_type === 'user' ? 'profile' : $r->subject_type).':'.$r->subject_id);
         $held = array_map(fn (Builder $q) => $q->orderBy('hidden_at')->limit(100)->pluck('id')->all(), $this->waiting($viewer) ?? []) + ['post' => [], 'reply' => []];
-        $ids = ['post' => [], 'reply' => [], 'message' => [], 'profile' => []];
+        $ids = ['post' => [], 'reply' => [], 'message' => [], 'invite' => [], 'profile' => []];
         foreach ($groups->keys() as $key) {
             [$t, $id] = explode(':', $key);
             $ids[$t][] = (int) $id;
@@ -218,6 +234,7 @@ final class ModQueue
             'post' => Post::query()->whereIn('id', $ids['post'])->with(['author:id,handle,display_name,avatar_path,trust_level,created_at', 'group:id,slug'])->get()->keyBy('id'),
             'reply' => Reply::query()->whereIn('id', $ids['reply'])->with(['author:id,handle,display_name,avatar_path,trust_level,created_at', 'post:id,title,group_id', 'post.group:id,slug'])->get()->keyBy('id'),
             'message' => Message::query()->whereIn('id', $ids['message'])->with('author:id,handle,display_name,avatar_path,trust_level,created_at')->get()->keyBy('id'),
+            'invite' => GroupInvite::query()->whereIn('id', $ids['invite'])->whereNotNull('note')->with(['by:id,handle,display_name,avatar_path,trust_level,created_at', 'group:id,slug,name'])->get()->keyBy('id'),
             'profile' => User::query()->whereIn('id', $ids['profile'])->get()->keyBy('id'),
         ];
         $reporters = User::query()->whereIn('id', $reports->pluck('reporter_id')->filter()->unique()->all())->get(['id', 'handle', 'display_name'])->keyBy('id');
@@ -242,10 +259,11 @@ final class ModQueue
                 }
             }
         }
-        $waiting = self::may($viewer, 'member') ? User::query()->whereNotNull('awaiting_approval_at')->whereNull('anonymized_at')->orderBy('awaiting_approval_at')->limit(100)->get() : [];
+        $waiting = self::may($viewer, 'member') ? User::query()->waiting()->orderBy('awaiting_approval_at')->limit(100)->get() : new Collection;
+        $answers = $waiting->isEmpty() ? [] : app(Answers::class)->read($viewer, $waiting->pluck('id')->all());
         foreach ($waiting as $u) {
             $items[] = ['kind' => 'member', 'type' => 'member', 'id' => $u->id, 'gone' => false, 'since' => $u->awaiting_approval_at,
-                'title' => $u->display_name, 'excerpt' => $u->bio, 'url' => route('forumwright.profile', $u->handle), 'author' => $u];
+                'title' => $u->display_name, 'excerpt' => $u->bio, 'url' => route('forumwright.profile', $u->handle), 'author' => $u, 'answers' => $answers[$u->id]['answers'] ?? [], 'spared' => $answers[$u->id]['spared'] ?? null];
         }
         usort($items, fn ($a, $b) => strcmp((string) $a['since'], (string) $b['since']));
 
@@ -267,13 +285,19 @@ final class ModQueue
         });
     }
 
-    /** Keep it, remove it, or remove it as spam (which also teaches the spam check); approve a waiting member. */
+    /**
+     * Keep it, remove it, or remove it as spam (which also teaches the spam check); let a waiting member in, or turn them away.
+     * Keeping something and a yes have no reason (""): why it was reported is in the report. Turning somebody away needs none.
+     */
     public function decide(User $mod, string $type, int $id, string $action, string $reason, ?string $note): void
     {
         if (! self::may($mod, $type)) {
             throw new AuthorizationException;
         }
-        if (! in_array($reason, self::REASONS, true) || ! in_array($action, ['keep', 'remove', 'spam'], true)) {
+        if ($action === 'keep') {
+            $reason = '';
+        }
+        if (! in_array($reason, $type === 'member' || $action === 'keep' ? ['', ...self::REASONS] : self::REASONS, true) || ! in_array($action, ['keep', 'remove', 'spam'], true)) {
             throw ValidationException::withMessages(['reason' => __('forumwright::moderation.pick_reason')]);
         }
         $note = $note !== null && trim($note) !== '' ? mb_substr(trim($note), 0, 500) : null;
@@ -282,12 +306,13 @@ final class ModQueue
             match ($type) {
                 'post', 'reply' => $this->decidePost($mod, $type, $id, $action, $reason),
                 'message' => $action === 'keep' ? null : $this->messenger->moderatorDelete($mod, Message::query()->findOrFail($id), __('forumwright::moderation.reason_'.$reason).($note ? ': '.$note : '')),
-                'member' => $this->decideMember($mod, $id, $action),
+                'invite' => $action === 'keep' ? null : GroupInvite::query()->whereKey($id)->whereNotNull('user_id')->update(['note' => null, 'ends_at' => now()]),
+                'member' => $this->decideMember($mod, $id, $action, $note),
                 'profile' => null,
                 default => throw ValidationException::withMessages(['type' => 'Unknown item.']),
             };
             DB::table('reports')->where('status', 'open')->where('subject_type', self::stored($type))->where('subject_id', $id)
-                ->update(['status' => 'resolved', 'resolved_by' => $mod->id, 'resolution' => mb_substr($action.': '.$reason.($note ? ' - '.$note : ''), 0, 255), 'updated_at' => now()]);
+                ->update(['status' => 'resolved', 'resolved_by' => $mod->id, 'resolution' => mb_substr($action.($reason === '' ? '' : ': '.$reason).($note ? ' - '.$note : ''), 0, 255), 'updated_at' => now()]);
             $this->log->record($mod, 'mod.'.$action, $type, $id, array_filter(['reason' => $reason, 'note' => $note]));
         });
     }
@@ -314,32 +339,33 @@ final class ModQueue
         }
     }
 
-    private function decideMember(User $mod, int $id, string $action): void
+    private function decideMember(User $mod, int $id, string $action, ?string $note): void
     {
         // Only someone who is waiting, and never anyone at or above the moderator's own place in the role list.
-        $member = User::query()->whereNotNull('awaiting_approval_at')->findOrFail($id);
+        $member = User::query()->waiting()->findOrFail($id);
         if (! $this->access->outranks($mod, $member)) {
             throw new AuthorizationException;
         }
         if ($action === 'keep') {
-            $this->approvals->approve($mod, $member);
+            $this->approvals->approve($mod, $member, $note);
         } else {
             $member->forceFill(['suspended_at' => now()])->save();
         }
     }
 
     /**
-     * @param  Post|Reply|Message|User|null  $subject
+     * @param  Post|Reply|Message|GroupInvite|User|null  $subject
      * @param  array<string, mixed>  $extra
      * @return array<string, mixed>
      */
     private function item(string $type, int $id, mixed $subject, string $kind, array $extra): array
     {
-        $author = $subject instanceof User ? $subject : $subject?->author;
+        $author = $subject instanceof User ? $subject : ($subject instanceof GroupInvite ? $subject->by : $subject?->author);
         [$title, $excerpt, $url] = match (true) {
             $subject instanceof Post => [$subject->title, RichText::plain($subject->body), $subject->url()],
             $subject instanceof Reply => [$subject->post?->title, RichText::plain($subject->body), $subject->post ? $subject->post->url().'#r'.$subject->id : null],
             $subject instanceof Message => [null, $subject->body, null],
+            $subject instanceof GroupInvite => [$subject->group?->name, $subject->note, $subject->group?->url()],
             $subject instanceof User => [$subject->display_name, $subject->bio, route('forumwright.profile', $subject->handle)],
             default => [null, null, null],
         };

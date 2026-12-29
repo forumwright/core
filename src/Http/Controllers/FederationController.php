@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Door\Door;
 use Forumwright\Federation\BlueskyAnswers;
 use Forumwright\Federation\BlueskyStatus;
 use Forumwright\Federation\Documents;
@@ -10,6 +11,7 @@ use Forumwright\Federation\Inbox;
 use Forumwright\Federation\ProcessInbox;
 use Forumwright\Federation\Verifier;
 use Forumwright\Forum\Visible;
+use Forumwright\Groups\GoneGroups;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Models\Group;
 use Forumwright\Models\Post;
@@ -94,7 +96,8 @@ final class FederationController extends Controller
     public function user(int $id): JsonResponse
     {
         $user = User::query()->find($id);
-        if ($user !== null && $this->fed->shares($user)) {
+        // Closed: only the key, so that others still believe what we ask them to delete.
+        if ($user !== null && $this->fed->shares($user) && ! app(Door::class)->closed()) {
             return $this->ap($this->docs->person($user));
         }
 
@@ -114,7 +117,7 @@ final class FederationController extends Controller
     /** @return array<string, mixed> */
     private function keyOnly(string $type, int $id): array
     {
-        return ($this->fed->enabled() ? $this->docs->keyOnly($type, $id) : null) ?? abort(404);
+        return ($this->fed->enabled() ? $this->docs->keyOnly($type, $id) : null) ?? abort($type === 'group' && GoneGroups::wasPublic($id) ? 410 : 404);
     }
 
     public function site(): JsonResponse
@@ -177,8 +180,11 @@ final class FederationController extends Controller
         if ((int) $request->header('Content-Length', '0') > self::MAX_INBOX || strlen((string) $request->getContent()) > self::MAX_INBOX) {
             return response('', 413);
         }
+        if ($type === 'group' && $id !== null && GoneGroups::wasPublic($id)) {
+            return response('', 410);
+        }
         $body = (string) $request->getContent();
-        if (($kept = Inbox::keep($body)) === null) {
+        if (($kept = Inbox::keep($body)) === null || (app(Door::class)->closed() && ! Inbox::whileClosed($body))) {
             return response('', 202);
         }
         $headers = [];

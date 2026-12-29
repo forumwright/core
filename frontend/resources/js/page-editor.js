@@ -2,6 +2,7 @@
 // the list of blocks, asks for the ones that changed again, saves the draft a second after the last change, and draws
 // the lists and settings around it from what each block says it has (Pages\Field).
 import './ui-boot.js';
+import smaller from './smaller.js';
 
 const boot = JSON.parse(document.getElementById('pe-boot').textContent);
 const app = document.getElementById('pe');
@@ -74,6 +75,8 @@ const now = () => JSON.stringify({ blocks, look });
 const find = (id) => blocks.find((b) => b.id === id);
 const kindOf = (b) => kinds[b?.type];
 const nameOf = (b) => kindOf(b)?.name ?? t('missing');
+const headOf = (b) => (typeof b.c?.heading === 'string' ? b.c.heading.replace(/\s+/g, ' ').trim() : '');
+const saidOf = (b) => [nameOf(b), headOf(b)].filter(Boolean).join(': ');
 
 /** Every change goes through here: it can be undone, it's drawn, and it's saved. Same key = the same bit of typing. */
 function change(fn, { key = '', draw = true, panel = true } = {}) {
@@ -185,7 +188,11 @@ frame.addEventListener('load', () => {
     if (view.version) { frame.contentWindow.scrollTo(0, scroll); return; }
     doc.addEventListener('input', onTyped, true);
     doc.addEventListener('keydown', onKey, true);
-    doc.addEventListener('focusout', (e) => { if (e.target.dataset?.f) e.target.removeAttribute('contenteditable'); });
+    doc.addEventListener('focusout', (e) => {
+        if (!e.target.dataset?.f) return;
+        e.target.removeAttribute('contenteditable');
+        if (/\]\(|\*\*/.test(e.target.innerText)) { waiting.add(e.target.closest('.pb-e').dataset.e); setTimeout(askFor); } // its links and bold words again
+    });
     new (frame.contentWindow.ResizeObserver)(place).observe(page());
     redraw(null); // what changed while it loaded, and an empty page's invitation
     frame.contentWindow.scrollTo(0, scroll);
@@ -194,6 +201,7 @@ frame.addEventListener('load', () => {
 function paint() {
     if (!doc) return;
     if (view.scheme) doc.documentElement.dataset.theme = view.scheme;
+    if (page()) pictures(page());
     fit();
 }
 function fit() {
@@ -252,6 +260,13 @@ function redraw(before) {
     clearTimeout(drawTimer);
     if (waiting.size) drawTimer = setTimeout(askFor, lastKey ? 220 : 0);
 }
+/** The page's light or dark is chosen here and not by the device, so its pictures' dark versions are told. */
+function pictures(box) {
+    const scheme = doc.documentElement.dataset.theme;
+    box.querySelectorAll('source[data-dark]').forEach((s) => {
+        s.media = scheme === 'dark' ? s.dataset.dark || 'all' : scheme === 'light' ? 'not all' : [s.dataset.dark, '(prefers-color-scheme: dark)'].filter(Boolean).join(' and ');
+    });
+}
 async function askFor() {
     const ids = [...waiting];
     waiting.clear();
@@ -266,16 +281,25 @@ async function askFor() {
         // Drawn by our server with the same code as the page itself.
         const box = doc.createElement('template');
         box.innerHTML = html;
-        node.replaceWith(box.content.firstElementChild);
+        const next = box.content.firstElementChild;
+        for (const on of node.querySelectorAll('.pb-seg :checked')) { const same = [...next.querySelectorAll('.pb-seg input')].find((r) => r.name === on.name && r.value === on.value); if (same) same.checked = true; } // the picture being looked at stays
+        pictures(next);
+        node.replaceWith(next);
+        if (id === play) { play = null; next.classList.add('pb-shows'); next.dispatchEvent(new CustomEvent('pb-shows', { bubbles: true })); }
     }
-    if (lastAsked[''] === n) {
+    if (n === asked) { // the look, and the blocks' fine tuning
         let css = doc.getElementById('fw-page');
         if (!css) { css = doc.createElement('style'); css.id = 'fw-page'; doc.head.append(css); }
         css.textContent = r.css;
+        corrected = r.corrected;
+        drawCorrected();
+    }
+    if (lastAsked[''] === n) {
         if (r.scheme) doc.documentElement.dataset.theme = r.scheme;
         else if (view.scheme) doc.documentElement.dataset.theme = view.scheme;
         else if (document.documentElement.dataset.theme) doc.documentElement.dataset.theme = document.documentElement.dataset.theme;
         else delete doc.documentElement.dataset.theme;
+        pictures(page());
         doc.body.classList.toggle('pb-over', !!look.over);
         page().className = `pb is-editing${look.face ? ` pb-face-${look.face}` : ''}`;
     }
@@ -292,6 +316,8 @@ function onPage(e) {
     if (e.type !== 'click' || view.version) return;
     const node = el?.closest('.pb-e');
     if (!node) return;
+    const tab = el.closest('.pb-seg label')?.querySelector('input');
+    if (tab) requestAnimationFrame(() => { tab.checked = true; }); // the browser puts a stopped click's choice back first
     const again = node.dataset.e === selected;
     const f = el.closest('[data-f]') ?? el.closest('.pb-b')?.querySelector('[data-f]');
     if (!again) select(node.dataset.e, { sheet: !f });
@@ -299,6 +325,7 @@ function onPage(e) {
     if (f && !locked(find(node.dataset.e)) && (again || !small.matches)) typeInto(f);
 }
 function typeInto(f) {
+    if (f.querySelector('a, b')) f.innerText = get(find(f.closest('.pb-e').dataset.e).c, f.dataset.f); // [words](address) and **bold** while it's typed into
     f.setAttribute('contenteditable', 'plaintext-only');
     if (f.contentEditable !== 'plaintext-only') f.setAttribute('contenteditable', 'true');
     f.focus();
@@ -363,6 +390,7 @@ function duplicate(id) {
     if (blocks.length >= boot.max) { say(t('full', { n: boot.max })); return; }
     const i = blocks.findIndex((b) => b.id === id);
     const b = { ...copyOf(blocks[i]), id: newId() };
+    delete b.part; // its address stays with the first one
     selected = b.id;
     change(() => { blocks = blocks.toSpliced(i + 1, 0, b); });
     say(t('copied'));
@@ -440,7 +468,7 @@ function drawList() {
         ondragleave: (e) => { e.currentTarget.classList.remove('is-over'); },
         ondrop: (e) => { e.preventDefault(); if (dragged && dragged !== b.id) { const from = blocks.findIndex((x) => x.id === dragged); move(dragged, 0, from < i ? i - 1 : i); } dragged = null; drawList(); },
         ondragend: () => { dragged = null; },
-    }, icon(kindOf(b)?.icon ?? 'help', 19, 1.8), h('span', {}, nameOf(b)), b.hidden ? icon('eyeoff', 17) : locked(b) ? icon('lock', 17) : null)))),
+    }, icon(kindOf(b)?.icon ?? 'help', 19, 1.8), h('span', {}, nameOf(b), headOf(b) && h('small', {}, headOf(b))), b.hidden ? icon('eyeoff', 17) : locked(b) ? icon('lock', 17) : null)))),
     button('pe-gh pe-add', [icon('plus', 18), t('add')], pickBlock), boot.admin ? h('p', { class: 'pe-foot' }, `${t('look_in')} `, h('a', { href: boot.admin.appearance }, t('appearance'))) : '');
     if (focused) list.querySelector(`[data-id="${focused}"]`)?.focus();
 }
@@ -469,10 +497,10 @@ let uid = 0;
 /** Layouts as little drawings: [x, y, width, height, what], on 60 by 44. */
 const THUMBS = {
     behind: [[0, 0, 60, 44, 'p'], [8, 12, 26, 7, 'w'], [8, 24, 17, 4, 'w']], beside: [[7, 17, 20, 7, 't'], [34, 7, 19, 30, 'p']], center: [[16, 6, 28, 6, 't'], [9, 17, 42, 20, 'p']], plain: [[8, 13, 32, 7, 't'], [8, 25, 21, 4, 'm']],
-    left: [[7, 8, 21, 28, 'p'], [33, 14, 20, 6, 't'], [33, 24, 14, 4, 'm']], right: [[32, 8, 21, 28, 'p'], [7, 14, 20, 6, 't'], [7, 24, 14, 4, 'm']], wide: [[7, 6, 46, 20, 'p'], [7, 31, 28, 6, 't']], one: [[8, 10, 26, 6, 't'], [8, 21, 44, 4, 'm'], [8, 29, 38, 4, 'm']], two: [[7, 9, 24, 5, 't'], [7, 20, 21, 16, 'm'], [32, 20, 21, 16, 'm']],
+    left: [[7, 8, 21, 28, 'p'], [33, 14, 20, 6, 't'], [33, 24, 14, 4, 'm']], right: [[32, 8, 21, 28, 'p'], [7, 14, 20, 6, 't'], [7, 24, 14, 4, 'm']], wide: [[7, 6, 46, 20, 'p'], [7, 31, 28, 6, 't']], 'screens.wide': [[7, 7, 28, 6, 't'], [7, 18, 46, 20, 'p']], 'screens.stage': [[7, 5, 28, 6, 't'], [7, 15, 46, 25, 'd'], [11, 19, 30, 17, 'p'], [39, 21, 9, 17, 'a']], one: [[8, 10, 26, 6, 't'], [8, 21, 44, 4, 'm'], [8, 29, 38, 4, 'm']], two: [[7, 9, 24, 5, 't'], [7, 20, 21, 16, 'm'], [32, 20, 21, 16, 'm']],
     cards: [[6, 12, 14, 20, 'c'], [23, 12, 14, 20, 'c'], [40, 12, 14, 20, 'c']], list: [[7, 8, 22, 28, 'p'], [33, 9, 20, 5, 'm'], [33, 19, 20, 5, 'm'], [33, 29, 20, 5, 'm']], compact: [[8, 8, 44, 5, 'm'], [8, 19, 44, 5, 'm'], [8, 30, 44, 5, 'm']], row: [[5, 14, 50, 16, 'c'], [21, 14, 1, 16, 'm'], [38, 14, 1, 16, 'm']], picture: [[0, 0, 60, 44, 'p'], [15, 10, 30, 7, 'w'], [23, 23, 14, 6, 'w']], accent: [[0, 0, 60, 44, 'a'], [15, 13, 30, 7, 'w'], [23, 25, 14, 6, 'w']], dark: [[0, 0, 60, 44, 'd'], [15, 13, 30, 7, 'w'], [23, 25, 14, 6, 'w']],
     panel: [[4, 9, 34, 26, 'c'], [9, 14, 20, 6, 't'], [9, 24, 14, 4, 'm']], say: [[7, 9, 44, 7, 't'], [7, 19, 40, 7, 't'], [7, 29, 26, 7, 't']], words: [[6, 8, 22, 28, 'p'], [32, 8, 22, 28, 'p'], [10, 27, 12, 4, 't'], [36, 27, 12, 4, 't']],
-    object: [[7, 8, 30, 8, 't'], [30, 18, 26, 20, 'p']], full: [[7, 8, 24, 6, 't'], [7, 20, 46, 4, 'm'], [7, 29, 46, 4, 'm']], tall: [[6, 8, 14, 28, 'p'], [23, 8, 14, 28, 'p'], [40, 8, 14, 28, 'p']], tilted: [[6, 10, 14, 20, 'c'], [23, 14, 14, 20, 'c'], [40, 9, 14, 20, 'c']], straight: [[6, 12, 14, 20, 'c'], [23, 12, 14, 20, 'c'], [40, 12, 14, 20, 'c']], card: [[6, 8, 48, 28, 'c'], [6, 8, 27, 28, 'p']], open: [[6, 8, 27, 28, 'p'], [38, 14, 16, 5, 't'], [38, 23, 12, 4, 'm']],
+    sign: [[6, 9, 24, 6, 'c'], [6, 19, 24, 6, 'c'], [6, 29, 24, 6, 'c'], [38, 11, 16, 20, 'a']], object: [[7, 8, 30, 8, 't'], [30, 18, 26, 20, 'p']], screens: [[6, 10, 20, 6, 't'], [6, 21, 14, 4, 'm'], [30, 9, 24, 20, 'p'], [46, 17, 9, 19, 'a']], 'jump.row': [[5, 17, 14, 9, 'c'], [23, 17, 14, 9, 'c'], [41, 17, 14, 9, 'c']], edge: [[0, 0, 60, 22, 'p'], [5, 17, 14, 9, 't'], [23, 17, 14, 9, 't'], [41, 17, 14, 9, 't']], full: [[7, 8, 24, 6, 't'], [7, 20, 46, 4, 'm'], [7, 29, 46, 4, 'm']], tall: [[6, 8, 14, 28, 'p'], [23, 8, 14, 28, 'p'], [40, 8, 14, 28, 'p']], tilted: [[6, 10, 14, 20, 'c'], [23, 14, 14, 20, 'c'], [40, 9, 14, 20, 'c']], straight: [[6, 12, 14, 20, 'c'], [23, 12, 14, 20, 'c'], [40, 12, 14, 20, 'c']], card: [[6, 8, 48, 28, 'c'], [6, 8, 27, 28, 'p']], open: [[6, 8, 27, 28, 'p'], [38, 14, 16, 5, 't'], [38, 23, 12, 4, 'm']],
     side: [[7, 10, 16, 6, 't'], [28, 9, 25, 7, 'c'], [28, 19, 25, 7, 'c'], [28, 29, 25, 7, 'c']], big: [[6, 9, 24, 26, 'p'], [32, 9, 10, 26, 'p'], [44, 9, 10, 26, 'p']], even: [[6, 11, 14, 22, 'p'], [23, 11, 14, 22, 'p'], [40, 11, 14, 22, 'p']], faces: [[8, 14, 12, 12, 'o'], [24, 14, 12, 12, 'o'], [40, 14, 12, 12, 'o']],
 };
 const EDGES = { '': 'M0 32H60V44H0z', ridge: 'M0 30 9 20 14 27 22 17 28 26 36 18 43 27 50 19 60 28V44H0z', slope: 'M0 40 60 14V44H0z', curve: 'M0 14C16 42 44 42 60 14V44H0z' };
@@ -499,7 +527,7 @@ const cards = (options, value, set) => h('div', { class: 'pe-opts' }, options.ma
  */
 const CONTROLS = {
     text: (f, at) => typing(f, at, 'input'),
-    lines: (f, at) => typing(f, at, 'textarea'),
+    lines: (f, at) => { const el = typing(f, at, 'textarea'); if (['points', 'caption'].includes(f.name)) el.append(h('p', { class: 'pe-help' }, t('marks'))); return el; },
     html: (f, at) => { const el = typing(f, at, 'textarea', { spellcheck: 'false', rows: 10, style: 'font-family:ui-monospace,monospace;font-size:14px' }); el.append(h('p', { class: 'pe-help' }, t('html_note'))); return el; },
     rich: (f, at) => {
         const area = h('textarea', { class: 'pe-in', 'aria-label': f.label, oninput: (e) => at.set(e.target.value, true) });
@@ -513,15 +541,18 @@ const CONTROLS = {
         const v = at.get() ?? { label: '', to: '' };
         const known = ['', 'join', 'signin', 'discussions', 'groups', 'courses', 'feed', 'search'];
         const inPages = boot.pages.some(([id]) => v.to === `page:${id}`);
-        const other = v.to !== '' && !known.includes(v.to) && !inPages;
+        const here = blocks.find((b) => v.to === `#b-${b.id}` || (b.part && v.to === `#${b.part}`));
+        const gone = !here && v.to.startsWith('#b-');
+        const other = v.to !== '' && !known.includes(v.to) && !inPages && !here && !gone;
         const address = h('input', { class: 'pe-in', type: 'text', inputmode: 'url', placeholder: t('to_hint'), 'aria-label': t('to_address'), value: other ? v.to : '', hidden: !other, oninput: (e) => at.set({ ...at.get(), to: e.target.value.trim() }, true) });
-        const where = h('select', { class: 'pe-in', 'aria-label': `${f.label}: ${t('button_to')}`, onchange: (e) => { const own = e.target.value === '?'; address.hidden = !own; if (own) address.focus(); at.set({ ...at.get(), to: own ? address.value.trim() : e.target.value }); } },
-            known.map((k) => h('option', { value: k }, t(`to_${k || 'none'}`))), boot.pages.length ? h('optgroup', { label: t('to_pages') }, boot.pages.map(([id, title]) => h('option', { value: `page:${id}` }, title))) : null, h('option', { value: '?' }, t('to_address')));
-        where.value = other ? '?' : v.to;
-        return labelled(f.label, h('div', {}, h('input', { class: 'pe-in', type: 'text', maxlength: 60, placeholder: t('button_words'), 'aria-label': `${f.label}: ${t('button_words')}`, 'data-path': `${at.path}.label`, value: v.label, oninput: (e) => at.set({ ...at.get(), label: e.target.value }, `${at.path}.label`) }), where, address));
+        const where = h('select', { class: 'pe-in', 'aria-label': `${f.label}: ${t('button_to')}`, onchange: (e) => { const own = e.target.value === '?'; address.hidden = !own; if (own) address.focus(); at.set({ ...at.get(), to: own ? address.value.trim() : e.target.value }); if (!own) drawPanel(); } },
+            known.map((k) => h('option', { value: k }, t(`to_${k || 'none'}`))), h('optgroup', { label: t('to_here') }, blocks.filter((b) => b.id !== selected).map((b) => h('option', { value: `#b-${b.id}` }, saidOf(b)))), boot.pages.length ? h('optgroup', { label: t('to_pages') }, boot.pages.map(([id, title]) => h('option', { value: `page:${id}` }, title))) : null, h('option', { value: '?' }, t('to_address')));
+        where.value = other ? '?' : gone ? '' : here ? `#b-${here.id}` : v.to;
+        return labelled(f.label, h('div', {}, h('input', { class: 'pe-in', type: 'text', maxlength: 60, placeholder: t('button_words'), 'aria-label': `${f.label}: ${t('button_words')}`, 'data-path': `${at.path}.label`, value: v.label, oninput: (e) => at.set({ ...at.get(), label: e.target.value }, `${at.path}.label`) }), where, address,
+            (gone || here?.hidden || here?.who) && h('p', { class: 'pe-help' }, t(gone ? 'to_gone' : here.hidden ? 'to_hidden' : 'to_some'))));
     },
     picture: (f, at) => pictureControl(f, at),
-    icon: (f, at) => labelled(f.label, h('div', { class: 'pe-icons' }, boot.iconPick.map((n) => iconButton(n, n, () => { at.set(n); drawPanel(); }, { 'aria-pressed': String(at.get() === n) })))),
+    icon: (f, at) => labelled(f.label, h('div', { class: 'pe-icons' }, iconButton('close', t('icon_none'), () => { at.set('none'); drawPanel(); }, { 'aria-pressed': String(at.get() === 'none') }), boot.iconPick.map((n) => iconButton(n, n, () => { at.set(n); drawPanel(); }, { 'aria-pressed': String(at.get() === n) })))),
     choice: (f, at) => {
         const v = String(at.get() ?? '');
         const set = (x) => { at.set(x); drawPanel(); };
@@ -535,6 +566,10 @@ const CONTROLS = {
     several: (f, at) => labelled(f.label, h('div', {}, f.options.map(([k, w]) => toggle(w, (at.get() ?? []).includes(k), (on) => at.set(f.options.map((o) => o[0]).filter((x) => (x === k ? on : (at.get() ?? []).includes(x)))))))),
     toggle: (f, at) => toggle(f.label, !!at.get(), (on) => { at.set(on); drawPanel(); }),
     slider: (f, at) => { const id = `f${++uid}`; return labelled(f.label, h('input', { type: 'range', id, min: f.min, max: f.max, value: at.get() ?? f.min, oninput: (e) => at.set(+e.target.value, true) }), id); },
+    number: (f, at) => {
+        const id = `f${++uid}`;
+        return h('div', { class: 'pe-num' }, h('label', { for: id }, f.label), h('span', {}, h('input', { class: 'pe-in', type: 'number', id, inputmode: 'decimal', min: f.min, max: f.max, step: f.step, placeholder: f.now, value: at.get() ?? '', 'aria-describedby': `${id}l`, oninput: (e) => { const { value, validity } = e.target; if (value === '' ? !validity.badInput : !validity.rangeUnderflow && !validity.rangeOverflow) at.set(value === '' ? null : +value, true); } }), f.unit && h('i', {}, f.unit)), h('small', { id: `${id}l` }, t('tune_limits', { min: f.min, max: f.max })));
+    },
     color: (f, at) => {
         const v = at.get() ?? null;
         const set = (x) => { at.set(x); drawPanel(); };
@@ -560,37 +595,69 @@ const artUrl = (a) => `${new URL(boot.home_url).pathname.replace(/\/$/, '')}/bra
 const pictureUrl = (p) => (p?.art ? artUrl(p.art) : p?.pic ? boot.pictures[p.pic] : null);
 async function upload(file) {
     const form = new FormData();
-    form.append('picture', file);
-    const r = await call('/pictures', 'POST', form).catch((e) => { say(e.status === 422 || e.status === 413 ? t('picture_bad') : errorWords(e)); });
+    form.append('picture', await smaller(file, 12 * 1024 * 1024).catch(() => file));
+    const r = await call('/pictures', 'POST', form).catch((e) => { say(e.status === 413 ? t('picture_bad') : errorWords(e)); });
     if (r) boot.pictures = { ...boot.pictures, [r.id]: r.url };
     return r;
 }
-function pictureControl(f, at) {
-    const v = at.get();
-    const pick = (p) => { at.set(p); drawPanel(); };
-    const thumb = (p, url) => button('pe-pic', h('img', { src: url, alt: '', loading: 'lazy' }), () => pick({ alt: '', x: 50, y: 50, ...p }), { 'aria-label': t('picture_use'), 'aria-pressed': String((p.art && v?.art === p.art) || (p.pic && v?.pic === p.pic)) });
+const versions = ['dark', 'phone', 'phone_dark'];
+const thumbOf = (p, url, now_, pick) => button('pe-pic', h('img', { src: url, alt: '', loading: 'lazy' }), pick, { 'aria-label': t('picture_use'), 'aria-pressed': String((p.art && now_?.art === p.art) || (p.pic && now_?.pic === p.pic) || false) });
+function uploadButton(done) {
     const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif', hidden: true, onchange: async (e) => {
         const chosen = e.target.files[0];
         if (!chosen) return;
         up.classList.add('is-busy');
         const r = await upload(chosen);
         up.classList.remove('is-busy');
-        if (r) pick({ pic: r.id, alt: '', x: 50, y: 50 });
+        if (r) done(r.id);
     } });
     const up = button('pe-pic is-up', icon('plus', 20), () => file.click(), { 'aria-label': t('picture_up'), title: t('picture_up') });
+    return { file, up };
+}
+/** The picture, to click the part that should always show, or to move there with the arrow keys. */
+function focusPart(url, at, set) {
+    let [x, y] = [at?.x ?? 50, at?.y ?? 50];
+    const dot = h('i'), said = h('span', { class: 'sr-only', role: 'status' });
+    const place = () => { Object.assign(dot.style, { left: `${x}%`, top: `${y}%` }); box.setAttribute('aria-label', `${t('picture_focus')}. ${t('picture_at', { x, y })}`); };
+    const go = (...to) => { [x, y] = to.map((n) => Math.round(Math.max(0, Math.min(100, n)))); place(); set(x, y); };
+    const box = h('button', { type: 'button', class: 'pe-focus', onclick: (e) => {
+        const r = box.querySelector('img').getBoundingClientRect();
+        if (e.clientX || e.clientY) go((e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100);
+    }, onkeydown: (e) => {
+        const by = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, -5], ArrowDown: [0, 5] }[e.key];
+        if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault(); // or the panel scrolls away under it
+        go(x + by[0], y + by[1]);
+        said.textContent = t('picture_at', { x, y });
+    } }, h('img', { src: url, alt: '' }), dot);
+    place();
+    return [box, said, h('p', { class: 'pe-help' }, t('picture_focus_help'))];
+}
+/** The same picture for dark mode and for phones. The fourth only makes sense beside the third. */
+function versionsPart(at) {
+    const v = at.get(), key = `${selected}.${at.path}.versions`;
+    return h('details', { class: 'pe-item', style: 'margin-top:14px', open: opened.has(key), ontoggle: (e) => { if (e.target.open) opened.add(key); else opened.delete(key); } },
+        h('summary', {}, h('span', {}, t('picture_more')), versions.some((k) => v[k]) && h('i', { class: 'pe-dot' })),
+        h('div', { class: 'pe-fs' }, h('p', { class: 'pe-help' }, t('picture_more_line')), versions.filter((k) => k !== 'phone_dark' || v.phone || v.phone_dark).map((k) => {
+            const pick = (p) => { const next = { ...at.get() }; if (p) next[k] = p; else delete next[k]; at.set(next); drawPanel(); };
+            const { file, up } = uploadButton((id) => pick({ pic: id }));
+            const mine = Object.entries(boot.pictures ?? {}).filter(([id]) => +id !== v.pic).slice(-4).map(([id, url]) => thumbOf({ pic: +id }, url, v[k], () => pick({ pic: +id })));
+            const now_ = v[k] && !mine.some((el) => el.ariaPressed === 'true') && pictureUrl(v[k]) ? thumbOf(v[k], pictureUrl(v[k]), v[k], () => {}) : null;
+            return labelled(t(`picture_${k}`), h('div', {}, h('div', { class: 'pe-pics' }, now_, mine, up, v[k] && button('pe-pic is-up', icon('trash', 18), () => pick(null), { 'aria-label': t('picture_none'), title: t('picture_none') })), file, k === 'phone' && v.phone && pictureUrl(v.phone) ? focusPart(pictureUrl(v.phone), { x: v.x, y: v.y, ...v.phone }, (x, y) => at.set({ ...at.get(), phone: { ...at.get().phone, x, y } }, `${at.path}.phone.at`)) : null));
+        })));
+}
+function pictureControl(f, at) {
+    const v = at.get();
+    const others = Object.fromEntries(versions.map((k) => [k, v?.[k]]).filter(([, p]) => p)); // another picture keeps them
+    const pick = (p) => { at.set(p && { ...p, ...others }); drawPanel(); };
+    const thumb = (p, url) => thumbOf(p, url, v, () => pick({ alt: '', x: 50, y: 50, ...p }));
+    const { file, up } = uploadButton((id) => pick({ pic: id, alt: '', x: 50, y: 50 }));
     const mine = Object.entries(boot.pictures ?? {}).slice(-5).map(([id, url]) => thumb({ pic: +id }, url));
-    const dot = h('i', { style: `left:${v?.x ?? 50}%;top:${v?.y ?? 50}%` });
     const altId = `f${++uid}`;
     return labelled(f.label, h('div', {}, h('div', { class: 'pe-pics' }, (v?.art && !boot.art.includes(v.art) ? [v.art, ...boot.art] : boot.art).map((a) => thumb({ art: a }, artUrl(a))), mine, up, v && button('pe-pic is-up', icon('trash', 18), () => pick(null), { 'aria-label': t('picture_none'), title: t('picture_none') })), file, v && pictureUrl(v) ? [
-        h('button', { type: 'button', class: 'pe-focus', 'aria-label': t('picture_focus'), onclick: (e) => {
-            const r = e.currentTarget.querySelector('img').getBoundingClientRect();
-            if (!e.clientX && !e.clientY) return;
-            const x = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 100);
-            const y = Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 100);
-            Object.assign(dot.style, { left: `${x}%`, top: `${y}%` });
-            at.set({ ...at.get(), x, y });
-        } }, h('img', { src: pictureUrl(v), alt: '' }), dot), h('p', { class: 'pe-help' }, t('picture_focus')),
+        ...focusPart(pictureUrl(v), v, (x, y) => at.set({ ...at.get(), x, y }, `${at.path}.at`)),
         h('div', { style: 'margin-top:12px' }, h('label', { class: 'pe-lb', for: altId }, t('picture_alt')), h('input', { class: 'pe-in', type: 'text', id: altId, maxlength: 200, value: v.alt ?? '', oninput: (e) => at.set({ ...at.get(), alt: e.target.value }, `${at.path}.alt`) })),
+        versionsPart(at),
     ] : null));
 }
 const names = {}; // 'group:3' => its name
@@ -622,25 +689,27 @@ function blockControl(f, at) {
     const id = `f${++uid}`;
     const kind = h('select', { class: 'pe-in', id, onchange: (e) => { const n = kinds[e.target.value]; at.set({ type: e.target.value, layout: n.layouts[0]?.[0] ?? '', c: copyOf(n.starter) }); drawPanel(); } }, f.kinds.map((x) => h('option', { value: x }, kinds[x].name)));
     kind.value = v.type;
-    return h('div', { class: 'pe-fs' }, labelled(f.label, kind, id), k.layouts.length > 1 && labelled(t('layout'), cards(k.layouts.map(([x, w]) => [x, w, drawing(THUMBS[x] ?? THUMBS.plain)]), v.layout, (x) => { at.set({ ...at.get(), layout: x }); drawPanel(); })),
+    return h('div', { class: 'pe-fs' }, labelled(f.label, kind, id), k.layouts.length > 1 && labelled(t('layout'), cards(k.layouts.map(([x, w]) => [x, w, drawing(THUMBS[`${v.type}.${x}`] ?? THUMBS[x] ?? THUMBS.plain)]), v.layout, (x) => { at.set({ ...at.get(), layout: x }); drawPanel(); })),
         fields(k.fields, { ...v.c, layout: v.layout }, (name) => ({ path: `${at.path}.c.${name}`, get: () => at.get().c[name], set: (x, typed) => at.set({ ...at.get(), c: { ...at.get().c, [name]: x } }, typed) })));
 }
 const opened = new Set();
 function itemsControl(f, at) {
     const rows = at.get() ?? [];
     const set = (next) => { at.set(next); drawPanel(); };
-    const first = f.fields.find((x) => ['text', 'lines'].includes(x.kind));
+    const first = f.fields.find((x) => ['text', 'lines', 'button'].includes(x.kind));
+    const said = (v, i) => (typeof v === 'string' ? v : v?.label) || `${f.one} ${i + 1}`;
     const box = h('div', {}, rows.map((row, i) => {
         const key = `${selected}.${at.path}.${i}`;
-        const title = h('span', {}, (first && row[first.name]) || `${f.one} ${i + 1}`);
-        return h('details', { class: 'pe-item', open: opened.has(key), ontoggle: (e) => { if (e.target !== e.currentTarget) return; if (e.target.open) opened.add(key); else opened.delete(key); } },
+        const title = h('span', {}, said(row[first?.name], i));
+        return h('details', { class: 'pe-item', open: opened.has(key), ontoggle: (e) => { if (e.target !== e.currentTarget) return; if (!e.target.open) { opened.delete(key); return; } opened.add(key); const tab = at.path === 'items' && nodeOf(selected)?.querySelector(`.pb-seg input[value="${i}"]`); if (tab) tab.checked = true; } }, // the page shows the picture that's being changed
             h('summary', {}, title, ...[['up', t('up'), i > 0, () => set(rows.with(i, rows[i - 1]).with(i - 1, row))], ['down', t('down'), i < rows.length - 1, () => set(rows.with(i, rows[i + 1]).with(i + 1, row))], ['trash', t('del'), rows.length > f.min, () => set(rows.toSpliced(i, 1))]].filter((x) => x[2]).map(([pic, words, , run]) => iconButton(pic, words, (e) => { e.preventDefault(); run(); }, { size: 17 }))),
-            h('div', { class: 'pe-fs' }, fields(f.fields, { layout: blocks.find((b) => b.id === selected)?.layout, ...row }, (name) => ({ path: `${at.path}.${i}.${name}`, get: () => at.get()[i]?.[name], set: (v, typed) => { at.set(at.get().with(i, { ...at.get()[i], [name]: v }), typed && (typed === true ? `${at.path}.${i}.${name}` : typed)); if (name === first?.name) title.textContent = v || `${f.one} ${i + 1}`; } }))));
+            h('div', { class: 'pe-fs' }, fields(f.fields, { layout: blocks.find((b) => b.id === selected)?.layout, ...row }, (name) => ({ path: `${at.path}.${i}.${name}`, get: () => at.get()[i]?.[name], set: (v, typed) => { at.set(at.get().with(i, { ...at.get()[i], [name]: v }), typed && (typed === true ? `${at.path}.${i}.${name}` : typed)); if (name === first?.name) title.textContent = said(v, i); } }))));
     }), rows.length < f.max && button('pe-gh pe-add', [icon('plus', 18), t('add_one', { one: f.one })], () => { opened.add(`${selected}.${at.path}.${rows.length}`); set([...rows, copyOf(rows.at(-1) ? blank(f.fields, rows.at(-1)) : blank(f.fields))]); }));
+    if (f.name === 'points' && rows.length) box.append(h('p', { class: 'pe-help' }, t('marks')));
     return labelled(f.label, box);
 }
 const blank = (list, like = {}) => Object.fromEntries(list.map((f) => [f.name, ['choice', 'icon', 'toggle', 'color'].includes(f.kind) ? like[f.name] ?? null : f.kind === 'block' ? { type: 'text', layout: 'one', c: copyOf(kinds.text.starter) } : f.kind === 'button' ? { label: '', to: '' } : f.kind === 'items' || f.kind === 'many' || f.kind === 'several' ? [] : ['text', 'lines', 'rich', 'html'].includes(f.kind) ? '' : null]));
-const shown = (f, values) => !f.when || f.when[1].includes(String(values[f.when[0]] ?? ''));
+const shown = (f, values) => !f.when || (f.when[1].length ? f.when[1].includes(String(values[f.when[0]] ?? '')) : String(values[f.when[0]] ?? '') !== '');
 const fields = (list, values, at) => list.filter((f) => shown(f, values)).map((f) => CONTROLS[f.kind](f, at(f.name)));
 
 /** Words change on the page as they're typed; everything else asks the server for the block again. */
@@ -673,24 +742,73 @@ function drawPanel() {
         if (small.matches) parts.push(button('pe-gh pe-add', [icon('copy', 18), t('copy')], () => duplicate(b.id), { style: 'margin-top:18px' }));
     }
     panel.replaceChildren(...parts);
+    drawCorrected();
     panel.scrollTop = top_;
     if (focus >= 0) panel.querySelectorAll('button, input, select, textarea, summary')[focus]?.focus({ preventScroll: true });
 }
 function contentTab(b, k) {
     const values = { ...b.c, layout: b.layout };
     return h('div', { class: 'pe-fs' },
-        k.layouts.length > 1 && labelled(t('layout'), cards(k.layouts.map(([v, w]) => [v, w, drawing(THUMBS[v] ?? THUMBS.plain)]), b.layout, (v) => change(() => { b.layout = v; }))),
+        k.layouts.length > 1 && labelled(t('layout'), cards(k.layouts.map(([v, w]) => [v, w, drawing(THUMBS[`${b.type}.${v}`] ?? THUMBS[v] ?? THUMBS.plain)]), b.layout, (v) => change(() => { b.layout = v; }))),
         fields(k.fields, values, (name) => ({ path: name, get: () => b.c[name], set: setContent(b, name) })),
+        k.fields.some((f) => f.name === 'heading') && typing({ label: t('above'), max: 60 }, { path: 'above', get: () => b.above, set: (v) => change(() => { if (v) b.above = v; else delete b.above; }, { key: `${b.id}.above`, panel: false }) }, 'input'),
         k.tone && labelled(t('tone'), cards([['page', 'var(--fw-bg)'], ['soft', 'var(--fw-accent-soft)'], ['accent', 'var(--fw-accent)'], ['dark', 'var(--pb-dark)']].map(([v, c]) => [v, t(`tone_${v}`), h('i', { style: `background:${c}` })]), b.tone ?? 'page', (v) => change(() => { b.tone = v; }))),
+        partControl(b),
         k.live && h('p', { class: 'pe-info' }, t('fills')));
 }
+/** The address of a part. One that's taken isn't kept, and the field says whose it is. */
+function partControl(b) {
+    const help = h('p', { class: 'pe-help', role: 'status' }, t('part_line'));
+    const field = typing({ label: t('part'), max: 40 }, { path: 'part', get: () => b.part, set: (v) => {
+        const address = v.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+        const whose = blocks.find((x) => x !== find(b.id) && x.part === address);
+        const no = address && (/^(main$|b-|fw-)/.test(address) ? t('part_kept', { address }) : whose ? t('part_taken', { address, name: saidOf(whose) }) : '');
+        help.textContent = no || t('part_line');
+        change(() => { const mine = find(b.id); if (address && !no) mine.part = address; else delete mine.part; }, { key: `${b.id}.part`, draw: false, panel: false });
+    } }, 'input', { placeholder: 'about-us', autocapitalize: 'none', spellcheck: 'false', onchange: (e) => { e.target.value = find(b.id)?.part ?? e.target.value; } });
+    return h('div', {}, field, help);
+}
 function lookPart() {
-    return h('div', { class: 'pe-fs' }, h('div', {}, h('b', { style: 'font-size:16.5px' }, t('look')), h('p', { class: 'pe-help', style: 'margin-top:2px!important' }, t('look_line'))), fields(boot.lookFields, look, (name) => ({ path: name, get: () => look[name], set: (v, typed) => { setIn(() => look, name, 'look')(v, typed); drawTop(); } })));
+    return h('div', { class: 'pe-fs' }, h('div', {}, h('b', { style: 'font-size:16.5px' }, t('look')), h('p', { class: 'pe-help', style: 'margin-top:2px!important' }, t('look_line'))), fields(boot.lookFields, look, (name) => ({ path: name, get: () => look[name], set: (v, typed) => { setIn(() => look, name, 'look')(v, typed); drawTop(); } })), tunePart('', () => look));
 }
 function designTab(b) {
     const design = () => (b.design && !Array.isArray(b.design) ? b.design : (b.design = {}));
     const values = b.design ?? {};
-    return h('div', {}, h('div', { class: 'pe-fs' }, fields(boot.design, values, (name) => ({ path: name, get: () => b.design?.[name], set: (v, typed) => { setIn(design, name, `${b.id}.design`)(v, typed); if (b.design && !Object.keys(b.design).length) delete b.design; } }))), h('hr'), lookPart());
+    return h('div', {}, h('div', { class: 'pe-fs' }, fields(boot.design, values, (name) => ({ path: name, get: () => b.design?.[name], set: (v, typed) => { if (name === 'enter') play = b.id; setIn(design, name, `${b.id}.design`)(v, typed); if (b.design && !Object.keys(b.design).length) delete b.design; } })), tunePart(b.id, design)), h('hr'), lookPart());
+}
+let play = null; // the block whose entrance was just chosen: it shows it once
+let corrected = boot.corrected;
+/** Exact measures, for a block or (id '') the whole page: closed until somebody wants them, and only what's chosen is kept. */
+function tunePart(id, of) {
+    const values = of().tune ?? {};
+    // What depends on a choice shows and hides by itself: drawing the panel again in the middle of a Tab or a click would lose it.
+    const follow = [];
+    const when = (el, test) => { const now_ = () => { el.hidden = !test(of().tune ?? {}); }; follow.push(now_); now_(); return el; };
+    const at = (name) => ({ path: name, get: () => of().tune?.[name], set: (v, typed) => { change(() => {
+        const next = { ...of().tune };
+        if (v === null || v === '') delete next[name]; else next[name] = v;
+        if (Object.keys(next).length) of().tune = next; else delete of().tune;
+    }, { key: typed ? `${id}.tune.${name}` : '', panel: false }); follow.forEach((f) => f()); } });
+    const fold = (key, ...inside) => h('details', { class: 'pe-item', open: opened.has(`${id}.tune.${key}`), ontoggle: (e) => { if (e.target !== e.currentTarget) return; if (e.target.open) opened.add(`${id}.tune.${key}`); else opened.delete(`${id}.tune.${key}`); } }, ...inside);
+    return fold('', h('summary', {}, h('span', {}, t('tune'))), h('div', { class: 'pe-fs pe-tune' }, h('p', { class: 'pe-help' }, t('tune_line')),
+        h('div', { class: 'pe-fixed', 'data-fixed': id, role: 'status' }),
+        boot.tune.map(([key, label, list]) => {
+            const some = (tune) => list.some((f) => f.name in tune);
+            return fold(key, h('summary', {}, h('span', {}, label), when(h('i', { class: 'pe-dot' }), some)), h('div', { class: 'pe-fs' },
+                fields(list.map((f) => ({ ...f, when: null })), values, at).map((el, i) => (list[i].when ? when(el, (tune) => shown(list[i], tune)) : el)),
+                when(button('pe-gh', t('tune_reset'), () => { change(() => { const next = { ...of().tune }; list.forEach((f) => delete next[f.name]); if (Object.keys(next).length) of().tune = next; else delete of().tune; }); }), some)));
+        }),
+        id && blocks.length > 1 && when(button('pe-gh', t('tune_copy'), () => {
+            change(() => blocks.forEach((b) => { if (b.id !== id && !locked(b)) b.design = { ...(b.design && !Array.isArray(b.design) ? b.design : {}), tune: copyOf(of().tune) }; }));
+            say(t('tune_copied'));
+        }), (tune) => Object.keys(tune).length > 0)));
+}
+/** Says which colors were changed so that somebody can read them, and to what. */
+function drawCorrected() {
+    panel.querySelectorAll('[data-fixed]').forEach((box) => {
+        const names = Object.fromEntries(boot.tune.flatMap(([, , list]) => list).map((f) => [f.name, f.label]));
+        box.replaceChildren(...(corrected[box.dataset.fixed] ?? []).map(({ field, dark, chosen, drawn }) => h('p', { class: 'pe-info' }, h('i', { style: `background:${drawn}` }), t(dark ? 'tune_fixed_dark' : 'tune_fixed', { what: names[field.replace(/_dark$/, '')], chosen, drawn }))));
+    });
 }
 function whoTab(b) {
     const v = b.who?.startsWith('group:') ? 'group' : b.who ?? '';
@@ -796,14 +914,14 @@ async function publishDialog() {
     });
     const draw = () => {
         go.textContent = later ? t('pub_set') : t('pub_go');
-        const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: async (e) => { const r = e.target.files[0] && await upload(e.target.files[0]); if (r) { p.share_picture = r.id; draw(); } } });
+        const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif', hidden: true, onchange: async (e) => { const r = e.target.files[0] && await upload(e.target.files[0]); if (r) { p.share_picture = r.id; p.share_alt = null; draw(); } } });
         body.replaceChildren(...[
             boot.home && !live && h('p', { class: 'pe-info' }, t('pub_home')),
             publishing.first && h('p', { class: 'pe-info' }, t(`pub_first_${publishing.first}`)),
             !boot.home && text(t('pub_name'), 'title', 120),
             !boot.home && text(t('pub_slug'), 'slug', 80, 'input', `${site}/…`),
             text(t('pub_words'), 'search_title', 120), text(t('pub_line'), 'description', 200, 'textarea'),
-            h('div', {}, h('p', { class: 'pe-lb' }, t('pub_card')), card, boot.pro && h('div', { class: 'pe-row', style: 'margin-top:10px' }, button('pe-gh', [icon('pic', 18), t('pub_picture')], () => file.click()), p.share_picture && iconButton('trash', t('picture_none'), () => { p.share_picture = null; draw(); }), file)),
+            h('div', {}, h('p', { class: 'pe-lb' }, t('pub_card')), card, boot.pro && h('div', { class: 'pe-row', style: 'margin-top:10px' }, button('pe-gh', [icon('pic', 18), t('pub_picture')], () => file.click()), p.share_picture && iconButton('trash', t('picture_none'), () => { p.share_picture = null; draw(); }), file), boot.pro && p.share_picture && h('div', { style: 'margin-top:10px' }, text(t('picture_alt'), 'share_alt', 200))),
             boot.pro && !boot.home && h('div', {}, h('p', { class: 'pe-lb' }, t('pub_who')), seg(t('pub_who'), [['everyone', t('who_all')], ['members', t('who_members')], ['group', t('who_group')]], p.audience, (v) => { p.audience = v; draw(); }), p.audience === 'group' && h('div', { style: 'margin-top:12px' }, chooser({ label: t('who_group'), of: 'group' }, () => (p.group_id ? [p.group_id] : []), (ids) => { p.group_id = ids.at(-1) ?? null; }, 1))),
             boot.pro && h('div', {}, h('p', { class: 'pe-lb' }, t('pub_when')), seg(t('pub_when'), [[false, t('pub_now')], [true, t('pub_date')]], later, (v) => { later = v; draw(); }), later && h('div', { style: 'margin-top:8px' }, date('publish_at', t('pub_date')), h('p', { class: 'pe-help' }, t(live ? 'pub_wait_live' : 'pub_wait'))), publishing.publish_at && button('pe-gh', t('pub_cancel'), () => { d.close(); cancelDate(); }, { style: 'margin-top:10px' })),
             boot.pro && !boot.home && h('div', {}, h('p', { class: 'pe-lb' }, t(later && live ? 'pub_down_new' : 'pub_down')), date('unpublish_at', t(later && live ? 'pub_down_new' : 'pub_down')), later && publishing.live_down && h('p', { class: 'pe-help' }, t('pub_down_now', { when: nice(publishing.live_down) }))),

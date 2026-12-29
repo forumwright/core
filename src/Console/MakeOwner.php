@@ -6,6 +6,7 @@ use Forumwright\Access\AccessResolver;
 use Forumwright\Access\AuditLog;
 use Forumwright\Models\Role;
 use Forumwright\Models\User;
+use Forumwright\Passkeys\Site;
 use Illuminate\Console\Command;
 
 /**
@@ -40,7 +41,7 @@ class MakeOwner extends Command
         $user->assignedRoles()->attach($owner->id, ['created_at' => now()]);
         $audit->record(null, 'role.granted', 'user', $user->id, ['role' => 'owner', 'via' => 'console']);
         $access->flush();
-        $this->info('@'.$user->handle.' is now an Owner. The admin asks them to set up an authenticator app at first sign-in.');
+        $this->info('@'.$user->handle.' is now an Owner. The admin asks them to set up '.Site::whatToSetUp().' at first sign-in.');
 
         return self::SUCCESS;
     }

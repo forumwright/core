@@ -4,6 +4,7 @@ namespace Forumwright\Members;
 
 use Forumwright\Extensions\Remembered;
 use Forumwright\Mail\ExportReady;
+use Forumwright\Mail\SiteName;
 use Forumwright\Models\User;
 use Forumwright\Privacy\CoreDownload;
 use Illuminate\Support\Facades\DB;
@@ -94,7 +95,7 @@ final class AccountExport
             if (($off = app(Remembered::class)->missingFromDownload()) !== []) {
                 $zip->addFromString('not-included.txt', __('forumwright::members.export_missing', ['names' => implode(', ', $off)]));
             }
-            $zip->addFromString('README.txt', __('forumwright::members.export_readme', ['name' => $user->display_name, 'site' => config('app.name'), 'date' => now()->toDateString()]));
+            $zip->addFromString('README.txt', __('forumwright::members.export_readme', ['name' => $user->display_name, 'site' => SiteName::now(), 'date' => now()->toDateString()]));
             $done = true;
             if (! $zip->close()) {
                 throw new RuntimeException('Could not write the zip.');

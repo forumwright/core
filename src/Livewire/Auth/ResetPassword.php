@@ -3,7 +3,9 @@
 namespace Forumwright\Livewire\Auth;
 
 use Forumwright\Access\NewPassword;
+use Forumwright\Door\Opening;
 use Forumwright\Models\User;
+use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -26,6 +28,9 @@ final class ResetPassword extends Component
     #[Locked]
     public bool $late = false;
 
+    #[Locked]
+    public bool $opening = false;
+
     public string $password = '';
 
     public function mount(string $token): void
@@ -34,7 +39,9 @@ final class ResetPassword extends Component
         $email = request()->query('email');
         $this->email = is_string($email) ? strtolower(trim($email)) : '';
         $user = $this->email === '' ? null : Password::getUser(['email' => $this->email]);
-        $this->late = $user === null || ! Password::tokenExists($user, $token);
+        $broker = Password::broker(Opening::BROKER); // the link from the opening day holds longer
+        $this->opening = $user !== null && $broker instanceof PasswordBroker && $broker->tokenExists($user, $token);
+        $this->late = $user === null || (! $this->opening && ! Password::tokenExists($user, $token));
     }
 
     public function resetPassword(): mixed
@@ -42,7 +49,7 @@ final class ResetPassword extends Component
         $this->validate([
             'password' => ['required', 'string', PasswordRule::min(10), 'max:1000'],
         ], ['required' => __('forumwright::auth.fill_in'), 'password.min' => __('forumwright::auth.password_short')]);
-        $status = Password::reset(
+        $status = Password::broker($this->opening ? Opening::BROKER : null)->reset(
             ['email' => $this->email, 'password' => $this->password, 'token' => $this->token],
             fn (User $user, string $password) => app(NewPassword::class)->set($user, $password),
         );

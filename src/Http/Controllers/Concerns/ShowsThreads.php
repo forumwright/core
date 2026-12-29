@@ -81,11 +81,11 @@ trait ShowsThreads
             ->when($sort === 'best', fn ($q) => $q->orderByDesc('score')->orderBy('created_at')->orderBy('id'))
             ->when($sort === 'oldest', fn ($q) => $q->orderBy('created_at')->orderBy('id'))
             ->when($sort === 'newest', fn ($q) => $q->orderByDesc('created_at')->orderByDesc('id'))
-            ->with('author:id,handle,display_name,avatar_path')
+            ->with('author:id,handle,display_name,avatar_path,trust_level')
             ->paginate(self::REPLIES_PER_PAGE, ['*'], 'page', $from === '' ? $this->pageOf($request, $p, $sort, $notHeld) : null)->withQueryString();
         $children = $from !== '' ? collect() : Reply::query()->where('post_id', $p->id)->whereIn('parent_id', $top->pluck('id')->all())->tap($notHeld)->orderBy('created_at')->orderBy('id')
-            ->with('author:id,handle,display_name,avatar_path')->get()->groupBy('parent_id');
-        $solved = $p->solved_reply_id ? Reply::query()->with('author:id,handle,display_name,avatar_path')->find($p->solved_reply_id) : null;
+            ->with('author:id,handle,display_name,avatar_path,trust_level')->get()->groupBy('parent_id');
+        $solved = $p->solved_reply_id ? Reply::query()->with('author:id,handle,display_name,avatar_path,trust_level')->find($p->solved_reply_id) : null;
         $shown = [...$top->items(), ...$children->flatten()->all()];
         app(Reactions::class)->prime($viewer, [$p, ...$shown]);
         app(Names::class)->expect(array_map(fn (Post|Reply $x) => $x->author, array_filter([$p, $solved, ...$shown])));

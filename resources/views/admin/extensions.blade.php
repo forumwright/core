@@ -1,7 +1,7 @@
 @php
     $label = ['installed' => 'Installed', 'browse' => 'Browse', 'updates' => 'Updates', 'server' => 'This server'];
     $face = fn (string $icon, string $color, string $more = '') => new \Illuminate\Support\HtmlString('<span class="fwx-face '.$more.'" style="--c:'.e($color).'">'.\Forumwright\View\Icons::svg($icon, 26).'</span>');
-    $plain = fn (string $needs) => preg_match('/^[\^~>=v ]*(\d[\d.]*)$/', $needs, $m) ? $m[1].' and up' : $needs;
+    $needs = \Forumwright\Extensions\Needs::words(...);
 @endphp
 <x-filament-panels::page>
 <div class="fwa fwx" x-data="fwExtensions({ next: @js(url(\Forumwright\Extensions\Job::PATH)), home: @js(static::getUrl()), working: @js($screen === 'working') })" x-on:fw-extension-change.window="run($event.detail.token)" wire:init="load">
@@ -51,7 +51,7 @@
                     <p class="fwx-p">{{ $bare($job['message'] ?? 'It stopped.') }}</p>
                     @if (! empty($job['note']))<p class="fwx-p">{{ $job['note'] }}</p>@endif
                     @if (! empty($job['by_hand']))<p class="fwa-alert">The database couldn’t be put back by itself. Restore the backup {{ $job['by_hand'] }} under <a href="{{ \Forumwright\Admin\Pages\BackupsAdmin::getUrl() }}">Backups</a>.</p>@endif
-                    @if (! empty($job['detail']))<pre class="fwx-code" dir="ltr" tabindex="0">{{ $bare($job['detail']) }}</pre><p class="fwa-muted">For the extension’s developer. It has nothing about your members.</p>@endif
+                    @if ($said($job['detail'] ?? null))<p class="fwx-p">{{ $bare($job['detail']) }}</p>@elseif (! empty($job['detail']))<pre class="fwx-code" dir="ltr" tabindex="0">{{ $bare($job['detail']) }}</pre><p class="fwa-muted">For the extension’s developer. It has nothing about your members.</p>@endif
                 </div>
             </div>
         @elseif ($screen === 'installed')
@@ -88,10 +88,10 @@
                                 <div class="fwx-say">
                                     <p><b>{{ $e->name }}</b> <span class="fwa-muted">{{ $e->version }}</span>@if ($r['number'] !== null) <a class="fwx-n" href="{{ $r['settings'] }}" title="{{ $r['tip'] ?? 'Waiting in '.$e->name }}">{{ $r['number'] }}</a>@endif
                                         @if ($r['risks'] !== [])<span class="fwx-tag is-bad">Security problem</span>@endif @if ($r['failure'])<span class="fwx-tag is-bad">Turned off by Forumwright</span>@elseif ($r['incompatible'])<span class="fwx-tag is-wait">Not compatible</span>@elseif ($r['newer'])<span class="fwx-tag is-new">Update to {{ $r['newer']['version'] }}</span>@endif</p>
-                                    <p class="fwa-muted">{{ $r['failure'] ? 'It caused an error, so it was turned off. The rest of your site kept working.' : ($r['incompatible'] ?? ($e->description ?: 'Version '.$e->version)) }}</p>
+                                    <p class="fwa-muted">{{ $r['failure'] ? ($said($r['failure']) ? $bare($r['failure']) : 'It caused an error, so it was turned off. The rest of your site kept working.') : ($r['incompatible'] ?? ($e->description ?: 'Version '.$e->version)) }}</p>
                                     @foreach (array_slice($r['risks'], 0, 3) as $risk)<p class="fwx-risk">{{ $icon('warning', 16) }}<span>{{ $risk['title'] }}{{ $risk['in'] === $r['package'] ? '' : ' (in '.$risk['in'].', which it uses)' }}@if ($risk['link']) <a href="{{ $risk['link'] }}" target="_blank" rel="noopener noreferrer">Read more</a>@endif</span></p>@endforeach
                                     @if ($r['waiting'] > 0 && ! $r['running'])<p class="fwx-risk is-note">{{ $icon('user', 16) }}<span>{{ $r['waiting'] === 1 ? 'An erased account waits for this one' : $r['waiting'].' erased accounts wait for this one' }}: only its own code can delete what it kept about {{ $r['waiting'] === 1 ? 'that member' : 'them' }}. Turn it on, or remove it with its data.</span></p>@endif
-                                    @if ($r['failure'])<details class="fwx-why"><summary>See the error</summary><pre class="fwx-code" dir="ltr">{{ $bare($r['failure']) }}</pre></details>@endif
+                                    @if ($r['failure'] && ! $said($r['failure']))<details class="fwx-why"><summary>See the error</summary><pre class="fwx-code" dir="ltr">{{ $bare($r['failure']) }}</pre></details>@endif
                                 </div>
                                 <div class="fwx-do">
                                     @if ($r['newer'] && $owner)<button type="button" class="fwx-btn" wire:click="update([{{ \Illuminate\Support\Js::from($r['package']) }}])">Update</button>@endif
@@ -186,7 +186,7 @@
                             <p class="fwa-muted">{{ $owner ? 'Version '.$card['version'].($card['released'] ? ', '.\Illuminate\Support\Carbon::parse($card['released'])->isoFormat('LL') : '').'.' : 'Only an owner can install extensions.' }}</p>
                         </div>
                         <div class="fwa-card fwa-pad"><h3 class="fwa-h">Details</h3>
-                            <dl class="fwx-dl"><div><dt>Works with</dt><dd>Forumwright <bdi dir="ltr">{{ $plain($card['needs']) }}</bdi></dd></div>@if ($card['php'] !== '')<div><dt>Needs PHP</dt><dd dir="ltr">{{ $plain($card['php']) }}</dd></div>@endif<div><dt>Package</dt><dd dir="ltr">{{ $card['package'] }}</dd></div></dl>
+                            <dl class="fwx-dl"><div><dt>Works with</dt><dd dir="ltr">{{ $needs('Forumwright', $card['needs'], \Forumwright\Forumwright::version()) }}</dd></div>@if ($card['php'] !== '')<div><dt>Needs</dt><dd dir="ltr">{{ $needs('PHP', $card['php'], PHP_VERSION) }}</dd></div>@endif<div><dt>Package</dt><dd dir="ltr">{{ $card['package'] }}</dd></div></dl>
                             <div class="fwx-links">
                             @if ($card['news'])<a class="fwx-btn" href="{{ $card['news'] }}" target="_blank" rel="noopener noreferrer">What’s new</a>@endif
                             @if ($card['source'])<a class="fwx-btn" href="{{ $card['source'] }}" target="_blank" rel="noopener noreferrer">Source code</a>@endif

@@ -3,6 +3,9 @@
 namespace Forumwright\Pages;
 
 use Forumwright\Access\AuditLog;
+use Forumwright\Door\Door;
+use Forumwright\Menu\Drafts;
+use Forumwright\Menu\Menus;
 use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\Page;
@@ -12,6 +15,7 @@ use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\Pro;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -64,11 +68,28 @@ final class Pages
     /** The home page's id when '/' shows it to this visitor, else null. */
     public function front(?User $viewer): ?int
     {
+        if (app(Door::class)->outside()) {
+            return $this->window();
+        }
         if ($this->settings->get('site.home') !== 'page') {
             return null;
         }
 
         return $viewer !== null && $this->settings->get('site.home_members', 'discussions') !== 'page' ? null : $this->index()['home'];
+    }
+
+    /** @return Builder<Page> the live pages that are meant for everybody */
+    public function open(): Builder
+    {
+        return Page::query()->whereNotNull('published_at')->where('audience', 'everyone');
+    }
+
+    /** The home page a closed community shows to strangers, if its owner wants that. */
+    public function window(): ?int
+    {
+        $id = app(Door::class)->showsHome() ? $this->index()['home'] : null;
+
+        return $id !== null && $this->open()->whereKey($id)->exists() ? $id : null;
     }
 
     /**
@@ -161,7 +182,20 @@ final class Pages
             ];
             // The Design tab and "Who sees it" are Pro: without it they stay as they were.
             $extra = $pro ? ['design' => Design::clean($b['design'] ?? null), 'who' => self::who($b['who'] ?? null)] : ['design' => $was['design'] ?? null, 'who' => $was['who'] ?? null];
-            $out[$id] = $new + array_filter($extra);
+            $above = Field::text('above', '', 60)->clean($b['above'] ?? null);
+            // An address for this part of the page (#groups). Two can't have the same, and some are the site's own.
+            $part = Link::part($b['part'] ?? null);
+            $part = preg_match('/^(main$|b-|fw-)/', $part) || in_array($part, array_column($out, 'part'), true) ? '' : $part;
+            $out[$id] = $new + array_filter($extra) + array_filter(['above' => $above, 'part' => $part], fn (string $v): bool => $v !== '');
+        }
+
+        // A button to a part that's gone leads nowhere, so it isn't drawn.
+        foreach ($out as $id => $b) {
+            $c = (array) $b['c'];
+            array_walk_recursive($c, function (mixed &$v, int|string $k) use ($out): void {
+                $v = $k === 'to' && is_string($v) && str_starts_with($v, '#b-') && ! isset($out[substr($v, 3)]) ? '' : $v;
+            });
+            $out[$id] = ['c' => $c] + $b;
         }
 
         return array_values($out);
@@ -220,7 +254,14 @@ final class Pages
             throw ValidationException::withMessages(['unpublish_at' => __('forumwright::pages.down_before_up')]);
         }
         $page->updated_by = $by->id;
+        // Whoever publishes without a word about the menu leaves it as it is.
+        $intoMenu = $page->isHome() || ! array_key_exists('menu_name', $with) ? null : $this->intoMenu($page, $chosen['menu_name'] !== null);
         if ($at !== null) {
+            if ($intoMenu === true && ! $page->isLive()) {
+                $this->tellMenu($page, true); // its place is kept from now on, and nobody sees it before the page is there
+            } elseif ($intoMenu !== null) {
+                $chosen['in_menu'] = $intoMenu;
+            }
             // Not one column changes: who may open what's live now, and where, stays as it is until then.
             $page->forceFill(['publish_at' => $at, 'waiting' => $chosen])->save();
             $this->reindex();
@@ -228,7 +269,7 @@ final class Pages
 
             return $page;
         }
-        $page->waiting = $chosen === [] ? null : $chosen;
+        $page->waiting = $chosen === [] ? null : $chosen + ['in_menu' => $intoMenu];
         $this->goLive($page, $by);
         $this->log->record($by, 'page.published', 'page', $page->id, ['title' => $page->title]);
 
@@ -260,8 +301,10 @@ final class Pages
             throw ValidationException::withMessages(['group_id' => __('forumwright::pages.pick_group')]);
         }
 
+        $shared = PagePicture::query()->whereKey($number('share_picture'))->exists() ? $number('share_picture') : null; // gone: the page's own first one
+
         return $set + [
-            'share_picture' => PagePicture::query()->whereKey($number('share_picture'))->exists() ? $number('share_picture') : null, // gone: the page's own first one
+            'share_picture' => $shared, 'share_alt' => $shared === null ? null : $words('share_alt', 200),
             'audience' => $audience, 'group_id' => $audience === 'group' ? $number('group_id') : null,
             'unpublish_at' => $this->later($with['unpublish_at'] ?? null, 'unpublish_at')?->toIso8601String(),
         ];
@@ -278,6 +321,7 @@ final class Pages
     /** @param User|null $by null: its set time came */
     private function goLive(Page $page, ?User $by): void
     {
+        $intoMenu = $page->waiting['in_menu'] ?? null;
         $this->db->transaction(function () use ($page, $by): void {
             if ($page->waiting !== null) {
                 $set = $page->waiting;
@@ -287,6 +331,7 @@ final class Pages
                 if (isset($set['unpublish_at'])) {
                     $set['unpublish_at'] = Carbon::parse($set['unpublish_at'])->setTimezone(config('app.timezone'));
                 }
+                unset($set['in_menu']);
                 $page->forceFill($set);
                 $page->waiting = null;
             }
@@ -311,6 +356,7 @@ final class Pages
             }
         });
         $this->renderer->drew($page->id, $page->drawn['parts'] ?? []);
+        $intoMenu === null || $this->tellMenu($page, $intoMenu); // before the menu hears of a new name: a group it opened keeps the one people know
         $this->reindex();
     }
 
@@ -341,9 +387,38 @@ final class Pages
     /** In the menu under its own name, or not. */
     public function inMenu(Page $page, User $by, bool $on): void
     {
+        $intoMenu = $this->intoMenu($page, $on);
         $page->update(['menu_name' => $on ? mb_substr($page->title, 0, 40) : null, 'updated_by' => $by->id]
-            + ($page->waiting === null ? [] : ['waiting' => ['menu_name' => $on ? mb_substr((string) $page->chosen('title'), 0, 40) : null] + $page->waiting]));
+            + ($page->waiting === null ? [] : ['waiting' => ['menu_name' => $on ? mb_substr((string) $page->chosen('title'), 0, 40) : null] + array_diff_key($page->waiting, ['in_menu' => 1])]));
+        $intoMenu === null || $this->tellMenu($page, $intoMenu);
         $this->reindex();
+    }
+
+    /** Where a page is in the header's menu: null when it isn't, '' on top, or the name of the group it's in. */
+    public function whereInMenu(Page $page, ?User $for = null): ?string
+    {
+        $menus = app(Menus::class);
+        if ($menus->own('header') !== null) {
+            return $menus->where('page:'.$page->id, $for);
+        }
+
+        return ($page->isLive() ? $page->menu_name : $page->chosen('menu_name')) === null ? null : '';
+    }
+
+    /** Into the menu, out of it, or null when that's how it is already. The owner's own arranging is never undone by a page that only gets published again. */
+    private function intoMenu(Page $page, bool $on): ?bool
+    {
+        if (app(Menus::class)->own('header') === null && ! app(Drafts::class)->isOpen()) {
+            return null; // nobody arranged one, and nobody is trying to
+        }
+
+        return $on === ($this->whereInMenu($page) !== null) ? null : $on;
+    }
+
+    /** A menu the owner arranged has the page as one of its links. Without one, the site shows the pages that have a name for the menu. */
+    private function tellMenu(Page $page, bool $on): void
+    {
+        $on ? app(Drafts::class)->put('page:'.$page->id) : app(Drafts::class)->take('page:'.$page->id);
     }
 
     /**
@@ -465,6 +540,7 @@ final class Pages
         } elseif ($index != $was) {
             $this->settings->set(self::INDEX, $index);
         }
+        app(Menus::class)->refresh('page');
     }
 
     /** From here on this request is a signed-out visitor's: what a preview shows is what visitors get, header and all. */

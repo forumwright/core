@@ -14,6 +14,9 @@ export const scrollHint = (row) => {
     row.setAttribute('data-fw-hint-wired', '');
     row.addEventListener('scroll', () => hint(row), { passive: true });
     new ResizeObserver(() => hint(row)).observe(row);
-    row.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    // Only the row moves: scrollIntoView would take the page along when the row is below the edge of the screen.
+    const now = row.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    if (now) row.scrollLeft += now.left + now.width / 2 - box.left - box.width / 2;
     hint(row);
 };

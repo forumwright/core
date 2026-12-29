@@ -3,6 +3,7 @@
 namespace Forumwright\Admin\Resources\Members\Pages;
 
 use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page;
@@ -10,11 +11,17 @@ use Filament\Support\Icons\Heroicon;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\Approvals;
 use Forumwright\Access\AuditLog;
+use Forumwright\Access\ResetSecondStep;
 use Forumwright\Access\RoleEditor;
 use Forumwright\Access\TrustLevels;
+use Forumwright\Access\TwoFactor;
 use Forumwright\Admin\Hero;
+use Forumwright\Admin\Pages\BackupsAdmin;
+use Forumwright\Admin\Pages\WhoDidWhat;
 use Forumwright\Admin\Resources\Members\MembersResource;
+use Forumwright\Audit\Trail;
 use Forumwright\Federation\SentNotes;
+use Forumwright\Joining\Answers;
 use Forumwright\Mail\BounceReports;
 use Forumwright\Mail\Delivery;
 use Forumwright\Members\Anonymizer;
@@ -28,6 +35,8 @@ use Forumwright\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 
@@ -101,7 +110,7 @@ final class MemberConsole extends Page
         $u = $this->record;
 
         return [
-            Action::make('message')->label('Message')->color('gray')->visible($u->awaiting_approval_at !== null && MembersResource::mayActOn($u) && $this->mayMessage())->url(route('forumwright.messages.new', ['to' => $u->handle]), shouldOpenInNewTab: true),
+            Action::make('message')->label('Message')->color('gray')->visible($u->isWaiting() && MembersResource::mayActOn($u) && $this->mayMessage())->url(route('forumwright.messages.new', ['to' => $u->handle]), shouldOpenInNewTab: true),
             Action::make('profile')->label('Profile')->color('gray')->icon(Heroicon::OutlinedArrowTopRightOnSquare)->visible($u->email_verified_at !== null)->url($u->profileUrl(), shouldOpenInNewTab: true),
         ];
     }
@@ -115,6 +124,12 @@ final class MemberConsole extends Page
     public function approve(): void
     {
         $this->act(fn () => app(Approvals::class)->approve($this->me(), $this->record), 'Approved.');
+    }
+
+    /** What they answered when they joined. */
+    public function deleteAnswers(): void
+    {
+        $this->act(fn () => app(Answers::class)->delete($this->me(), $this->record), 'Deleted.');
     }
 
     public function giveRole(): void
@@ -288,6 +303,48 @@ final class MemberConsole extends Page
         }, 'Changed. We sent the new address a link to confirm it.');
     }
 
+    /** For the owner only, and only for someone below them: the second step and the password go, and the member gets a link. */
+    public function resetTwoFactorAction(): Action
+    {
+        $name = $this->record->display_name;
+
+        return Action::make('resetTwoFactor')->label('Reset two-factor sign-in')->size('sm')->visible(fn (): bool => $this->mayReset())
+            ->modalHeading('Reset '.$name.'’s two-factor sign-in?')->modalWidth('lg')->modalSubmitActionLabel('Reset it')->color('danger')->outlined()
+            ->modalContent(fn () => view('forumwright::admin.reset-two-factor', ['name' => $name, 'email' => $this->record->email, 'since' => $this->addressSince()]))
+            ->schema([TextInput::make('password')->label('Your own password')->password()->revealable()->required()->maxLength(1000)->autocomplete('current-password')])
+            ->action(function (array $data, Action $action): void {
+                abort_unless($this->mayReset(), 403);
+                $key = 'reset-two-factor:'.$this->me()->id;
+                $wrong = fn (string $why) => throw ValidationException::withMessages(['mountedActions.0.data.password' => $why]);
+                if (RateLimiter::tooManyAttempts($key, 5)) {
+                    $wrong(__('forumwright::auth.throttle', ['seconds' => RateLimiter::availableIn($key)]));
+                }
+                RateLimiter::hit($key, 300);
+                if (! Hash::check((string) $data['password'], $this->me()->getAuthPassword())) {
+                    $wrong(__('forumwright::members.email_wrong_password'));
+                }
+                RateLimiter::clear($key);
+                $done = app(ResetSecondStep::class)->byOwner($this->me(), $this->record);
+                $this->record->refresh();
+                Notification::make()->title($done ? 'Two-factor sign-in was reset' : 'There was nothing to reset')
+                    ->body($done ? 'We’re emailing them a link to choose a new password.' : null)->success()->send();
+            });
+    }
+
+    private function mayReset(): bool
+    {
+        return MembersResource::mayActOn($this->record) && BackupsAdmin::isOwner($this->me()) && $this->record->email_problem !== 'gone' && app(TwoFactor::class)->on($this->record);
+    }
+
+    /** When their address changed not long ago, someone else may have done it. */
+    private function addressSince(): ?Carbon
+    {
+        $at = collect([$this->record->email_verified_at, DB::table('audit_log')->where('action', 'member.email_change')->where('about_id', $this->record->id)->max('created_at')])
+            ->filter()->map(fn ($at) => Carbon::parse($at))->max();
+
+        return $at instanceof Carbon && $at->greaterThan(now()->subDays(30)) ? Zones::atSite($at) : null;
+    }
+
     public function signOutEverywhere(): void
     {
         $this->act(function () {
@@ -334,19 +391,15 @@ final class MemberConsole extends Page
         $ips = $sessions->pluck('ip_address')->filter()->unique()->values();
         $sameIp = $ips->isEmpty() ? 0 : (int) DB::table('sessions')->whereIn('ip_address', $ips->all())->where('user_id', '!=', $u->id)->whereNotNull('user_id')->distinct()->count('user_id');
 
-        $audit = DB::table('audit_log')->where('subject_type', 'user')->where('subject_id', $u->id)->orderByDesc('id')->limit(15)->get();
-        $actors = DB::table('users')->whereIn('id', $audit->pluck('actor_id')->filter()->unique()->all())->pluck('display_name', 'id');
         $timeline = collect();
-        foreach ($audit as $row) {
-            $details = json_decode((string) $row->details, true) ?: [];
-            $timeline->push(['at' => Carbon::parse($row->created_at), 'tone' => str_contains($row->action, 'suspend') || str_contains($row->action, 'delete') ? 'bad' : 'staff',
-                'text' => self::describe((string) $row->action, $details), 'by' => $row->actor_id ? ($actors[$row->actor_id] ?? 'Someone') : 'The site']);
+        foreach (app(Trail::class)->lines($this->me(), DB::table('audit_log')->where('about_id', $u->id)->orderByDesc('id')->limit(15)->get()) as $line) {
+            $timeline->push(['key' => $line['id'], 'at' => $line['at'], 'tone' => $line['bad'] ? 'bad' : 'staff', 'say' => $line['say'], 'more' => $line['more']]);
         }
         if ($u->email_verified_at) {
-            $timeline->push(['at' => $u->email_verified_at, 'tone' => 'good', 'text' => 'Confirmed their email', 'by' => null]);
+            $timeline->push(['key' => 'confirmed', 'at' => $u->email_verified_at, 'tone' => 'good', 'say' => ['Confirmed their email'], 'more' => null]);
         }
         if ($u->created_at) {
-            $timeline->push(['at' => $u->created_at, 'tone' => 'plain', 'text' => 'Joined', 'by' => null]);
+            $timeline->push(['key' => 'joined', 'at' => $u->created_at, 'tone' => 'plain', 'say' => ['Joined'], 'more' => null]);
         }
 
         $reports = DB::table('reports')->where('subject_user_id', $u->id)->orderByDesc('id')->limit(5)->get(['reason', 'status', 'created_at']);
@@ -364,6 +417,7 @@ final class MemberConsole extends Page
             'hero' => $this->hero($u, $online, $openReports, $sameIp),
             'elsewhere' => app(SentNotes::class)->count($this->record),
             'u' => $u,
+            'joining' => app(Answers::class)->of($this->me(), $u),
             'connectionsOn' => $c->enabled(),
             'memberLabels' => $c->enabled() ? $c->memberLabels($u) : collect(),
             'memberLabelChoices' => $c->labels()->where('kind', 'member'),
@@ -373,12 +427,15 @@ final class MemberConsole extends Page
             'linkTotal' => $c->enabled() ? array_sum($c->counts($u)) : 0,
             'roles' => $roles,
             'assigned' => $assigned,
+            'mayReset' => $this->mayReset(),
+            'twoFactor' => BackupsAdmin::isOwner($this->me()) ? app(TwoFactor::class)->on($u) : null,
             'canAct' => MembersResource::mayActOn($u), 'canMessage' => $this->mayMessage(),
             'canChangeEmail' => MembersResource::mayActOn($u) && $this->addressIsNotTheirs() === null,
             'grantable' => MembersResource::grantableRoles($u),
             'removable' => MembersResource::removableRoles($u)->pluck('id')->all(),
             'progress' => $u->trust_level === 0 ? app(TrustLevels::class)->progressToOne($u) : [],
             'timeline' => $timeline->sortByDesc('at')->values(),
+            'allOfIt' => WhoDidWhat::canAccess() ? WhoDidWhat::getUrl(['about' => '@'.$u->handle]) : null,
             'sessions' => $sessions,
             'reports' => $reports,
             'openReports' => $openReports,
@@ -390,29 +447,6 @@ final class MemberConsole extends Page
                 'blockedBy' => (int) DB::table('user_blocks')->where('blocked_id', $u->id)->count(),
             ],
         ];
-    }
-
-    /** @param array<string, mixed> $d */
-    private static function describe(string $action, array $d): string
-    {
-        return match ($action) {
-            'member.role_give' => 'Given the '.($d['role'] ?? '?').' role'.(! empty($d['expires_at']) ? ' until '.Zones::atSite($d['expires_at'])?->isoFormat('LL') : ''),
-            'member.role_take' => 'The '.($d['role'] ?? '?').' role was taken away',
-            'member.trust' => 'Trust level set to '.($d['level'] ?? '?').(! empty($d['locked']) ? ' (locked)' : ''),
-            'member.suspend' => 'Suspended: '.($d['reason'] ?? ''),
-            'member.unsuspend' => 'Suspension lifted',
-            'member.approve' => 'Approved',
-            'member.held' => 'Held for approval',
-            'member.confirm_email' => 'Email marked confirmed by staff',
-            'member.email_again' => 'We started emailing them again',
-            'member.email_change' => 'Their email was changed by staff',
-            'member.sign_out' => 'Signed out everywhere',
-            'member.label_add' => 'Given the '.($d['label'] ?? '?').' label',
-            'member.label_remove' => 'The '.($d['label'] ?? '?').' label was taken away',
-            'member.connection_set' => 'Connected with @'.($d['with'] ?? '?').' as '.($d['label'] ?? '?').' by staff',
-            'member.connection_remove' => 'Connection with @'.($d['with'] ?? '?').' removed by staff',
-            default => $action,
-        };
     }
 
     private function act(\Closure $do, string $done): void

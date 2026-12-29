@@ -10,7 +10,7 @@ final class CheckLook extends Command
 {
     protected $signature = 'forumwright:check-look {path : The extension\'s folder}';
 
-    protected $description = 'Find what would make an extension look out of place: fixed colors, left and right, unknown toolkit parts, pictures and buttons without a name';
+    protected $description = 'Find what would make an extension look out of place: fixed colors, left and right, unknown toolkit parts, admin pages without a band, pictures and buttons without a name';
 
     public function handle(LookCheck $check): int
     {

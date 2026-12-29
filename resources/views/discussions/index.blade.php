@@ -117,7 +117,7 @@
             @endif
 
             <div class="flex flex-wrap items-center gap-2">
-                <div role="tablist" aria-label="{{ __('forumwright::discussions.discussions') }}" class="-mx-4 flex min-w-0 flex-[1_1_auto] gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+                <div role="tablist" aria-label="{{ __('forumwright::discussions.discussions') }}" class="fw-tabs fw-tabs-pills flex min-w-0 flex-[1_1_auto] gap-1.5">
                     @foreach (['latest', 'top', 'unanswered', 'following'] as $s)
                         @continue($s === 'following' && ! $viewer)
                         <a href="{{ $link(['sort' => $s === 'latest' ? null : $s, 'view' => $view === 'list' ? 'list' : null]) }}" role="tab" aria-selected="{{ $sort === $s ? 'true' : 'false' }}"
@@ -145,6 +145,7 @@
                     @endforeach
                 </ul>
             @else
+                @php app(\Forumwright\Embeds\Embeds::class)->prime(collect($posts->items())->pluck('body')) @endphp
                 @foreach ($posts as $post)
                     @include('forumwright::discussions.partials.card', ['post' => $post, 'voted' => isset($voted[$post->id]), 'repliedBy' => $repliers[$post->id] ?? null, 'liveCount' => $live['counts'][$post->id] ?? null, 'liveRate' => $live['perMinute'][$post->id] ?? 0])
                 @endforeach

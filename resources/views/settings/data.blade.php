@@ -29,6 +29,14 @@
             </div>
         </section>
 
+        @if ($joining !== null && $joining['answers'] !== [])
+            <section class="fw-card mt-5 p-5 sm:p-6" aria-labelledby="data-joining">
+                <h2 id="data-joining" class="text-lg font-extrabold text-fw-text">{{ __('forumwright::joining.mine_title') }}</h2>
+                <p class="mt-1 mb-4 text-fw-muted">{{ __($viewer->awaiting_approval_at !== null ? 'forumwright::joining.mine_waits' : 'forumwright::joining.mine_help', ['site' => app(\Forumwright\Settings\Settings::class)->get('site.name', config('app.name')), 'date' => \Forumwright\Members\Zones::reader($joining['until'])->isoFormat('LL')]) }}</p>
+                @include('forumwright::joining.answers', ['answers' => $joining['answers']])
+            </section>
+        @endif
+
         {{-- Erase the account --}}
         <section class="fw-card mt-5 border-fw-danger/30 p-5 sm:p-6" aria-labelledby="data-erase" x-data="{ open: {{ $errors->hasAny(['password', 'posts', 'confirm']) ? 'true' : 'false' }} }">
             <div class="flex items-start gap-4">
@@ -47,6 +55,7 @@
                         <h3>{{ __('forumwright::members.erase_goes') }}</h3>
                         <ul>
                             @foreach (['who', 'people', 'places', 'staff'] as $w)<li>{{ __('forumwright::members.erase_goes_'.$w) }}</li>@endforeach
+                            @if ($joining !== null && $joining['answers'] !== [])<li>{{ __('forumwright::joining.erase_goes') }}</li>@endif
                             <x-forumwright::slot name="settings.erase.goes" :member="$viewer" />
                         </ul>
                     </div>

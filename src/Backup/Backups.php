@@ -2,11 +2,14 @@
 
 namespace Forumwright\Backup;
 
+use Forumwright\Door\Door;
+use Forumwright\Door\NewAddresses;
 use Forumwright\Errors\Face;
 use Forumwright\Extensions\Extension;
 use Forumwright\Extensions\ExtensionManager;
 use Forumwright\Extensions\Job;
 use Forumwright\Extensions\Sets;
+use Forumwright\Mail\Faces;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\SafeFile;
 use Forumwright\Update\Updates;
@@ -39,7 +42,7 @@ final class Backups
     public const FORMAT = 1;
 
     /** Folders under storage/app that are never backed up: work in progress, and backups themselves. */
-    private const SKIP_DIRS = ['private/livewire-tmp', 'private/updates', 'private/backups', 'private/extension-migrations', 'private/extensions'];
+    private const SKIP_DIRS = ['private/livewire-tmp', 'private/updates', 'private/backups', 'private/extension-migrations', 'private/extensions', 'private/'.Faces::FOLDER];
 
     private const CHUNK = 1000;
 
@@ -122,7 +125,7 @@ final class Backups
      * The restore that started and isn't finished, or null. While there is one the site stays closed: its tables may be
      * half full. Kept in a file, because the database is what's being replaced.
      *
-     * @return array{backup: string, safety: ?string, reopen: bool, catch_up?: bool, tries: int, tried_at: int, error: ?string}|null
+     * @return array{backup: string, door?: ?string, safety: ?string, reopen: bool, catch_up?: bool, tries: int, tried_at: int, error: ?string}|null
      */
     public static function unfinished(): ?array
     {
@@ -240,7 +243,7 @@ final class Backups
     /** Whether anything we can tell by was saved with a key this site doesn't have: codes of authenticator apps, fediverse keys. */
     private function unreadable(): bool
     {
-        foreach (['users' => 'app_authentication_secret', 'fed_keys' => 'private_key'] as $table => $column) {
+        foreach ([['users', 'app_authentication_secret'], ['users', 'app_authentication_recovery_codes'], ['fed_keys', 'private_key']] as [$table, $column]) {
             foreach ($this->db->table($table)->where($column, '!=', '')->select(['id', $column])->lazyById(500) as $row) {
                 try {
                     Crypt::decryptString((string) $row->{$column});
@@ -303,7 +306,8 @@ final class Backups
                 $catchUp = $before['catch_up'] ?? $catchUp; // the same one, going on; another backup is a choice of its own
             }
             $safety = $before !== null ? $before['safety'] : ($safetyBackup ? $this->create('before-restore') : null);
-            $mark = ['backup' => $name, 'safety' => $safety, 'reopen' => $before['reopen'] ?? $closed, 'catch_up' => $catchUp, 'tries' => ($before['tries'] ?? 0) + 1, 'tried_at' => time(), 'error' => null];
+            $door = $before !== null ? $before['door'] ?? null : $this->door(); // after one that stopped halfway, only the note knows
+            $mark = ['backup' => $name, 'door' => $door, 'safety' => $safety, 'reopen' => $before['reopen'] ?? $closed, 'catch_up' => $catchUp, 'tries' => ($before['tries'] ?? 0) + 1, 'tried_at' => time(), 'error' => null];
             self::mark($mark); // before the first table goes; when it can't be written, none does
             // The schema of the backup's own version: every migration it had, and none it didn't. Only this site's own
             // tables go (never migrate:fresh, which drops a shared database's other sites too).
@@ -314,13 +318,16 @@ final class Backups
                 Artisan::call('migrate', ['--force' => true, '--path' => $files[$m], '--realpath' => true]);
             }
             $rows = $this->loadTables($work.'/database.jsonl');
+            $this->stayClosed($door);
             $files = $this->restoreFiles($zip);
             $this->keepExtensionList($zip);
             if ($catchUp) { // a backup from before an update: this version's own changes to the database follow, before anyone comes in
                 Artisan::call('migrate', ['--force' => true]);
             }
             Artisan::call('cache:clear');
+            @touch(ExtensionManager::changed()); // which extensions are on came with the rows, so a cached list of addresses is an old one
             Face::keep(new Settings($this->db)); // the rows came in past Settings::set(): the name and color are the backup's now
+            rescue(fn () => NewAddresses::afterRestore()); // everything is back by now, and a picture is no reason to stay closed
             $key = $this->keyFits();
         } catch (Throwable $e) {
             if (isset($mark)) {
@@ -348,6 +355,22 @@ final class Backups
         }
 
         return ['tables' => count((array) $manifest['tables']), 'rows' => $rows, 'files' => $files, 'safety' => $safety, 'key' => $key];
+    }
+
+    /** What the settings say about a closed community, as it's written there. Null while it's open. */
+    private function door(): ?string
+    {
+        $door = $this->db->getSchemaBuilder()->hasTable('settings') ? $this->db->table('settings')->where('key', Door::KEY)->value('value') : null;
+
+        return $door === null || (json_decode((string) $door, true)['state'] ?? null) === Door::OPEN ? null : (string) $door;
+    }
+
+    /** A backup from the open days doesn't open a community that's closed now. */
+    private function stayClosed(?string $door): void
+    {
+        if ($door !== null) {
+            $this->db->table('settings')->upsert([['key' => Door::KEY, 'value' => $door]], ['key'], ['value']);
+        }
     }
 
     /** @param array<string, mixed> $mark */
@@ -474,6 +497,9 @@ final class Backups
      */
     private function lines(string $table, array $columns): iterable
     {
+        if (in_array($table, (array) config('forumwright.backups_empty'), true)) {
+            return;
+        }
         $query = $this->db->table($table);
         if (in_array('id', $columns, true)) {
             $rows = $query->lazyById(self::CHUNK);
@@ -564,6 +590,7 @@ final class Backups
                 || hash_file('sha256', $work.'/database.jsonl') !== (json_decode((string) $zip->getFromName('manifest.json'), true)['sha256'] ?? '')) {
                 throw new RuntimeException('That backup is damaged, or there’s no room to unpack it.');
             }
+            $door = $this->door();
             $sums = $this->sums($work.'/database.jsonl');
             $changed = array_values(array_filter(array_keys($sums), fn (string $table) => ! in_array($table, self::LEAVE_TABLES, true) && $this->sum($table) !== $sums[$table]));
             if ($changed === [] || $this->repair($work.'/database.jsonl', $changed, $sums)) {
@@ -581,6 +608,7 @@ final class Backups
             } while (count($changed) > $before);
             $this->loadTables($work.'/database.jsonl', $changed);
         } finally {
+            $this->stayClosed($door ?? null);
             @$zip->close();
             $this->removeTree($work);
         }

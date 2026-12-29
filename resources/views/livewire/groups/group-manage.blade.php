@@ -30,6 +30,8 @@
             @endif
         </section>
 
+        @if ($mayInvite)<livewire:forumwright.group-invitations :group="$group" :key="'invitations-'.$group->id" />@endif
+
         @if ($canFeature)
             <section class="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-fw-surface p-5 shadow-[0_2px_10px_rgba(15,26,46,.06)]">
                 <div class="min-w-0 flex-[1_1_18rem]">
@@ -57,7 +59,7 @@
                 </div>
                 <div class="mt-2.5 flex flex-wrap items-center gap-2">
                     <label for="m-banner" class="fw-btn fw-btn-ghost">{{ $gb ? __('forumwright::members.banner_change') : __('forumwright::members.banner_choose') }}</label>
-                    <input id="m-banner" type="file" wire:model="banner" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only">
+                    <input id="m-banner" type="file" wire:model="banner" data-fw-smaller="{{ (int) config('forumwright.banner_max_kb', 8192) }}" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only">
                     @if ($group->banner_path || $banner)<button type="button" wire:click="removeBanner" class="fw-btn fw-btn-quiet">{{ __('forumwright::members.banner_remove') }}</button>@endif
                 </div>
                 @if ($gb)
@@ -129,4 +131,5 @@
         <x-forumwright::slot name="group.manage" :group="$group" :manage="$canManage" />
         @if ($group->course_id === null)<livewire:forumwright.group-people :group="$group" :key="'people-'.$group->id" />@endif
     </aside>
+    @if ($canManage && $group->course_id === null)<livewire:forumwright.group-delete :group="$group" :key="'delete-'.$group->id" />@endif
 </div>

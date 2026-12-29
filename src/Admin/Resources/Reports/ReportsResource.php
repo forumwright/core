@@ -66,7 +66,7 @@ final class ReportsResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->tap(app(ModQueue::class)->seenBy(self::me()))->with(['reporter:id,handle,display_name', 'subjectUser:id,handle,display_name', 'message:id,conversation_id,user_id,body,attachment_path,deleted_at', 'post:id,title,body,group_id', 'post.group:id,slug', 'reply:id,post_id,body', 'reply.post:id,title,group_id', 'reply.post.group:id,slug']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->tap(app(ModQueue::class)->seenBy(self::me()))->with(['reporter:id,handle,display_name', 'subjectUser:id,handle,display_name', 'message:id,conversation_id,user_id,body,attachment_path,deleted_at', 'invite:id,note', 'post:id,title,body,group_id', 'post.group:id,slug', 'reply:id,post_id,body', 'reply.post:id,title,group_id', 'reply.post.group:id,slug']))
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('reason')->badge()->formatStateUsing(fn (string $state) => __('forumwright::messages.reason_'.$state))
@@ -76,6 +76,7 @@ final class ReportsResource extends Resource
                         $r->subject_type === 'user' => 'Their profile (@'.($r->subjectUser->handle ?? '?').')',
                         ($post = $r->reportedPost()) !== null => RichText::plain($post->body) ?: ($post instanceof Post ? (string) $post->title : '[picture]'),
                         in_array($r->subject_type, ['post', 'reply'], true) => 'The '.$r->subject_type.' is gone.',
+                        $r->subject_type === 'invite' => $r->reportedInvite()->note ?? 'The words in the invitation are gone.',
                         ($message = $r->reportedMessage()) === null => 'The message is gone.',
                         $message->deleted_at !== null => 'Message deleted',
                         $message->body === '' => '[picture]',

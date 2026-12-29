@@ -493,9 +493,10 @@ abstract class ForumImporter
         return $id ?: null;
     }
 
-    protected function remember(string $kind, int $old, int $new): void
+    /** @param bool $made an account this run made, not one that was here already */
+    protected function remember(string $kind, int $old, int $new, bool $made = false): void
     {
-        DB::table('import_map')->insertOrIgnore(['source' => static::SOURCE, 'kind' => $kind, 'source_id' => $old, 'target_id' => $new]);
+        DB::table('import_map')->insertOrIgnore(['source' => static::SOURCE, 'kind' => $kind, 'source_id' => $old, 'target_id' => $new, 'made_at' => $made ? now() : null]);
         $this->map[$kind][$old] = $new;
     }
 
@@ -531,7 +532,7 @@ abstract class ForumImporter
             'last_seen_at' => $u['last_seen_at'] ?? null,
             'created_at' => $created, 'updated_at' => now(),
         ];
-        DB::transaction(fn () => $this->remember('user', $oldId, DB::table('users')->insertGetId($row)));
+        DB::transaction(fn () => $this->remember('user', $oldId, DB::table('users')->insertGetId($row), made: true));
     }
 
     /** 'admin' or 'moderator' for an imported member who was that for the whole community, when the import keeps staff. */

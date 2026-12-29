@@ -74,7 +74,7 @@ final class PlaceLevels
             $this->db->table('role_permissions')->where($where)->delete();
             $this->db->table('role_permissions')->insert($rows);
         });
-        $this->access->flush();
+        $this->access->changed();
     }
 
     /**

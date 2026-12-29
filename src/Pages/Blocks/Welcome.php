@@ -62,6 +62,12 @@ final class Welcome extends Block
         return true;
     }
 
+    /** It opens the page. Only who's here right now comes from inside, and that's left out for them. */
+    public function forStrangers(): bool
+    {
+        return true;
+    }
+
     /** Only who's here now changes by itself. */
     public function keeps(array $content): ?int
     {
@@ -70,6 +76,6 @@ final class Welcome extends Block
 
     public function data(array $content, Audience $who): array
     {
-        return ['now' => app(Sidebar::class)->online()];
+        return ['now' => $who->outside() ? null : app(Sidebar::class)->online()];
     }
 }

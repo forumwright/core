@@ -122,10 +122,22 @@ final class Field
         return array_filter(app(BlockRegistry::class)->all(), fn (Block $b): bool => $b->feature() === null && $b->permission() === null && ! $b->opens() && $b->type() !== 'join');
     }
 
+    /** A measure: nothing means "as it is", which the editor shows in grey ($now). */
+    public static function number(string $name, string $label, float $min, float $max, float $step = 1, string $unit = '', string $now = ''): self
+    {
+        return new self('number', $name, $label, ['min' => $min, 'max' => $max, 'step' => $step, 'unit' => $unit, 'now' => $now]);
+    }
+
     /** Shown only while another field has one of these values. */
     public function when(string $field, string ...$values): self
     {
         return new self($this->kind, $this->name, $this->label, ['when' => [$field, array_values($values)]] + $this->more);
+    }
+
+    /** Shown only while another field has any value. */
+    public function whenSet(string $field): self
+    {
+        return new self($this->kind, $this->name, $this->label, ['when' => [$field, []]] + $this->more);
     }
 
     public function clean(mixed $v): mixed
@@ -137,11 +149,12 @@ final class Field
             'html' => SafeHtml::clean(is_string($v) ? mb_substr($v, 0, 40000) : ''),
             'button' => is_array($v) ? ['label' => self::words($v['label'] ?? '', 60, false), 'to' => Link::clean($v['to'] ?? '')] : ['label' => '', 'to' => ''],
             'picture' => Pictures::clean($v),
-            'icon' => is_string($v) && in_array($v, Icons::FOR_CARDS, true) ? $v : Icons::FOR_CARDS[0],
+            'icon' => is_string($v) && in_array($v, ['none', ...Icons::FOR_CARDS], true) ? $v : Icons::FOR_CARDS[0],
             'choice' => is_scalar($v) && isset($this->more['options'][(string) $v]) ? (string) $v : (string) array_key_first($this->more['options']),
             'several' => array_values(array_intersect(array_map('strval', array_keys($this->more['options'])), array_filter((array) $v, 'is_string'))),
             'toggle' => (bool) $v,
             'slider' => max((int) $this->more['min'], min((int) $this->more['max'], is_numeric($v) ? (int) $v : (int) $this->more['min'])),
+            'number' => is_numeric($v) && is_finite((float) $v) ? self::measure((float) $v) : null,
             'color' => is_string($v) && preg_match('/^#[0-9a-f]{6}$/i', $v) ? strtolower($v) : null,
             'moment' => self::time($v),
             'one' => is_numeric($v) && (int) $v > 0 ? (int) $v : null,
@@ -202,6 +215,13 @@ final class Field
         $v = (string) preg_replace($lines ? '/[\x00-\x09\x0b-\x1f\x7f]/u' : '/[\x00-\x1f\x7f]+/u', $lines ? '' : ' ', str_replace("\r\n", "\n", $v));
 
         return mb_substr(trim($v), 0, $max);
+    }
+
+    private function measure(float $v): int|float
+    {
+        $v = round(max($this->more['min'], min($this->more['max'], round($v / $this->more['step']) * $this->more['step'])), 3);
+
+        return floor($v) === $v ? (int) $v : $v;
     }
 
     private static function time(mixed $v): ?string

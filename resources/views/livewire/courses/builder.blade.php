@@ -13,11 +13,11 @@
             <a href="{{ $course->url() }}" class="inline-flex min-h-11 items-center rounded-full border-[1.5px] border-white/35 px-[18px] text-sm font-bold text-white no-underline hover:bg-white/10">{{ __('forumwright::courses.preview_student') }}</a>
             <button type="button" wire:click="togglePublish" class="min-h-11 rounded-full bg-[#ffc857] px-[22px] text-sm font-extrabold text-[#1a1300]" @if ($course->isPublished()) data-fw-confirm="{{ trans_choice('forumwright::courses.unpublish_confirm', $course->students_count, ['count' => number_format($course->students_count)]) }}" data-fw-confirm-ok="{{ __('forumwright::courses.unpublish') }}" @endif>{{ $course->isPublished() ? __('forumwright::courses.unpublish') : __('forumwright::courses.publish') }}</button>
         </div>
-        <nav aria-label="{{ __('forumwright::courses.builder') }}" class="mx-auto mt-4 flex max-w-7xl gap-1 overflow-x-auto">
-            <button type="button" wire:click="$set('tab', 'outline')" @if ($tab === 'outline') aria-current="page" @endif class="shrink-0 rounded-t-xl px-[18px] py-3 text-sm {{ $tab === 'outline' ? 'bg-fw-bg font-extrabold text-fw-text' : 'font-semibold text-white/80 hover:text-white' }}">{{ __('forumwright::courses.tab_outline') }}</button>
+        <nav aria-label="{{ __('forumwright::courses.builder') }}" class="fw-tabs mx-auto mt-4 flex max-w-7xl gap-x-1 pb-2 sm:pb-0">
+            <button type="button" wire:click="$set('tab', 'outline')" @if ($tab === 'outline') aria-current="page" @endif class="shrink-0 rounded-xl px-[18px] py-3 text-sm sm:rounded-b-none {{ $tab === 'outline' ? 'bg-fw-bg font-extrabold text-fw-text' : 'font-semibold text-white/80 hover:text-white' }}">{{ __('forumwright::courses.tab_outline') }}</button>
             <a href="{{ route('forumwright.courses.students', $course->slug) }}" class="shrink-0 px-[18px] py-3 text-sm font-semibold text-white/80 no-underline hover:text-white">{{ __('forumwright::courses.tab_students') }} <span class="rounded-full bg-white/15 px-2">{{ number_format($course->students_count) }}</span></a>
             @if ($canManage)
-                <button type="button" wire:click="$set('tab', 'details')" @if ($tab === 'details') aria-current="page" @endif class="shrink-0 rounded-t-xl px-[18px] py-3 text-sm {{ $tab === 'details' ? 'bg-fw-bg font-extrabold text-fw-text' : 'font-semibold text-white/80 hover:text-white' }}">{{ __('forumwright::courses.tab_details') }}</button>
+                <button type="button" wire:click="$set('tab', 'details')" @if ($tab === 'details') aria-current="page" @endif class="shrink-0 rounded-xl px-[18px] py-3 text-sm sm:rounded-b-none {{ $tab === 'details' ? 'bg-fw-bg font-extrabold text-fw-text' : 'font-semibold text-white/80 hover:text-white' }}">{{ __('forumwright::courses.tab_details') }}</button>
             @endif
             <x-forumwright::slot name="course.builder.tabs" :course="$course" />
         </nav>
@@ -56,7 +56,7 @@
                             @include('forumwright::courses.partials.cover', ['course' => $course, 'class' => 'h-16 w-28 rounded-[10px] !text-2xl'])
                         @endif
                         <span class="min-w-0 flex-[1_1_9rem] text-sm text-fw-muted">{{ $cover ? __('forumwright::courses.cover_ready') : __('forumwright::courses.cover_help') }}</span>
-                        <label class="fw-btn fw-btn-ghost !min-h-10 cursor-pointer">{{ $course->cover_path || $cover ? __('forumwright::courses.replace') : __('forumwright::courses.choose_picture') }}<input id="cd-cover" type="file" wire:model="cover" accept="image/jpeg,image/png,image/webp" class="sr-only"></label>
+                        <label class="fw-btn fw-btn-ghost !min-h-10 cursor-pointer">{{ $course->cover_path || $cover ? __('forumwright::courses.replace') : __('forumwright::courses.choose_picture') }}<input id="cd-cover" type="file" wire:model="cover" data-fw-smaller="5120" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only"></label>
                     </div>
                     @error('cover')<p class="fw-error">{{ $message }}</p>@enderror
                 </div>
@@ -197,7 +197,7 @@
                             <label id="le-body-label" for="le-body" class="text-[13px] font-bold text-fw-text">{{ __('forumwright::courses.lesson_text') }}</label>
                             <div class="mt-1.5">
                                 @include('forumwright::partials.editor-open')
-                                <textarea id="le-body" @include('forumwright::partials.editor-attrs') data-fw-editor-open wire:model="lBody" rows="8" class="fw-input"></textarea>
+                                <textarea id="le-body" @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-embeds', ['page' => true]) data-fw-editor-open wire:model="lBody" rows="8" class="fw-input"></textarea>
                                 @include('forumwright::partials.editor-close', ['for' => 'le-body'])
                                 @error('lBody')<p class="fw-error" role="alert">{{ $message }}</p>@enderror
                             </div>

@@ -2,6 +2,7 @@
 {{-- The band on top of every admin page (see Forumwright\Admin\Hero). In the slot: one main button or link, class "fh-do".
      A page with a drawing of its own puts it in the "map" slot, where the rings would be. --}}
 @php
+    app(\Forumwright\Admin\Bands::class)->drawn();
     $rings = $hero->shown();
     $list = $hero->steps ? 'ol' : 'ul';
     $id = 'fh-'.substr(md5($hero->area.e($hero->title)), 0, 8);

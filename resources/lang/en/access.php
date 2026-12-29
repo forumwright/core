@@ -16,6 +16,7 @@ return [
     'outcome_unset' => 'Not set',
     'outcome_all' => 'Everything',
 
+    'reason_closed' => 'No. The community is closed to visitors.',
     'reason_suspended' => 'Suspended and deleted members can’t do anything.',
     'reason_owner' => ':role can do everything.',
     'reason_never' => 'The :role role can never :permission. Never beats every Allow.',

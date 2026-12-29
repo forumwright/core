@@ -68,7 +68,7 @@ final class InstallController
             'name' => ['required', 'string', 'max:80'], 'url' => ['required', 'url', 'max:255'],
             'handle' => ['required', 'string', 'regex:'.Handle::PATTERN], 'display_name' => ['required', 'string', 'max:80'],
             'email' => ['required', 'email', 'max:255'], 'password' => ['required', 'string', 'min:10', 'max:200', 'confirmed'],
-        ], ['handle.regex' => '3 to 30 lowercase letters, numbers or underscores, starting with a letter or number.']);
+        ], ['handle.regex' => '3 to 30 lowercase letters, numbers or underscores, starting with a letter or number.', 'password.confirmed' => 'The two passwords aren’t the same.']);
         $db = (array) $request->session()->get('install.db');
         if ($db === []) {
             return redirect()->route('forumwright.install', ['step' => 'database']);

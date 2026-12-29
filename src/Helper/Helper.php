@@ -4,12 +4,14 @@ namespace Forumwright\Helper;
 
 use Forumwright\Content\RichText;
 use Forumwright\Forum\PostAccess;
+use Forumwright\Forum\TagAccess;
 use Forumwright\Groups\Posting;
 use Forumwright\Knowledge\Articles;
 use Forumwright\Models\HelperLook;
 use Forumwright\Models\Post;
 use Forumwright\Models\Prefix;
 use Forumwright\Models\Reply;
+use Forumwright\Models\Tag;
 use Forumwright\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Connection;
@@ -42,6 +44,7 @@ final class Helper
         private readonly Owners $owners,
         private readonly PostAccess $access,
         private readonly Articles $articles,
+        private readonly TagAccess $tags,
         private readonly Posting $posting,
         private readonly Account $account,
     ) {}
@@ -261,12 +264,15 @@ final class Helper
      */
     private function offer(Situation $now, string $words, bool $again): array
     {
+        // Sections that come last in search: only with a word the member wrote, or where the owner said they count.
+        $tag = $this->tags->all()->get($now->post->main_tag_id ?? 0);
+        $without = $this->articles->last($now->asked(), $tag === null ? [] : [$tag->id, ...array_map(fn (Tag $up): int => $up->id, $this->tags->up($tag))]);
         $also = $this->setup->get('discussions') === true ? $this->finder->discussions($words, $now->reader(), $now->post->id) : [];
         $used = $again ? $this->db->table('helper_sources')->whereIn('reply_id', $now->own->pluck('reply_id')->all() ?: [0])->get(['source_type', 'source_id', 'anchor'])
             ->map(fn (object $s): string => $s->source_type.$s->source_id.$s->anchor)->all() : [];
         $out = [];
         $n = 0;
-        foreach ([...$this->finder->guides($words, $now->reader(), 6 - count($also)), ...$also] as $passage) {
+        foreach ([...$this->finder->guides($words, $now->reader(), $without, 6 - count($also)), ...$also] as $passage) {
             foreach ($passage->parts as $part) {
                 $anchor = str_contains($part['url'], '#') ? mb_substr(explode('#', $part['url'], 2)[1], 0, 80) : null;
                 if (! in_array($passage->type.$passage->id.$anchor, $used, true) && $part['text'] !== '') {

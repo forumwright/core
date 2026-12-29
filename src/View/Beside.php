@@ -3,6 +3,7 @@
 namespace Forumwright\View;
 
 use Forumwright\Activity\Sidebar;
+use Forumwright\Door\Door;
 use Forumwright\Errors\ErrorPage;
 use Forumwright\Members\Avatars;
 use Forumwright\Models\User;
@@ -73,7 +74,7 @@ final class Beside
         $logo = $this->theme->values()['icon'] !== null ? $this->theme->icon(180) : mb_strtoupper(mb_substr(trim($this->name()), 0, 1));
         $color = $this->theme->palette()['light']['accent'];
 
-        return $this->open() ? House::draw($shut ? 'shut' : 'open', $color, $logo, $faces) : House::door('members', $color, (string) __('forumwright::auth.members_only'));
+        return $this->open() ? House::draw($shut ? 'shut' : 'open', $color, $logo, $faces) : House::door(app(Door::class)->waiting() ? 'soon' : 'members', $color, (string) __(app(Door::class)->waiting() ? 'forumwright::door.sign_soon' : 'forumwright::auth.members_only'));
     }
 
     public function name(): string

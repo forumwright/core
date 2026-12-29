@@ -6,6 +6,7 @@ use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
@@ -57,16 +58,18 @@ final class ReactionsAdmin extends Page implements HasSchemas
         $on = fn (Get $get) => (bool) $get('on');
 
         return $schema->components([
-            Toggle::make('on')->label('Members can react to posts and replies')->live()
-                ->helperText('Reactions say how something felt. Upvotes stay beside them: they say what’s useful, and decide the order. Turning this off hides every reaction; turning it on again brings them back.'),
-            CheckboxList::make('set')->label('Which ones')->visible($on)->required()->maxItems(Reactions::MAX_SET)->allowHtml()->columns(['default' => 2, 'md' => 5])
-                ->options(collect(Reactions::KINDS)->map(fn (string $color, string $kind) => new HtmlString('<span style="display:inline-flex;align-items:center;gap:8px;margin-block:-8px;font-weight:600">'.(($src = Reactions::art($kind)) ? '<img src="'.e($src).'" alt="" width="36" height="36">' : '').e(Reactions::name($kind)).'</span>'))->all())
-                ->helperText('Up to '.Reactions::MAX_SET.', so they fit on a phone. Taking one out keeps the ones already given.')
-                ->validationMessages(['max' => 'Pick '.Reactions::MAX_SET.' at most.', 'max_items' => 'Pick '.Reactions::MAX_SET.' at most.', 'required' => 'Pick at least one.']),
-            Toggle::make('big')->label('A big one a day')->visible($on)
-                ->helperText('Press and hold a reaction for a big one. Every member has one a day, so it means something.'),
-            Toggle::make('words')->label('React to exact words')->visible($on)
-                ->helperText('Select a few words in a post and react to just those. Off: the marks are hidden, not deleted.'),
+            Section::make()->schema([
+                Toggle::make('on')->label('Members can react to posts and replies')->live()
+                    ->helperText('Reactions say how something felt. Upvotes stay beside them: they say what’s useful, and decide the order. Turning this off hides every reaction; turning it on again brings them back.'),
+                CheckboxList::make('set')->label('Which ones')->extraAttributes(['class' => 'fwa-level fwa-rx'])->visible($on)->required()->maxItems(Reactions::MAX_SET)->allowHtml()->columns(['default' => 2, 'md' => 5])
+                    ->options(collect(Reactions::KINDS)->map(fn (string $color, string $kind) => new HtmlString('<span style="display:flex;align-items:center;gap:8px;line-height:1.15;font-weight:600">'.(($src = Reactions::art($kind)) ? '<img src="'.e($src).'" alt="" width="36" height="36">' : '').e(Reactions::name($kind)).'</span>'))->all())
+                    ->helperText('Up to '.Reactions::MAX_SET.', so they fit on a phone. Taking one out keeps the ones already given.')
+                    ->validationMessages(['max' => 'Pick '.Reactions::MAX_SET.' at most.', 'max_items' => 'Pick '.Reactions::MAX_SET.' at most.', 'required' => 'Pick at least one.']),
+                Toggle::make('big')->label('A big one a day')->visible($on)
+                    ->helperText('Press and hold a reaction for a big one. Every member has one a day, so it means something.'),
+                Toggle::make('words')->label('React to exact words')->visible($on)
+                    ->helperText('Select a few words in a post and react to just those. Off: the marks are hidden, not deleted.'),
+            ]),
         ])->statePath('data');
     }
 
@@ -102,7 +105,7 @@ final class ReactionsAdmin extends Page implements HasSchemas
         return new Hero('content', 'face-smile', 'Members can react', 'A reaction says how a post felt. Upvotes still decide the order.',
             chip: ['ok', 'On'], rings: [
                 ['v' => $on.'/'.$all, 'p' => intdiv(100 * $on, $all), 't' => 'reactions on'],
-                ...($top === null ? [] : [['img' => Reactions::art($top), 'c' => 'ok', 't' => Reactions::name($top).' is used most lately']]),
+                ...($top === null ? [] : [['img' => Reactions::art($top), 'c' => 'ok fwa-rx', 't' => Reactions::name($top).' is used most lately']]),
                 ['icon' => 'sparkles', 'c' => $big ? 'ok' : 'off', 't' => $big ? 'a big one a day' : 'no big ones'],
             ]);
     }

@@ -12,7 +12,7 @@ use Illuminate\View\ComponentAttributeBag;
 final class Icons
 {
     /** The ones that point somewhere: they turn around where people read from right to left. */
-    private const TURNS = ['arrow-right', 'chevron-left', 'chevron-right', 'sign-out'];
+    private const TURNS = ['arrow-right', 'chevron-left', 'chevron-right', 'external', 'sign-out'];
 
     /** For a row of a menu that brings none of its own. */
     public const PLAIN = 'page';
@@ -43,6 +43,7 @@ final class Icons
         'desktop' => 'M3 5h18v11H3zM9 20h6M12 16v4',
         'download' => 'M12 4v11M7 11l5 5 5-5M5 20h14',
         'edit' => 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+        'external' => 'M14 5h5v5M19 5l-8 8M17 14v5H5V7h5',
         'eye' => 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
         'eye-off' => 'M3 3l18 18M10 6c5-1.5 9 2.5 12 6-1 1.5-2 2.7-3.3 3.8M6 7.5C4 9 2.8 10.8 2 12c3 5 7.5 7 12 6',
         'filter' => 'M4 6h16M7 12h10M10 18h4',
@@ -57,6 +58,7 @@ final class Icons
         'help' => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 16.5h.01',
         'highlighter' => 'M4 21h16M8.5 17l-3-3a1.4 1.4 0 0 1 0-2l7.5-7.5a2 2 0 0 1 2.8 0l2.7 2.7a2 2 0 0 1 0 2.8L11.5 17z',
         'history' => 'M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 2',
+        'home' => 'M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5',
         'image' => 'M3 5h18v14H3zM3 16l5-5 5 5 3-3 5 5M16 9h.01',
         'info' => 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01',
         'install' => 'M8.5 2h7A2.5 2.5 0 0 1 18 4.5v15a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 19.5v-15A2.5 2.5 0 0 1 8.5 2zM12 7v7M9 11l3 3 3-3M10 18h4',
@@ -89,6 +91,7 @@ final class Icons
         'undo' => 'M8 6 4 10l4 4M4 10h10a5 5 0 0 1 0 10h-3',
         'upload' => 'M12 16V5M7 9l5-5 5 5M5 20h14',
         'user' => 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4.5 3.5-7 8-7s8 2.5 8 7',
+        'user-plus' => 'M16 19c0-2.2-1.8-4-4-4H7c-2.2 0-4 1.8-4 4M9.5 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 8v6M16 11h6',
         'users' => 'M9 5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.2.8 3.5 2.7 3.5 5.5',
         'video' => 'M3 6h13v12H3zM16 10l5-3v10l-5-3z',
         'warning' => 'M12 4 2.8 20h18.4zM12 10v4M12 17.2v.1',

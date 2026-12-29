@@ -96,35 +96,15 @@ final class PostImages
     }
 
     /**
-     * Is there memory to open it? PHP doesn't refuse a picture that's too much for it, it dies. (Only
-     * with the GD that comes with PHP: another one takes its memory outside the limit.)
-     *
-     * @param  array<int|string, mixed>  $info  from getimagesize()
-     */
-    private static function fits(array $info): bool
-    {
-        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
-        // Four bytes a pixel, and a PNG is read whole before it's a picture. Then the smaller copy.
-        $needs = (int) $info[0] * (int) $info[1] * ($info[2] === IMAGETYPE_PNG ? 8 : 5) + 4 * self::MAX_SIDE ** 2;
-
-        return $limit <= 0 || ! str_contains(gd_info()['GD Version'], 'bundled') || memory_get_usage() + $needs < $limit * 0.95;
-    }
-
-    /**
      * Any picture a member uploads: checked to really be a picture, re-encoded (EXIF and location gone), at most
      * $maxSide px (2000 by default) on its longest side. WebP when the server can, else JPEG.
      *
-     * @return array{bytes: string, width: int, height: int, ext: string}
+     * @param  bool  $avif  also as AVIF, if this server can and it comes out smaller
+     * @return array{bytes: string, width: int, height: int, ext: string, avif?: string}
      */
-    public static function encode(UploadedFile $file, string $field, int $maxSide = self::MAX_SIDE): array
+    public static function encode(UploadedFile $file, string $field, int $maxSide = self::MAX_SIDE, bool $avif = false): array
     {
-        $raw = (string) file_get_contents($file->getRealPath());
-        $info = @getimagesizefromstring($raw);
-        $src = $info !== false && in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_GIF, IMAGETYPE_WEBP], true)
-            && $info[0] * $info[1] <= 40_000_000 && function_exists('imagecreatefromstring') && self::fits($info) ? @imagecreatefromstring($raw) : false;
-        if ($src === false) {
-            throw ValidationException::withMessages([$field => __('forumwright::messages.picture_invalid')]);
-        }
+        $src = Pictures::open((string) file_get_contents($file->getRealPath()), $field);
         $w = imagesx($src);
         $h = imagesy($src);
         $scale = min(1, $maxSide / max($w, $h));
@@ -135,20 +115,21 @@ final class PostImages
         imagesavealpha($dst, true);
         imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
         unset($src);
-        // Phones store which way is up as an EXIF flag that GD ignores: turn it, now that it's small.
-        $exif = $info[2] === IMAGETYPE_JPEG && function_exists('exif_read_data') ? @exif_read_data($file->getRealPath()) : false;
-        $dst = match (is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1) {
-            3 => imagerotate($dst, 180, 0) ?: $dst,
-            6 => imagerotate($dst, -90, 0) ?: $dst,
-            8 => imagerotate($dst, 90, 0) ?: $dst,
-            default => $dst,
-        };
+        $dst = Pictures::upright($dst, $file->getRealPath()); // now that it's small
         ob_start();
         $webp = function_exists('imagewebp') && imagewebp($dst, null, 82);
         if (! $webp) {
             imagejpeg($dst, null, 85);
         }
 
-        return ['bytes' => (string) ob_get_clean(), 'width' => imagesx($dst), 'height' => imagesy($dst), 'ext' => $webp ? 'webp' : 'jpg'];
+        $out = ['bytes' => (string) ob_get_clean(), 'width' => imagesx($dst), 'height' => imagesy($dst), 'ext' => $webp ? 'webp' : 'jpg'];
+        if ($avif && $webp && function_exists('imageavif')) {
+            ob_start();
+            $made = @imageavif($dst, null, 60, 6); // it may be there and still not work: GD built without an encoder
+            $small = (string) ob_get_clean();
+            $out += $made && $small !== '' && strlen($small) < strlen($out['bytes']) ? ['avif' => $small] : [];
+        }
+
+        return $out;
     }
 }

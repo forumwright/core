@@ -24,7 +24,7 @@
             <label for="pc-body" class="sr-only">{{ __('forumwright::groups.write_post') }}</label>
             <div wire:ignore>
             @include('forumwright::partials.editor-open')
-            <textarea id="pc-body" @if (app(\Forumwright\Members\FirstLooks::class)->open(auth()->user(), \Forumwright\Members\FirstLooks::EDITOR)) data-look-first @endif @include('forumwright::partials.editor-attrs') wire:model="body" rows="{{ $kind === 'thread' ? 6 : 3 }}" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" placeholder="{{ __('forumwright::groups.write_post') }}" class="fw-input"></textarea>
+            <textarea id="pc-body" @if (app(\Forumwright\Members\FirstLooks::class)->open(auth()->user(), \Forumwright\Members\FirstLooks::EDITOR)) data-look-first @endif @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-embeds') wire:model="body" rows="{{ $kind === 'thread' ? 6 : 3 }}" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" placeholder="{{ __('forumwright::groups.write_post') }}" class="fw-input"></textarea>
             @include('forumwright::partials.editor-close', ['for' => 'pc-body'])
             </div>
             @error('body')<p class="fw-error" role="alert">{{ $message }}</p>@enderror

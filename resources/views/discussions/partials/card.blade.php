@@ -52,6 +52,7 @@
                 </span>
             @endforeach
         </a>
+    @else{{ app(\Forumwright\Embeds\Embeds::class)->first($post->body, $post) }}
     @endif
     @if (($post->fed_reach ?? 0) > 0)<div class="mt-3.5">@include('forumwright::partials.reach')</div>@endif
     <div class="mt-3.5 flex flex-wrap items-center gap-2.5">
@@ -59,7 +60,7 @@
         @include('forumwright::partials.reacted')
         <a href="{{ $post->url() }}" class="inline-flex min-h-9 items-center gap-2 rounded-full px-1.5 text-sm text-fw-muted no-underline hover:text-fw-text">
             @if ($people->isNotEmpty())
-                <span aria-hidden="true" class="flex -space-x-1.5 rtl:space-x-reverse">@foreach ($people as $u)<span class="rounded-full ring-2 ring-fw-surface">@include('forumwright::partials.avatar', ['user' => $u, 'size' => 26])</span>@endforeach</span>
+                <span aria-hidden="true" class="flex -space-x-1.5 rtl:space-x-reverse">@foreach ($people as $u)<span class="flex rounded-full ring-2 ring-fw-surface">@include('forumwright::partials.avatar', ['user' => $u, 'size' => 26])</span>@endforeach</span>
                 <span>{{ $repliedText }}</span>
             @else
                 <span>{{ trans_choice('forumwright::groups.replies', $post->replies_count, ['count' => number_format($post->replies_count)]) }}</span>

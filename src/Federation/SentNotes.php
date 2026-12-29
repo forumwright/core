@@ -109,7 +109,7 @@ final class SentNotes
      */
     public function notPublic(int $limit, ?int $before = null): Collection
     {
-        $groups = Group::query()->whereIn('id', DB::table('fed_notes')->whereNotNull('group_id')->select('group_id'))->get()
+        $groups = Group::query()->withoutGlobalScope(Group::GOING)->whereIn('id', DB::table('fed_notes')->whereNotNull('group_id')->select('group_id'))->get()
             ->reject(fn (Group $g) => $this->groups->canView(null, $g))->pluck('id')->all();
         $tags = $this->tags->visible(null)->keys()->all();
         $hidden = fn (string $table) => fn (Builder $q) => $q->whereNotNull($table.'.hidden_at')
@@ -137,6 +137,8 @@ final class SentNotes
         }
 
         return DB::table('fed_notes')->whereNull('taken_at')
+            // Where nobody elsewhere ever followed someone here or was answered, as in a new community, nothing of ours is there.
+            ->where(fn (Builder $q) => $q->whereExists(DB::table('fed_reached'))->orWhereExists(DB::table('fed_followers')))
             ->when($of instanceof User, fn (Builder $q) => $q->where('author_id', $of?->getKey()))
             ->when($of instanceof Group, fn (Builder $q) => $q->where('group_id', $of?->getKey()))
             ->when($of instanceof Tag, fn (Builder $q) => $q->whereIn('post_id', DB::table('post_tag')->select('post_id')->where('is_primary', true)

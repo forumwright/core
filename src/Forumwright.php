@@ -10,8 +10,8 @@ use Forumwright\Update\Updates;
  */
 final class Forumwright
 {
-    /** For a development copy. Everywhere else it's what's installed: version(). */
-    public const VERSION = '0.1.0';
+    /** For a development copy, and the number in deploy/release/stage. Everywhere else it's what's installed: version(). */
+    public const VERSION = '0.1.1';
 
     /** The version this is, or leads to: 0.1.0-alpha.251 is 0.1.0. What an extension asks for is compared with this. */
     public static function version(?string $of = null): string

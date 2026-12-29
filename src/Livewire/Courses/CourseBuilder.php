@@ -7,6 +7,7 @@ use Forumwright\Content\RichText;
 use Forumwright\Courses\CourseRemoval;
 use Forumwright\Courses\Courses;
 use Forumwright\Courses\Video;
+use Forumwright\Groups\PostImages;
 use Forumwright\Groups\Posting;
 use Forumwright\Livewire\TakesUploads;
 use Forumwright\Members\Pictures;
@@ -18,6 +19,7 @@ use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
+use Forumwright\Support\SameName;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -431,7 +433,9 @@ final class CourseBuilder extends Component
             'price_amount' => $price[0] ?? null, 'price_currency' => $price[1] ?? null,
         ];
         if ($this->cover instanceof TemporaryUploadedFile) {
-            $changes['cover_path'] = Pictures::kept('public', $this->cover->store('course-covers', 'public'), $this->cover, 'cover');
+            $img = PostImages::encode($this->cover, 'cover'); // drawn again: a photo's file says where it was taken
+            $changes['cover_path'] = 'course-covers/'.Str::random(40).'.'.$img['ext'];
+            Pictures::keep('public', $changes['cover_path'], $img['bytes'], 'cover');
             $this->cover = null;
         }
         $c->forceFill($changes);
@@ -479,7 +483,7 @@ final class CourseBuilder extends Component
     {
         $this->resetErrorBag('deleteName');
         $c = $this->course();
-        if ($c->students_count > 0 && mb_strtolower(trim($this->deleteName)) !== mb_strtolower(trim($c->title))) {
+        if ($c->students_count > 0 && ! SameName::is($this->deleteName, $c->title)) {
             $this->addError('deleteName', __('forumwright::courses.delete_name_wrong'));
 
             return;

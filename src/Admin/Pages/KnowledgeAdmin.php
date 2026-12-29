@@ -8,12 +8,15 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Access\PlaceLevels;
 use Forumwright\Admin\Hero;
+use Forumwright\Forum\TagAccess;
+use Forumwright\Helper\Setup;
 use Forumwright\Knowledge\Articles;
 use Forumwright\Knowledge\Checked;
 use Forumwright\Knowledge\Sections;
 use Forumwright\Knowledge\Writing;
 use Forumwright\Models\KbArticle;
 use Forumwright\Models\KbSection;
+use Forumwright\Models\Tag;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Illuminate\Support\Facades\DB;
@@ -42,8 +45,8 @@ final class KnowledgeAdmin extends Page
     /** The section being edited; 0 for a new one. */
     public ?int $editing = null;
 
-    /** @var array{name: string, description: string, icon: string, color: string, parent_id: int|string|null, level: string} */
-    public array $form = ['name' => '', 'description' => '', 'icon' => 'book', 'color' => '#2b59c3', 'parent_id' => '', 'level' => 'everyone'];
+    /** @var array{name: string, description: string, icon: string, color: string, parent_id: int|string|null, level: string, comes_last: bool, lift_words: string, counts_in: list<int|string>} */
+    public array $form = ['name' => '', 'description' => '', 'icon' => 'book', 'color' => '#2b59c3', 'parent_id' => '', 'level' => 'everyone', 'comes_last' => false, 'lift_words' => '', 'counts_in' => []];
 
     /** @var array{name: string, helpful: bool, words: string, path_title: string, check: string, check_version: string} */
     public array $site = ['name' => '', 'helpful' => true, 'words' => '', 'path_title' => '', 'check' => 'off', 'check_version' => ''];
@@ -87,6 +90,7 @@ final class KnowledgeAdmin extends Page
         $this->form = [
             'name' => (string) $s?->name, 'description' => (string) $s?->description, 'icon' => $s === null ? 'book' : $s->icon, 'color' => $s === null ? Sections::COLORS[0] : $s->color,
             'parent_id' => $s === null ? '' : (string) $s->parent_id, 'level' => $s === null ? 'everyone' : app(Sections::class)->own()[$s->id],
+            'comes_last' => (bool) $s?->comes_last, 'lift_words' => implode(', ', $s->lift_words ?? []), 'counts_in' => array_values(array_map(strval(...), array_intersect($s->counts_in ?? [], app(TagAccess::class)->visible($this->me())->keys()->all()))),
         ];
     }
 
@@ -94,8 +98,13 @@ final class KnowledgeAdmin extends Page
     {
         $data = $this->validate([
             'form.name' => ['required', 'string', 'max:80'], 'form.description' => ['nullable', 'string', 'max:200'], 'form.icon' => ['required', 'string'], 'form.color' => ['required', 'string'],
-            'form.parent_id' => ['nullable', 'integer'], 'form.level' => ['required', Rule::in(PlaceLevels::LEVELS)],
-        ], [], ['form.name' => 'name', 'form.description' => 'description'])['form'];
+            'form.parent_id' => ['nullable', 'integer'], 'form.level' => ['required', Rule::in(PlaceLevels::LEVELS)], 'form.comes_last' => ['boolean'], 'form.lift_words' => ['nullable', 'string', 'max:5000'], 'form.counts_in' => ['array'], 'form.counts_in.*' => ['integer'],
+        ], [], ['form.name' => 'name', 'form.description' => 'description', 'form.lift_words' => 'words'])['form'];
+        $data['lift_words'] = preg_split('/[,，、،\n]/u', (string) $data['lift_words']) ?: [];
+        // A tag this person can't see isn't shown to them, and stays picked.
+        $mine = app(TagAccess::class)->visible($this->me())->keys()->all();
+        $kept = $this->editing === 0 ? [] : array_diff($this->section((int) $this->editing)->counts_in ?? [], $mine);
+        $data['counts_in'] = [...array_intersect(array_map(intval(...), $data['counts_in'] ?? []), $mine), ...$kept];
         $this->guarded(fn () => $sections->save($this->me(), $this->editing === 0 ? null : $this->section((int) $this->editing), ['parent_id' => ($data['parent_id'] ?? '') === '' ? null : (int) $data['parent_id']] + $data));
         $this->editing = null;
         $this->said();
@@ -180,7 +189,7 @@ final class KnowledgeAdmin extends Page
 
         return [
             'hero' => $this->hero($sections->count(), (int) $counts->sum('live'), (int) $counts->sum('drafts'), $attention->count()),
-            'sections' => $sections, 'order' => $this->inOrder(), 'counts' => $counts, 'readers' => app(Sections::class)->readers(), 'attention' => $attention,
+            'sections' => $sections, 'order' => $this->inOrder(), 'counts' => $counts, 'readers' => app(Sections::class)->readers(), 'last' => $articles->last(), 'tags' => $this->editing !== null && $this->form['comes_last'] ? $this->tags() : [], 'helps' => app(Setup::class)->on(), 'attention' => $attention,
             'inSection' => $this->editing ? KbArticle::query()->where('section_id', $this->editing)->orderBy('position')->orderBy('id')->limit(200)->get(['id', 'title', 'published_at']) : collect(),
             'published' => KbArticle::query()->whereNotNull('published_at')->orderBy('title')->limit(500)->pluck('title', 'id'), 'siteVersion' => Checked::site(),
             'voted' => $votes ? KbArticle::query()->where(fn ($q) => $q->where('helpful_no', '>', 0)->orWhere('helpful_yes', '>', 0))->orderByDesc('helpful_no')->orderByDesc('helpful_yes')->limit(50)->get(['id', 'title', 'section_id', 'helpful_yes', 'helpful_no']) : collect(),
@@ -201,6 +210,15 @@ final class KnowledgeAdmin extends Page
             $live > 0 => new Hero('content', 'book-open', 'Answers people find themselves', 'Search finds them too, and each person only sees what they may read.', ['ok', 'Published'], $rings),
             default => new Hero('content', 'book-open', 'Nothing is published yet', 'It shows up in your site’s menu once you publish an article.', ['off', 'Not visible yet'], $rings),
         };
+    }
+
+    /** @return list<array{id: int, name: string, helper: bool}> the tags this person can see, and whether the AI helper answers there */
+    private function tags(): array
+    {
+        $tags = app(TagAccess::class);
+
+        return array_values($tags->visible($this->me())->map(fn (Tag $t): array => ['id' => $t->id, 'name' => implode(' › ', array_map(fn (Tag $one): string => $one->name, [...$tags->above($this->me(), $t), $t])),
+            'helper' => app(Setup::class)->answersIn($t->id) && $tags->canView(null, $t)])->all());
     }
 
     /** @return list<int> section ids as the list shows them: each top section, then the ones inside it */

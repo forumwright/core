@@ -2,6 +2,7 @@
 
 namespace Forumwright\Messaging\Jobs;
 
+use Forumwright\Mail\Faces;
 use Forumwright\Mail\NewMessageNotice;
 use Forumwright\Mail\WaitsForHost;
 use Forumwright\Models\Message;
@@ -29,7 +30,7 @@ final class SendMessageNotice implements ShouldQueue
     public function handle(): void
     {
         $participant = Participant::query()->with(['user', 'conversation'])->find($this->participantId);
-        $message = Message::query()->with('author:id,handle,display_name')->find($this->messageId);
+        $message = Message::query()->with('author:'.implode(',', Faces::COLUMNS))->find($this->messageId);
         $user = $participant?->user;
         if ($participant === null || $message === null || $user === null || $message->deleted_at !== null
             || ! in_array($participant->state, [Participant::ACTIVE, Participant::REQUEST], true) || $participant->muted

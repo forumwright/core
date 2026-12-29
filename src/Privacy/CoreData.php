@@ -10,8 +10,10 @@ use Forumwright\Federation\Fed;
 use Forumwright\Federation\Keys;
 use Forumwright\Federation\SentNotes;
 use Forumwright\Groups\GroupNews;
-use Forumwright\Helper\Helper;
+use Forumwright\Groups\Invites;
+use Forumwright\Groups\Posting;
 use Forumwright\Import\LegacyPasswords;
+use Forumwright\Mail\Faces;
 use Forumwright\Members\RetiredHandles;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\Post;
@@ -76,11 +78,16 @@ final class CoreData
             ->table('user_blocks', ['blocker_id' => $delete, 'blocked_id' => $delete])
             ->table('tag_follows', ['user_id' => $delete])
             ->table('role_user', ['user_id' => $delete, 'granted_by' => self::EMPTIED])
-            ->table('group_members', ['user_id' => $delete])
+            ->table('group_members', ['user_id' => $delete, 'invited_by' => self::EMPTIED])
+            ->table('group_invites', ['user_id' => $delete, 'invited_by' => 'What they sent and nobody had answered goes; a group’s link stays. '.self::EMPTIED])
             ->table('sessions', ['user_id' => $delete, 'ip_address' => 'Goes with the row.'])
             ->table('password_reset_tokens', ['email' => $step])
+            ->table('opening_tokens', ['email' => $step])
+            ->table('opening_emails', ['user_id' => $delete])
+            ->table('joining_answers', ['user_id' => $delete])
             ->table('member_notifications', ['user_id' => $delete, 'actor_id' => 'In someone else’s list. '.self::EMPTIED, 'actors' => 'As actor_id: numbers only.'])
             ->table('import_invites', ['user_id' => $delete])
+            ->table('passkeys', ['user_id' => $delete])
             ->table('mail_reply_tokens', ['user_id' => $delete])
             ->table('mail_owed', ['user_id' => $delete, 'address' => 'Goes with the row.'])
             ->table('mail_senders', ['user_id' => $delete, 'email' => 'Goes with the row.'])
@@ -114,6 +121,7 @@ final class CoreData
             // Pages they built stay, without their name.
             ->table('pages', ['created_by' => $clear, 'updated_by' => $clear, 'editing_by' => $clear])
             ->table('page_versions', ['user_id' => $clear])
+            ->table('menu_versions', ['by_id' => $clear])
             ->table('courses', ['created_by' => 'The people taking the course keep it, and it needs someone to ask its questions as. '.self::EMPTIED])
             ->table('kb_articles', ['user_id' => 'The article belongs to the site. '.self::EMPTIED, 'draft_by' => self::EMPTIED])
             ->table('kb_versions', ['user_id' => self::EMPTIED])
@@ -132,6 +140,7 @@ final class CoreData
             ->table('erasures', ['user_id' => 'When the account was erased, to be able to show it was.', 'asked_by' => 'Themselves, staff or their own server: not who.']);
 
         $d->notAbout('Set up by the people who run the site.', 'settings', 'roles', 'role_permissions', 'tags', 'kb_sections', 'prefixes', 'connection_labels', 'migrations')
+            ->notAbout('Deleted groups: a number, a fingerprint of the address, and whether everyone could read it.', 'gone_groups')
             ->notAbout('Fingerprints of the handles of erased accounts, so nobody else gets one. They can’t be read back.', 'retired_handles')
             ->notAbout('Part of a post, and stays or goes with it.', 'post_images', 'post_tag', 'polls', 'poll_options', 'fed_bluesky_posts', 'fed_likes')
             ->notAbout('A picture on a built page, and belongs to it.', 'page_pictures')
@@ -178,6 +187,7 @@ final class CoreData
             'trust_level' => [0],
             'trust_locked' => [false],
             'awaiting_approval_at' => [null],
+            'early_in_at' => [null],
             'suspended_at' => [null],
             'suspended_reason' => [null],
             'messages_from' => ['nobody'],
@@ -202,6 +212,7 @@ final class CoreData
     private static function counts(User $user): void
     {
         $id = (int) $user->id;
+        app(Invites::class)->senderLeft($id);
         self::less('groups', 'members_count', DB::table('group_members')->where('user_id', $id)->where('state', 'active')->pluck('group_id')->all());
         self::less('courses', 'students_count', DB::table('course_enrollments')->where('user_id', $id)->whereNull('ended_at')->pluck('course_id')->all());
         // The people they followed have one follower less; their followers follow one person less.
@@ -236,6 +247,7 @@ final class CoreData
     private static function loose(User $user): void
     {
         DB::table('password_reset_tokens')->whereIn('email', array_filter([$user->email, $user->pending_email]))->delete();
+        DB::table('opening_tokens')->where('email', $user->email)->delete();
         DB::table('member_mutes')->where('kind', 'person')->where('value', (string) $user->id)->delete();
         DB::table('reports')->where('reporter_id', $user->id)->update(['note' => null]);
         self::moderatorNotes($user);
@@ -272,7 +284,7 @@ final class CoreData
      */
     public static function forgetWhyHidden(array|Builder $authors): void
     {
-        $ours = [ModQueue::HELD, 'deleted by author', Helper::FOLDED, 'hidden on the old forum', __('forumwright::groups.hidden_default'), ...array_map(fn (string $reason) => 'removed: '.$reason, ModQueue::REASONS)];
+        $ours = [...Posting::OWN_REASONS, 'hidden on the old forum', __('forumwright::groups.hidden_default'), ...array_map(fn (string $reason) => 'removed: '.$reason, ModQueue::REASONS)];
         foreach (['posts', 'replies'] as $table) {
             DB::table($table)->whereIn('user_id', $authors)->whereNotNull('hidden_reason')->whereNotIn('hidden_reason', $ours)->update(['hidden_reason' => __('forumwright::groups.hidden_default')]);
         }
@@ -288,6 +300,9 @@ final class CoreData
     {
         foreach (array_filter([$user->avatar_path, $user->banner_path]) as $path) {
             yield ['public', (string) $path];
+        }
+        if ($user->avatar_path !== null) {
+            yield ['local', Faces::kept($user->avatar_path)];
         }
         foreach (DB::table('dossier_entries')->where('user_id', $user->id)->whereNotNull('image_path')->pluck('image_path') as $path) {
             yield ['public', (string) $path];

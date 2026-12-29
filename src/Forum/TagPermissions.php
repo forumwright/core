@@ -65,7 +65,7 @@ final class TagPermissions
             Tag::query()->whereKey($id)->update(['own_permissions' => true]);
         }
         $this->db->table('role_permissions')->where(['scope' => 'tag', 'scope_id' => $tag->id])->delete();
-        $this->access->flush();
+        $this->access->changed();
     }
 
     /**
@@ -192,7 +192,7 @@ final class TagPermissions
         }
         $this->db->table('role_permissions')->where(['scope' => 'tag', 'scope_id' => $tag->id])->delete();
         $tag->forceFill(['own_permissions' => false])->save();
-        $this->access->flush();
+        $this->access->changed();
         RecallPosts::soon();
         app(Renderer::class)->forget();
         $this->log->record($by, 'tag.permissions', 'tag', $tag->id, ['follows' => 'parent']);

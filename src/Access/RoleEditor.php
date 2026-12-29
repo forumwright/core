@@ -64,7 +64,7 @@ final class RoleEditor
             return $changes && $this->staff->follow($role, $effect === Effect::Allow, $places);
         });
         $this->log->record($actor, 'role.permission', 'role', $role->id, ['permission' => $permission, 'effect' => $effect->value ?? 'unset', 'scope' => $where['scope'], 'scope_id' => $where['scope_id']]);
-        $this->access->flush();
+        $this->access->changed();
         if ($sees || $permission === 'forum.view') {
             RecallPosts::soon();
             app(Renderer::class)->forget();
@@ -85,7 +85,7 @@ final class RoleEditor
         $role->save();
         $this->renumber();
         $this->log->record($actor, 'role.create', 'role', $role->id, ['name' => $role->name]);
-        $this->access->flush();
+        $this->access->changed();
 
         return $role->refresh();
     }
@@ -104,7 +104,7 @@ final class RoleEditor
         }
         $role->save();
         $this->log->record($actor, 'role.update', 'role', $role->id, ['name' => $role->name]);
-        $this->access->flush();
+        $this->access->changed();
     }
 
     public function delete(User $actor, Role $role): void
@@ -117,7 +117,7 @@ final class RoleEditor
         $this->log->record($actor, 'role.delete', 'role', $role->id, ['name' => $role->name]);
         $role->delete();
         $this->renumber();
-        $this->access->flush();
+        $this->access->changed();
     }
 
     /** Move one place up (-1) or down (+1); never above the actor's own rank, and Owner stays on top. */
@@ -136,7 +136,7 @@ final class RoleEditor
             $this->db->table('roles')->where('id', $swap->id)->update(['position' => $a]);
         });
         $this->log->record($actor, 'role.move', 'role', $role->id, ['direction' => $direction < 0 ? 'up' : 'down']);
-        $this->access->flush();
+        $this->access->changed();
     }
 
     public function give(User $actor, User $member, Role $role, ?Carbon $expiresAt = null): void
@@ -206,12 +206,12 @@ final class RoleEditor
     /** Keep positions 0, 10, 20… so a move is always a clean swap. */
     private function renumber(): void
     {
-        $this->access->flush();
+        $this->access->changed();
         foreach ($this->access->roles()->values() as $i => $role) {
             if ($role->position !== $i * 10) {
                 $this->db->table('roles')->where('id', $role->id)->update(['position' => $i * 10]);
             }
         }
-        $this->access->flush();
+        $this->access->changed();
     }
 }

@@ -2,11 +2,14 @@
 
 namespace Forumwright\Pages;
 
+use Forumwright\Door\Door;
+use Forumwright\Door\Openings;
 use Forumwright\Models\Page;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Illuminate\Contracts\View\Factory;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 
 /**
  * Turns a page's blocks into HTML. What never changes by itself is drawn once, when the page is published, and kept
@@ -20,6 +23,9 @@ final class Renderer
     /** Goes up when the section around every block changes. */
     private const VERSION = 1;
 
+    /** Any of these in a drawing: the page needs the second stylesheet, too. */
+    private const STYLES = '/class="[^"]*\b(?:pb-lit|pb-sign|pb-frame|pb-serp|pb-seg|pb-pill|pb-enter-lines|is-screens|is-tint)\b/';
+
     /** What the owner should know: {page id: {block id: its kind, or "page"}} for what can't be drawn. */
     public const TROUBLE = 'pages.trouble';
 
@@ -28,6 +34,9 @@ final class Renderer
 
     /** How long a visitor waits for another one who's drawing the same: longer than any drawing takes. */
     private const WAIT_MS = 3000;
+
+    /** @var list<string>|null the paths of the places behind the door of a closed community */
+    private ?array $inside = null;
 
     public function __construct(private readonly BlockRegistry $registry, private readonly Pictures $pictures, private readonly Factory $views, private readonly Settings $settings, private readonly Epoch $epoch) {}
 
@@ -48,7 +57,29 @@ final class Renderer
         $parts = array_values(array_filter($parts, fn (array $p): bool => $who->is($p['who'] ?? null)));
         $filled = $this->fill($page, $parts, $who);
 
-        return implode('', array_map(fn (array $p): string => $p['html'] ?? $filled[$p['id']] ?? '', $parts));
+        return self::leading(implode('', array_map(fn (array $p): string => $this->within($p['html'] ?? $filled[$p['id']] ?? '', $p['type'], $who), $parts)));
+    }
+
+    /**
+     * What a page loads, all of it in the head: nothing may jump when it arrives.
+     *
+     * @return list<string>
+     */
+    public static function files(string $html): array
+    {
+        return ['resources/css/pages.css', ...(preg_match(self::STYLES, $html) === 1 ? ['resources/css/pages-more.css'] : []), ...(str_contains($html, 'data-pb-js') || str_contains($html, ' pb-enter-lines') ? ['resources/js/page-parts.js'] : []), ...(str_contains($html, 'data-pb-writing') ? ['resources/js/page-writing.js'] : [])];
+    }
+
+    /** Without the buttons to a part this reader doesn't get: it's hidden, for others only, or has nothing to show. */
+    private static function leading(string $html): string
+    {
+        return ! str_contains($html, ' href="#') ? $html : self::rows(preg_replace_callback('~<a class="pb-b [^"]*" href="#([^"]+)">.*?</a>~s', fn (array $m): string => $m[1] === 'main' || str_contains($html, ' id="'.$m[1].'"') ? $m[0] : '', $html) ?? $html);
+    }
+
+    /** A row of links that lost all of them goes as a whole, or its color and its room would stay behind. */
+    private static function rows(string $html): string
+    {
+        return ! str_contains($html, '></nav>') ? $html : preg_replace('~<section [^>]*>(?:(?!</section>|<nav).)*<nav class="pb-w pb-chips"[^>]*></nav>.*?</section>~s', '', $html) ?? $html;
     }
 
     /**
@@ -56,7 +87,7 @@ final class Renderer
      *
      * @param  array{blocks: list<array<string, mixed>>, look: array<string, mixed>|null}  $live
      * @param  list<Part>  $before
-     * @return array{parts: list<Part>, look: array<string, mixed>|null, facts: list<array<string, mixed>>, picture: mixed}
+     * @return array{parts: list<Part>, look: array<string, mixed>|null, facts: list<array<string, mixed>>, picture: mixed, css?: string, fonts?: list<string>}
      */
     public function draw(array $live, array $before = []): array
     {
@@ -70,7 +101,10 @@ final class Renderer
             }
         }
 
-        return ['parts' => $this->compile($live['blocks'], $before), 'look' => $live['look'], 'facts' => array_values(array_filter($facts)), 'picture' => Pictures::firstIn($live['blocks'])];
+        // Only with fine tuning: its blocks' rules and fonts.
+        $tuned = array_filter(['css' => Design::css($live['blocks'], $live['look']), 'fonts' => Tune::fonts($live['look'], $live['blocks'])]);
+
+        return ['parts' => $this->compile($live['blocks'], $before), 'look' => $live['look'], 'facts' => array_values(array_filter($facts)), 'picture' => Pictures::firstIn($live['blocks'])] + $tuned;
     }
 
     /**
@@ -84,10 +118,33 @@ final class Renderer
         $blocks = array_values(array_filter($live['blocks'], fn (array $b): bool => empty($b['hidden']) && $who->is($b['who'] ?? null)));
         $this->pictures->prime($blocks);
         foreach ($blocks as $i => $b) {
-            $html .= $this->block($b, $who, $this->place($blocks, $i));
+            $html .= $this->within($this->block($b, $who, $this->place($blocks, $i)), $b['type'], $who);
         }
 
-        return $html;
+        return self::leading($html);
+    }
+
+    /**
+     * A block for these people. Strangers don't get its buttons to the discussions, the groups and so on while the community
+     * is closed: "Look around first" would only lead to the door. Members share the drawing, so they go here and not in Draw.
+     */
+    private function within(string $html, string $type, Audience $who): string
+    {
+        if (! $who->outside() || ! str_contains($html, 'class="pb-b ') || $this->registry->get($type)?->keepsButtons() === true) {
+            return $html;
+        }
+        $inside = $this->inside ??= array_values(array_map(fn (string $name): string => (string) parse_url(route($name), PHP_URL_PATH), array_filter(Link::PLACES, function (string $name): bool {
+            $route = Route::getRoutes()->getByName($name);
+
+            return $route !== null && ! app(Openings::class)->has($route, app(Door::class)->waiting());
+        })));
+        $html = (string) preg_replace_callback('~<a class="pb-b [^"]*" href="([^"]*)".*?</a>~s', function (array $a) use ($inside): string {
+            $href = html_entity_decode($a[1], ENT_QUOTES | ENT_HTML5);
+
+            return ! Link::outside($href) && in_array(parse_url($href, PHP_URL_PATH), $inside, true) ? '' : $a[0];
+        }, $html);
+
+        return self::rows(str_replace('<div class="pb-buttons"></div>', '', $html));
     }
 
     /**
@@ -156,9 +213,12 @@ final class Renderer
         try {
             // A block added since its last change may have fields this one doesn't know: each gets its empty value.
             $c = Field::cleanAll($type->fields(), $b['c']);
+            if ($who !== null && ! $type->isFor($who, $c)) {
+                return '';
+            }
             $layout = isset($type->layouts()[$b['layout'] ?? '']) ? $b['layout'] : (string) array_key_first($type->layouts());
             $data = $type->data($c, $who ?? new Audience);
-            $inner = $this->views->make($type->view(), $data + ['c' => $c, 'layout' => $layout, 'd' => new Draw($b['id'], $this->pictures, $editing, $at['main'], $at['first'])])->render();
+            $inner = $this->views->make($type->view(), $data + ['c' => $c, 'layout' => $layout, 'd' => new Draw($b['id'], $this->pictures, $editing, $at['main'], $at['first'], '', $b['above'] ?? '')])->render();
         } catch (\Throwable $e) {
             report($e);
 
@@ -199,7 +259,7 @@ final class Renderer
         $design = $b['design'] ?? [];
         $class = 'pb-s pb-'.$b['type'].($b['layout'] ? ' is-'.$b['layout'] : '').' on-'.($b['tone'] ?? 'page').Design::classes($design);
 
-        return '<section id="b-'.e($b['id']).'" class="'.e($class).'">'.Design::back($design, $this->pictures, $at['first']).self::portable($inner).Design::edge($design, $at['under']).'</section>';
+        return '<section id="b-'.e($b['id']).'" class="'.e($class).'">'.(isset($b['part']) ? '<i class="pb-part" id="'.e($b['part']).'"></i>' : '').Design::back($design, $this->pictures, $at['first']).self::portable($inner).Design::edge($design, $at['under']).'</section>';
     }
 
     /**

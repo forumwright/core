@@ -4,6 +4,7 @@ namespace Forumwright\Livewire\Groups;
 
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\Groups;
+use Forumwright\Groups\Invites;
 use Forumwright\Groups\JoinGates;
 use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
@@ -90,6 +91,7 @@ final class GroupPeople extends Component
 
         return view('forumwright::livewire.groups.group-people', [
             'group' => $group, 'm' => $m?->user === null ? null : $m,
+            'linkOn' => $m?->user !== null && $this->asking === 'remove' && app(Invites::class)->linkIsOn(app(Invites::class)->link($group)),
             'iOwn' => $access->membership($me, $group)?->role === GroupMember::OWNER,
             'pays' => $m?->user !== null && $this->asking === 'remove' ? app(JoinGates::class)->payer($m->user, $group, $access->canManage($me, $group)) : null,
         ]);

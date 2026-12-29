@@ -2,6 +2,7 @@
 
 namespace Forumwright\Pages;
 
+use Forumwright\Door\Door;
 use Forumwright\Forum\Visible;
 use Forumwright\Members\Mutes;
 use Forumwright\Models\Group;
@@ -25,11 +26,17 @@ final class Audience
     public function key(): string
     {
         if ($this->viewer === null) {
-            return 'guest';
+            return $this->outside() ? 'stranger' : 'guest'; // what the owner looks at beforehand is never kept for real visitors
         }
         $mutes = app(Mutes::class)->of($this->viewer);
 
         return hash('xxh128', $this->visible()['posts']->toRawSql().'|'.$this->visible()['groups']->keys()->implode(',').'|'.json_encode([$mutes['word'], $mutes['person'], $mutes['group']]));
+    }
+
+    /** A stranger, and the community is closed: nothing from inside is for them. */
+    public function outside(): bool
+    {
+        return $this->viewer === null && app(Door::class)->closed();
     }
 
     /** @return Builder<Post> the posts they may see, without what they muted */
@@ -58,6 +65,7 @@ final class Audience
         $muted = app(Mutes::class)->of($this->viewer)['person'];
 
         return User::query()->active()->people()->fromHere()->arrived()
+            ->when($this->outside(), fn (Builder $q) => $q->whereIn('id', []))
             ->when($muted !== [], fn (Builder $q) => $q->whereNotIn('id', array_map('intval', $muted)));
     }
 

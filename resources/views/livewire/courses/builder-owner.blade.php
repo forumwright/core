@@ -24,11 +24,11 @@
 
     <section aria-labelledby="del-t" class="fw-card grid gap-3 p-5">
         @if ($outlook === null)
-            <h2 id="del-t" class="text-lg font-extrabold text-fw-text">{{ __('forumwright::courses.delete') }}</h2>
+            <h2 id="del-t" class="text-lg font-extrabold text-fw-text">{{ __('forumwright::courses.delete_this') }}</h2>
             <p class="text-sm text-fw-muted">{{ __('forumwright::courses.delete_help') }}</p>
             <div><button type="button" wire:click="askDelete" class="min-h-11 rounded-full border-[1.5px] border-fw-danger px-5 font-bold text-fw-danger">{{ __('forumwright::courses.delete_open') }}</button></div>
         @elseif ($outlook['buyers'] > 0)
-            <h2 id="del-t" class="text-lg font-extrabold text-fw-text">{{ __('forumwright::courses.delete') }}</h2>
+            <h2 id="del-t" class="text-lg font-extrabold text-fw-text">{{ __('forumwright::courses.delete_this') }}</h2>
             <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" role="status">
                 <p class="font-bold">{{ trans_choice('forumwright::courses.delete_bought', $outlook['buyers'], ['count' => number_format($outlook['buyers'])]) }}</p>
                 <p class="mt-1">{{ __('forumwright::courses.delete_bought_help') }}</p>

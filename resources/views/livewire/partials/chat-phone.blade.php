@@ -88,7 +88,7 @@
                                 @if ($first)@include('forumwright::partials.avatar', ['user' => $first, 'size' => 54])@else<span class="grid size-[54px] shrink-0 place-items-center rounded-full bg-fw-accent-soft font-extrabold text-fw-accent">{{ $row['others']->count() + 1 }}</span>@endif
                                 <span class="min-w-0 flex-1">
                                     <span class="flex items-center gap-1.5 text-[16px] text-fw-text {{ $row['unread'] ? 'font-extrabold' : 'font-semibold' }}"><span class="truncate">{{ $title }}</span>@if ($row['request'])<span class="shrink-0 rounded-full bg-amber-100 px-1.5 text-[10px] font-extrabold uppercase tracking-wide text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">{{ __('forumwright::chat.request') }}</span>@endif</span>
-                                    <span class="block truncate text-[14px] {{ $row['unread'] ? 'font-bold text-fw-accent' : 'text-fw-muted' }}">@if ($row['last']?->user_id === $me->id){{ __('forumwright::chat.you') }}: @endif{{ $row['last'] ? ($row['last']->deleted_at ? __('forumwright::messages.deleted') : (\Illuminate\Support\Str::limit($row['last']->body, 60) ?: __('forumwright::messages.picture'))) : '' }} · {{ $c->last_message_at?->shortAbsoluteDiffForHumans() }}</span>
+                                    <span class="block truncate text-[14px] {{ $row['unread'] ? 'font-bold text-fw-accent' : 'text-fw-muted' }}">@php $drawn = app(\Forumwright\Messaging\MessageKinds::class)->line($row['last'], $me); @endphp@if ($drawn === null && $row['last']?->user_id === $me->id){{ __('forumwright::chat.you') }}: @endif{{ $drawn ?? ($row['last'] ? ($row['last']->deleted_at ? __('forumwright::messages.deleted') : (\Illuminate\Support\Str::limit($row['last']->body, 60) ?: __('forumwright::messages.picture'))) : '') }} · {{ $c->last_message_at?->shortAbsoluteDiffForHumans() }}</span>
                                 </span>
                                 @if ($row['unread'])<span class="size-3 shrink-0 rounded-full bg-fw-accent"><span class="sr-only">{{ __('forumwright::chat.new_messages') }}</span></span>@endif
                             </button>
@@ -100,17 +100,18 @@
             @else
                 {{-- One chat. --}}
                 @php $w = $phoneChat; $k = $w['key']; $name = $w['first']?->display_name ?? $w['title']; @endphp
-                <div class="flex items-center gap-2.5 px-2.5 pb-2.5 text-white" style="padding-top: max(.6rem, env(safe-area-inset-top)); background: linear-gradient(135deg, #1b3a80, color-mix(in oklab, var(--fw-accent) 62%, #0b1530))">
+                <div class="flex items-center gap-1.5 px-2.5 pb-2.5 text-white" style="padding-top: max(.6rem, env(safe-area-inset-top)); background: linear-gradient(135deg, #1b3a80, color-mix(in oklab, var(--fw-accent) 62%, #0b1530))">
                     <button type="button" x-on:click="history.state?.fwChat === 'chat' ? history.back() : $wire.back()" class="grid size-11 shrink-0 place-items-center rounded-xl bg-white/15" aria-label="{{ __('forumwright::messages.back') }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="rtl:-scale-x-100" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
                     <span class="relative shrink-0">
                         @if ($w['first'])@include('forumwright::partials.avatar', ['user' => $w['first'], 'size' => 40])@else<span class="grid size-10 place-items-center rounded-full bg-white/20 text-sm font-extrabold">{{ $w['people']->count() + 1 }}</span>@endif
                         @if ($w['online'])<span class="absolute -bottom-0.5 -end-0.5 size-3 rounded-full bg-green-500" style="box-shadow: 0 0 0 2px #2b59c3"></span>@endif
                     </span>
                     <span class="min-w-0 flex-1">
-                        <span class="flex items-center gap-1.5 text-[16px] font-bold"><span class="truncate">{{ $w['title'] }}</span></span>
+                        <span class="line-clamp-2 break-words text-[16px] leading-tight font-bold">{{ $w['title'] }}</span>
                         <span class="block truncate text-xs text-white/85">{{ $w['label'] ? $w['label'].' · ' : '' }}@if ($w['online']){{ __('forumwright::chat.active_now') }}@elseif ($w['conversation']?->is_group){{ trans_choice('forumwright::chat.people', $w['people']->count() + 1, ['count' => $w['people']->count() + 1]) }}@elseif ($w['first'])<bdi dir="ltr">{{ '@'.$w['first']->handle }}</bdi>@endif</span>
                     </span>
                     @if ($w['conversation'])
+                        <x-forumwright::slot name="chat.actions" :conversation="$w['conversation']" :other="$w['first']" :me="$me" :state="$w['state']" place="phone" />
                         <a href="{{ route('forumwright.messages.show', $w['conversation']) }}" class="grid size-11 shrink-0 place-items-center rounded-xl bg-white/15 text-white no-underline" aria-label="{{ __('forumwright::chat.open_full') }}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M10 6H5v13h13v-5"/></svg></a>
                     @endif
                 </div>

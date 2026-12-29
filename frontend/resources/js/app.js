@@ -61,6 +61,7 @@ addEventListener('fw-close', (e) => window.fw.close(e.detail?.dialog));
 const scanKit = () => {
     if (document.querySelector('[data-fwk]')) kit().then((k) => k.start());
     if (document.querySelector('.fwk-search:empty')) import('./time-zone.js').then((z) => z.start()); // <x-fw::time-zone>
+    if (document.querySelector('[data-fw-menu] details')) import('./menu.js'); // the owner's menu in the header, when it has groups that open
 };
 scanKit();
 new MutationObserver((all) => { if (all.some((m) => m.addedNodes.length)) scanKit(); }).observe(document.documentElement, { childList: true, subtree: true });
@@ -109,13 +110,19 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     import('./notifications.js').then(({ toggle }) => toggle()).catch(() => location.assign(bell.href));
 });
+if (document.querySelector('meta[name="fw-here"]')) import('./here.js'); // a page of ours on another address: who is signed in?
 if (document.querySelector('.fw-nt-page')) import('./notifications.js').then(({ page }) => page()).catch(() => {});
 
-// Signing out clears this browser's drafts, so a shared computer keeps nothing of what you wrote.
+// Signing out clears this browser's drafts and what goes on a resume, so a shared computer keeps nothing of what you wrote.
+const forget = (...starts) => Object.keys(localStorage).filter((k) => starts.some((s) => k.startsWith(s))).forEach((k) => localStorage.removeItem(k));
 document.addEventListener('submit', (e) => {
     if (!(e.target instanceof HTMLFormElement) || !/\/logout$/.test(new URL(e.target.action, location.href).pathname)) return;
-    Object.keys(localStorage).filter((k) => k.startsWith('fw-draft:')).forEach((k) => localStorage.removeItem(k));
+    forget('fw-draft:', 'fw-reach:');
+    localStorage.setItem('fw-signed-out', '1'); // only so that this browser's other tabs hear of it (resume/make.js)
+    localStorage.removeItem('fw-signed-out');
 });
+// Signed out some other way (from another device, or it ran out): the phone number and address go now.
+if (document.body.dataset.fwIn === undefined) try { forget('fw-reach:'); } catch { /* no storage */ }
 
 // Search from anywhere: "/" or Ctrl/⌘ K opens it, unless you're typing in a field already.
 document.addEventListener('keydown', (e) => {
@@ -132,7 +139,7 @@ document.addEventListener('keydown', (e) => {
 // Pictures open full size in place: a picture in a post's text, or a post's photos (viewer.js, on the first one).
 // The step in the history, for a phone's Back, has to be made in the tap itself. Without JavaScript a photo still
 // opens on its own.
-const pictures = '.fw-prose img[src^="/i/"]';
+const pictures = '.fw-prose img[src^="/i/"]:not(.fw-embed *)';
 const openPicture = (el) => {
     if (!history.state?.fwViewer) {
         history.scrollRestoration = 'manual';
@@ -167,6 +174,27 @@ document.addEventListener('keydown', (e) => {
 if (document.querySelector('[data-fw-pics]')) import('./pictures.js');
 document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pics-add]')) import('./pictures.js'); });
 
+// A phone's photo for a profile, a message or a course is made smaller here, before Livewire sends it: the browser has the memory to open
+// 48 megapixels, a small host hasn't. data-fw-smaller says how many KB the server takes. When it can't be done, the photo goes as it is.
+document.addEventListener('change', async (e) => {
+    const field = e.target;
+    const room = 1024 * Number(field.dataset?.fwSmaller);
+    const file = field.files?.[0];
+    if (!room || !file || field.fwReady === file || file.size < Math.min(room, 1024 * 1024)) return;
+    e.stopImmediatePropagation();
+    field.labels.forEach((l) => l.setAttribute('aria-busy', 'true')); // a second or two for a large one
+    const small = await import('./smaller.js').then((m) => m.default(file, room)).catch(() => file);
+    field.labels.forEach((l) => l.removeAttribute('aria-busy'));
+    if (field.files[0] !== file) return; // another one was picked meanwhile
+    if (small !== file) {
+        const list = new DataTransfer();
+        list.items.add(small);
+        field.files = list.files;
+    }
+    field.fwReady = field.files[0];
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+}, true);
+
 // Live updates: one small request for everything on the page (the bell and message counts, new replies in this
 // thread, new posts in this list). Every 15 seconds while the page is in front (30 for guests), not at all while
 // it's hidden, at once when it comes back; slower after errors. A WebSocket push, where the host has one, only
@@ -178,7 +206,6 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
     const signedIn = body.hasAttribute('data-fw-signed-in');
     const thread = document.querySelector('[data-fw-live-thread]');
     const list = document.querySelector('[data-fw-live-list]');
-    if (!signedIn && !thread && !list) return; // a guest on a page with nothing live
     const plural = (el, n) => ((n === 1 ? el.dataset.one : el.dataset.other) || '').replace('{n}', n > 99 ? '99+' : n);
     const baseTitle = document.title.replace(/^\(\d+\+?\) /, '');
     let base = signedIn ? 15000 : 30000;
@@ -206,7 +233,9 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
     };
 
     // The bell and the messages, wherever their numbers show. Also called with only the bell's (window.fwCounts).
-    const counts = Object.fromEntries(['bell', 'messages'].map((name) => [name, parseInt(document.querySelector(`[data-fw-badge="${name}"] [data-fw-count]`)?.textContent, 10) || 0]));
+    const shown = () => Object.fromEntries(['bell', 'messages'].map((name) => [name, parseInt(document.querySelector(`[data-fw-badge="${name}"] [data-fw-count]`)?.textContent, 10) || 0]));
+    let counts = shown();
+    document.addEventListener('fw:header', () => { counts = shown(); }); // another header was put in (here.js)
     const showCounts = ({ bell, messages }) => {
         if (bell === undefined) return;
         if (bell > counts.bell && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -224,6 +253,7 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
         }
     };
     window.fwCounts = showCounts;
+    if (!signedIn && !thread && !list) return; // a guest on a page with nothing live
 
     const pill = (box, n) => {
         const b = box.querySelector('.fw-live-pill');
@@ -311,7 +341,7 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
             if (!res.ok) throw new Error(String(res.status));
             const data = await res.json();
             showCounts(data);
-            if (data.same) { wait = again ? Math.min(base, again * 1000) : base; return; }
+            if (data.same) { document.dispatchEvent(new CustomEvent('fw:same')); wait = again ? Math.min(base, again * 1000) : base; return; }
             has = data.has || '';
             again = data.again || 0;
             // For moderators: what waits for them, on their picture, in its menu and in the discussion they're reading.
@@ -355,6 +385,7 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
             user: signedIn ? body.dataset.fwUser : null,
             channels,
             onNudge: () => { if (!document.hidden) tick(); },
+            onCall: () => document.dispatchEvent(new CustomEvent('fw:call')),
             onUp: () => { base = 120000; wait = base; },
             onDown: () => {
                 const was = base;
@@ -376,7 +407,7 @@ document.addEventListener('change', (e) => { if (e.target.matches?.('[data-fw-pi
     if ('serviceWorker' in navigator && secure) {
         addEventListener('load', () => {
             if (appOn) {
-                navigator.serviceWorker.register('/sw', { scope: '/' }).catch(() => {});
+                navigator.serviceWorker.register(document.body.dataset.fwSw || '/sw', { scope: '/' }).catch(() => {});
             } else {
                 // Switched off in the admin: remove only our own worker (one a plugin registered elsewhere stays).
                 navigator.serviceWorker.getRegistrations().then((all) => all
@@ -730,6 +761,41 @@ if (document.body.hasAttribute('data-fw-image-editor')) {
     video.addEventListener('timeupdate', () => report(false));
     video.addEventListener('pause', () => report(true));
     video.addEventListener('ended', () => report(true));
+})();
+
+// Pro · Calls: the call itself is a script of its own, loaded when there's one. A page shown in a call's frame (they're
+// browsing on, see calls/browse.js) hands everything to the page that holds the call.
+(() => {
+    const [load] = Object.values(import.meta.glob('../../packages/pro/resources/js/calls/index.js')); // not in the free code
+    const [loadCheck] = Object.values(import.meta.glob('../../packages/pro/resources/js/calls/check.js'));
+    if (!load || !document.querySelector('meta[name="fw-calls"]')) return;
+    const framed = (() => { try { return window !== top && top.fwCalls; } catch { return null; } })();
+    const calls = () => (framed ? Promise.resolve(framed) : load().then((m) => (window.fwCalls = m)));
+    const button = (e) => e.target.closest?.('[data-fw-call]');
+    document.addEventListener('click', (e) => {
+        const b = button(e);
+        if (b) calls().then((m) => m.start(b.dataset.fwCall, b.hasAttribute('data-video'))).catch(() => {});
+    });
+    for (const near of ['pointerenter', 'focusin']) document.addEventListener(near, (e) => { if (e.target.closest && button(e)) calls().then((m) => m.preload()).catch(() => {}); }, true);
+    const check = document.querySelector('[data-fw-call-check]');
+    if (check) loadCheck().then((m) => m.check(check)).catch(() => {});
+    // Somebody was blocked in a chat: is it who they're talking to? Then it's over now, not at the next look.
+    window.addEventListener('fw-blocked', () => (framed || window.fwCalls)?.nudge());
+    if (window !== top) return;
+    document.addEventListener('fw:same', () => window.fwCalls?.still(null));
+    document.addEventListener('fw:pulse', (e) => window.fwCalls?.still(e.detail.on_call ?? null));
+    document.addEventListener('fw:pulse', (e) => { if (e.detail.call) calls().then((m) => m.incoming(e.detail.call)).catch(() => {}); });
+    document.addEventListener('fw:call', () => calls().then((m) => m.nudge()).catch(() => {}));
+    navigator.serviceWorker?.addEventListener('message', (e) => {
+        if (e.data?.type === 'fw-call-ring') document.dispatchEvent(new CustomEvent('fw:call'));
+        if (e.data?.type === 'fw-call') calls().then((m) => m.resume({ tapped: true, answer: e.data.answer })).catch(() => {});
+    });
+    const q = new URLSearchParams(location.search);
+    const [tapped, answer] = [q.has('call'), q.get('answer')]; // read now: both leave the address below
+    let was = null;
+    try { was = sessionStorage.getItem('fw-call'); } catch { /* private mode */ }
+    if (tapped || was) calls().then((m) => m.resume({ tapped, answer })).catch(() => {});
+    if (tapped) { q.delete('call'); q.delete('answer'); history.replaceState(history.state, '', location.pathname + (q.size ? `?${q}` : '')); }
 })();
 
 // Search filters: on a computer they sit beside the results and work the moment they change; on a phone they wait for

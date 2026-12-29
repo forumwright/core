@@ -17,7 +17,7 @@ final class BlockRegistry
     public function __construct()
     {
         foreach ([
-            Blocks\Welcome::class, Blocks\Text::class, Blocks\PictureText::class, Blocks\Features::class, Blocks\Join::class, Blocks\Questions::class, Blocks\Pictures::class,
+            Blocks\Welcome::class, Blocks\Text::class, Blocks\PictureText::class, Blocks\Features::class, Blocks\Join::class, Blocks\Questions::class, Blocks\Pictures::class, Blocks\Jump::class,
             Blocks\Numbers::class, Blocks\Discussions::class, Blocks\Groups::class, Blocks\People::class, Blocks\Waiting::class,
         ] as $class) {
             $this->add(new $class);

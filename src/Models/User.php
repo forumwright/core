@@ -70,6 +70,7 @@ use Illuminate\Support\Str;
  * @property string|null $first_looks what they were shown once and closed, comma separated (Members\FirstLooks)
  * @property bool $ai_posts whether AI may read what they post
  * @property Carbon|null $awaiting_approval_at
+ * @property Carbon|null $early_in_at
  * @property Carbon|null $suspended_at
  * @property string|null $suspended_reason
  * @property Carbon|null $anonymized_at
@@ -151,6 +152,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'ai_posts' => 'boolean',
             'time_zone_fixed' => 'boolean',
             'awaiting_approval_at' => 'datetime',
+            'early_in_at' => 'datetime',
             'followers_count' => 'integer',
             'following_count' => 'integer',
             'app_authentication_secret' => 'encrypted',
@@ -205,6 +207,22 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function scopeActive(Builder $query): void
     {
         $query->whereNull('suspended_at')->whereNull('anonymized_at');
+    }
+
+    /**
+     * New members who wait for somebody's yes. Turning one away suspends them, and that's an answer; lifting it asks again.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeWaiting(Builder $query): void
+    {
+        $query->active()->whereNotNull('awaiting_approval_at');
+    }
+
+    /** The same for one of them. */
+    public function isWaiting(): bool
+    {
+        return $this->awaiting_approval_at !== null && $this->suspended_at === null && $this->anonymized_at === null;
     }
 
     /** Until somebody approves them, only they themselves and whoever may do that know them. */

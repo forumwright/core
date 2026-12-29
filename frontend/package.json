@@ -27,6 +27,7 @@
         "@tiptap/extension-table": "^3.35.3",
         "alpinejs": "^3.17.6",
         "laravel-echo": "^2.6.3",
+        "pdfjs-dist": "^6.5.438",
         "pusher-js": "^8.6.0"
     }
 }

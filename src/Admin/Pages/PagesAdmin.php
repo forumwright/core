@@ -104,12 +104,13 @@ final class PagesAdmin extends Page
         $registry = app(BlockRegistry::class);
         $broken = fn (int $id): string => implode(', ', array_unique(array_map(fn (string $type): string => $registry->get($type)?->name() ?? 'The whole page', $trouble[$id] ?? [])));
         $pages = app(Pages::class);
+        $me = auth()->user() instanceof User ? auth()->user() : null;
         $has = $rows->mapWithKeys(fn (BuiltPage $p): array => [$p->id => $p->isHome() ? null : $pages->addressOf((string) $p->chosen('slug'))])->all();
         $pictures = app(Pictures::class);
         $firsts = $rows->mapWithKeys(fn (BuiltPage $p): array => [$p->id => Pictures::firstIn($p->blocks)])->all();
         $pictures->prime($firsts);
 
-        return ['hero' => $this->hero($rows, $pro, count(array_intersect_key($trouble, $firsts)), count(array_filter($has))), 'pro' => $pro, 'finished' => [], 'rows' => $rows->map(fn (BuiltPage $p): array => ['page' => $p, 'picture' => ($found = $pictures->find($firsts[$p->id])) === null ? null : array_values($found['urls'])[0], 'broken' => $broken($p->id), 'has' => $has[$p->id], 'address' => $p->isHome() ? '/' : '/'.($p->isLive() ? $p->slug : $p->chosen('slug')), 'title' => $p->isLive() ? $p->title : (string) $p->chosen('title')])->all()];
+        return ['hero' => $this->hero($rows, $pro, count(array_intersect_key($trouble, $firsts)), count(array_filter($has))), 'pro' => $pro, 'finished' => [], 'rows' => $rows->map(fn (BuiltPage $p): array => ['page' => $p, 'picture' => ($found = $pictures->find($firsts[$p->id])) === null ? null : array_values($found['urls'])[0], 'broken' => $broken($p->id), 'has' => $has[$p->id], 'menu' => $pages->whereInMenu($p, $me), 'address' => $p->isHome() ? '/' : '/'.($p->isLive() ? $p->slug : $p->chosen('slug')), 'title' => $p->isLive() ? $p->title : (string) $p->chosen('title')])->all()];
     }
 
     /** @param Collection<int, BuiltPage> $rows the newest 200, the home page first */

@@ -169,7 +169,8 @@ final class Reactions
                 $used = ! $this->bigLeft($user, $type, $subject->id);
             }
             $row = ['subject_type' => $type, 'subject_id' => $subject->id, 'user_id' => $user->id, 'spot' => $spot];
-            $had = $this->db->table('reactions')->where($row)->delete() > 0;
+            $old = $this->db->table('reactions')->where($row)->value('id'); // deleting one that isn't there blocks its place in the list
+            $had = $old !== null && $this->db->table('reactions')->where('id', $old)->delete() > 0;
             if ($kind !== null) {
                 if ($spot !== '' && ! $had && $this->db->table('reactions')->where(array_diff_key($row, ['spot' => 0]))->where('spot', '<>', '')->count() >= self::SPOTS_EACH) {
                     throw ValidationException::withMessages(['words' => __('forumwright::reactions.words_many')]);

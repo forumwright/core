@@ -17,7 +17,7 @@ use Illuminate\Support\Carbon;
  * @property list<array<string, mixed>> $blocks the draft
  * @property array<string, mixed>|null $look
  * @property array{blocks: list<array<string, mixed>>, look: array<string, mixed>|null}|null $live
- * @property array{parts: list<array<string, mixed>>, look: array<string, mixed>|null, facts: list<array<string, mixed>>, picture?: mixed}|null $drawn
+ * @property array{parts: list<array<string, mixed>>, look: array<string, mixed>|null, facts: list<array<string, mixed>>, picture?: mixed, css?: string, fonts?: list<string>}|null $drawn
  * @property list<int>|null $pictures
  * @property int $rev
  * @property int $version
@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $description
  * @property bool $noindex
  * @property int|null $share_picture
+ * @property string|null $share_alt what that picture shows
  * @property Carbon|null $published_at
  * @property Carbon|null $publish_at
  * @property Carbon|null $unpublish_at
@@ -48,13 +49,13 @@ class Page extends Model
 
     protected $guarded = ['id'];
 
-    protected $attributes = ['kind' => 'page', 'blocks' => '[]', 'rev' => 0, 'version' => 0, 'audience' => 'everyone', 'noindex' => false];
+    protected $attributes = ['kind' => 'page', 'blocks' => '[]', 'rev' => 0, 'version' => 0, 'audience' => 'everyone', 'noindex' => false, 'open_when_closed' => false];
 
     protected function casts(): array
     {
         return [
             'blocks' => 'array', 'look' => 'array', 'live' => 'array', 'drawn' => 'array', 'waiting' => 'array', 'pictures' => 'array',
-            'rev' => 'integer', 'version' => 'integer', 'group_id' => 'integer', 'noindex' => 'boolean', 'share_picture' => 'integer',
+            'rev' => 'integer', 'version' => 'integer', 'group_id' => 'integer', 'noindex' => 'boolean', 'open_when_closed' => 'boolean', 'share_picture' => 'integer',
             'published_at' => 'datetime', 'publish_at' => 'datetime', 'unpublish_at' => 'datetime', 'editing_at' => 'datetime',
         ];
     }

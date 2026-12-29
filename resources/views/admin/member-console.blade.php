@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     <div class="fwa" style="display: flex; flex-direction: column; gap: 18px">
         <x-forumwright::admin.hero :hero="$hero">
-            @if ($canAct && $u->awaiting_approval_at)
+            @if ($canAct && $u->isWaiting())
                 <button type="button" class="fh-do" wire:click="approve" wire:loading.attr="disabled" wire:target="approve">Approve</button>
             @elseif ($canMessage)
                 <a class="fh-do" href="{{ route('forumwright.messages.new', ['to' => $u->handle]) }}" target="_blank">Message</a>
@@ -44,19 +44,34 @@
                     <p class="fwa-muted" style="margin: 10px 0 0">Message counts only: staff never read private conversations, apart from a reported message and the few before it.</p>
                 </section>
 
+                @if ($joining !== null && $joining['answers'] === [] && $joining['spared'] !== null)
+                    <p class="fwa-card fwa-pad" style="margin: 0">{{ __('forumwright::joining.not_asked_'.$joining['spared']) }}</p>
+                @elseif ($joining !== null && $joining['answers'] !== [])
+                    <section class="fwa-card fwa-pad">
+                        <h3 class="fwa-h" style="margin-bottom: 12px">What they answered <span class="fwa-muted" style="font-weight: 500">· only the team sees this</span></h3>
+                        @include('forumwright::joining.answers', ['answers' => $joining['answers']])
+                        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px">
+                            <span class="fwa-muted">{{ $u->awaiting_approval_at !== null && $u->suspended_at === null ? 'Kept until you decide, a year at most.' : 'Deletes itself on '.\Forumwright\Members\Zones::atSite($joining['until'])->isoFormat('LL').'.' }}</span>
+                            @if ($canAct)<button type="button" wire:click="deleteAnswers" data-fw-confirm-danger data-fw-confirm="Delete what {{ $u->display_name }} answered? It can’t be brought back." data-fw-confirm-ok="Delete" class="fwa-error" style="margin: 0; min-height: 44px; padding: 0; border: 0; background: none; font-size: 14px; font-weight: 600; cursor: pointer">Delete the answers</button>@endif
+                        </div>
+                    </section>
+                @endif
+
                 <section class="fwa-card fwa-pad">
                     <h3 class="fwa-h">What happened</h3>
                     <ol class="fwa-list" style="margin-top: 8px">
                         @foreach ($timeline as $e)
-                            <li class="fwa-tl">
+                            <li class="fwa-tl" wire:key="tl-{{ $e['key'] }}">
                                 <span class="fwa-dot" style="margin-top: 6px; background: {{ ['bad' => '#e5484d', 'good' => '#0e9f6e', 'staff' => '#2b59c3', 'plain' => '#8a96ab'][$e['tone']] }}"></span>
                                 <div style="min-width: 0">
-                                    <p style="margin: 0; font-weight: 600">{{ $e['text'] }}</p>
-                                    <p class="fwa-muted" style="margin: 2px 0 0">{{ \Forumwright\Members\Zones::atSite($e['at'])?->isoFormat('lll') }}@if ($e['by']) · by {{ $e['by'] }}@endif</p>
+                                    <p class="fwa-said" dir="auto">@include('forumwright::admin.partials.said', ['say' => $e['say']])</p>
+                                    @if ($e['more'] !== null)<p class="fwa-muted" style="margin: 2px 0 0; overflow-wrap: anywhere"><bdi>{{ $e['more'] }}</bdi></p>@endif
+                                    <p class="fwa-muted" style="margin: 2px 0 0">{{ \Forumwright\Members\Zones::atSite($e['at'])?->isoFormat('lll') }}</p>
                                 </div>
                             </li>
                         @endforeach
                     </ol>
+                    @if ($allOfIt !== null)<a href="{{ $allOfIt }}" class="fwd-link" style="display: inline-flex; align-items: center; min-height: 44px">Everything about this member</a>@endif
                 </section>
 
                 <section class="fwa-card fwa-pad">
@@ -184,6 +199,7 @@
                         <dt class="fwa-muted">Signed in on</dt><dd style="margin: 0">{{ trans_choice('{0} no devices|{1} 1 device|[2,*] :count devices', $sessions->count(), ['count' => $sessions->count()]) }}</dd>
                         <dt class="fwa-muted">Recent IP</dt><dd style="margin: 0; overflow-wrap: anywhere">{{ $sessions->first()?->ip_address ?? '—' }}@if ($sameIp > 0) · <strong>{{ $sameIp }} other {{ \Illuminate\Support\Str::plural('member', $sameIp) }}</strong>@endif</dd>
                         <dt class="fwa-muted">Email</dt><dd style="margin: 0">{{ $u->email_verified_at ? 'Confirmed '.\Forumwright\Members\Zones::atSite($u->email_verified_at)->isoFormat('LL') : 'Not confirmed' }}</dd>
+                        @if ($twoFactor !== null)<dt class="fwa-muted">Two-factor</dt><dd style="margin: 0">{{ $twoFactor ? 'On' : 'Off' }}@if ($twoFactor && $u->email_problem === 'gone') · <span>to reset it, change their address first</span>@endif</dd>@endif
                         <dt class="fwa-muted">Reports</dt><dd style="margin: 0">{{ $reports->count() === 0 ? 'None' : $openReports.' open, '.($reports->count() - $openReports).' closed (recent)' }}</dd>
                     </dl>
                     @if ($canAct)
@@ -191,6 +207,7 @@
                             @if (! $u->email_verified_at)<x-filament::button size="sm" color="gray" wire:click="confirmEmail">Mark email confirmed</x-filament::button>@endif
                             @if ($canChangeEmail && ! $u->email_problem)<x-filament::button size="sm" color="gray" x-on:click="$dispatch('fw-change-address')">Change their address</x-filament::button>@endif
                             <x-filament::button size="sm" color="gray" wire:click="signOutEverywhere" data-fw-confirm-danger data-fw-confirm="Sign {{ $u->display_name }} out on every device?" data-fw-confirm-ok="Sign out">Sign out everywhere</x-filament::button>
+                            @if ($mayReset){{ $this->resetTwoFactorAction }}@endif
                         </div>
                     @endif
                 </section>

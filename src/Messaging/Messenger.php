@@ -4,6 +4,8 @@ namespace Forumwright\Messaging;
 
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\AuditLog;
+use Forumwright\Embeds\Embeds;
+use Forumwright\Links\LinkPreviews;
 use Forumwright\Live\Live;
 use Forumwright\Members\Blocks;
 use Forumwright\Members\Connections;
@@ -13,6 +15,7 @@ use Forumwright\Models\Message;
 use Forumwright\Models\Participant;
 use Forumwright\Models\Report;
 use Forumwright\Models\User;
+use Forumwright\Support\InTurn;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -46,6 +49,8 @@ final class Messenger
         private readonly Blocks $blocks,
         private readonly Attachments $attachments,
         private readonly Live $live,
+        private readonly Embeds $embeds,
+        private readonly LinkPreviews $previews,
     ) {}
 
     /** Null when $from may message $to, otherwise the reason in words. */
@@ -129,7 +134,13 @@ final class Messenger
             $replyToId = null;
         }
 
-        return $this->write($from, $conversation, $body, $replyToId, $picture);
+        $message = $this->write($from, $conversation, $body, $replyToId, $picture);
+        if ($this->embeds->trustsWriterOf($message->setRelation('author', $from))) {
+            $urls = LinkPreviews::urls(MessageFormatter::toHtml($message->body)->toHtml());
+            $this->previews->getInLine(array_slice(array_values(array_filter($urls, fn (string $url): bool => ! LinkPreviews::personal($url))), 0, 1));
+        }
+
+        return $message;
     }
 
     public function accept(User $user, Conversation $conversation): void
@@ -294,7 +305,7 @@ final class Messenger
         return Message::query()->where('conversation_id', $conversation->id)
             ->when($beforeId, fn ($q) => $q->where('id', '<', $beforeId))
             ->orderByDesc('id')->limit($limit)
-            ->with(['author:id,handle,display_name,avatar_path', 'replyTo:id,user_id,body,deleted_at', 'replyTo.author:id,display_name', 'reactions'])
+            ->with(['author:id,handle,display_name,avatar_path,trust_level', 'replyTo:id,user_id,body,deleted_at', 'replyTo.author:id,display_name', 'reactions'])
             ->get()->reverse()->values();
     }
 
@@ -366,6 +377,7 @@ final class Messenger
         $file = $picture ? $this->attachments->store($conversation->id, $picture) : null;
 
         return $this->db->transaction(function () use ($from, $conversation, $body, $replyToId, $file) {
+            InTurn::hold('conversations', $conversation->id);
             $message = Message::query()->create([
                 'conversation_id' => $conversation->id, 'user_id' => $from->id, 'body' => trim($body), 'reply_to_id' => $replyToId,
                 'attachment_path' => $file['path'] ?? null, 'attachment_width' => $file['width'] ?? null, 'attachment_height' => $file['height'] ?? null,
@@ -390,6 +402,27 @@ final class Messenger
                 ->whereIn('state', [Participant::ACTIVE, Participant::REQUEST])->where('muted', false)->pluck('id') as $participantId) {
                 SendMessageNotice::dispatch((int) $participantId, $message->id)->delay(now()->addSeconds($delay))->afterCommit();
             }
+
+            return $message;
+        });
+    }
+
+    /**
+     * A line the site writes in a chat about what one of them did (Pro: a call), said in words in $body and drawn by its
+     * kind. Nobody is emailed. A quiet one isn't unread for whoever had read everything before it.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    public function line(User $from, Conversation $conversation, string $kind, string $body, array $meta, bool $quiet): Message
+    {
+        return $this->db->transaction(function () use ($from, $conversation, $kind, $body, $meta, $quiet) {
+            $before = (int) Conversation::query()->whereKey($conversation->id)->lockForUpdate()->value('last_message_id');
+            $message = Message::query()->create(['conversation_id' => $conversation->id, 'user_id' => $from->id, 'body' => $body, 'kind' => $kind, 'meta' => $meta]);
+            Conversation::query()->whereKey($conversation->id)->update(['last_message_id' => $message->id, 'last_message_at' => $message->created_at]);
+            Participant::query()->where('conversation_id', $conversation->id)
+                ->where(fn ($q) => $q->where('user_id', $from->id)->when($quiet, fn ($q) => $q->orWhere('last_read_message_id', '>=', $before)))
+                ->update(['last_read_message_id' => $message->id]);
+            $this->live->user(...Participant::query()->where('conversation_id', $conversation->id)->pluck('user_id')->map(fn ($id) => (int) $id)->all());
 
             return $message;
         });

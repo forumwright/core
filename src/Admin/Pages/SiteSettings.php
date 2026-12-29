@@ -2,24 +2,30 @@
 
 namespace Forumwright\Admin\Pages;
 
+use Closure;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Access\AccessResolver;
+use Forumwright\Access\Approvals;
 use Forumwright\Activity\Sidebar;
 use Forumwright\Admin\Concerns\ChangesTheSite;
 use Forumwright\Admin\Hero;
 use Forumwright\App\HomeScreen;
+use Forumwright\Embeds\Sites;
 use Forumwright\Http\Controllers\HomeController;
+use Forumwright\Mail\MailSetup;
 use Forumwright\Members\Zones;
 use Forumwright\Models\CourseModule;
 use Forumwright\Models\User;
@@ -68,6 +74,9 @@ final class SiteSettings extends Page implements HasSchemas
             'level1_hours' => (int) $settings->get('trust.level1_hours', 24),
             'app_enabled' => (bool) $settings->get('app.enabled', true),
             'app_background' => (string) $settings->get('app.background', HomeScreen::LIGHT),
+            'embeds_on' => (bool) $settings->get('embeds.on', true),
+            'embeds_new' => (bool) $settings->get('embeds.new', false),
+            'embeds_never' => app(Sites::class)->all(),
             'share_networks' => app(Sharing::class)->networks(),
             'sidebar' => array_values(array_filter(Sidebar::WIDGETS, fn (string $w) => (bool) $settings->get('sidebar.'.$w, true))),
         ]);
@@ -76,41 +85,61 @@ final class SiteSettings extends Page implements HasSchemas
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('name')->label('Site name')->required()->maxLength(80),
-            Select::make('home')->label('Front page')->required()->options([
-                'discussions' => 'Discussions: the forum, newest activity first',
-                'feed' => 'Activity feed: group posts and discussions together',
-                ...(app(Pages::class)->index()['home'] === null ? [] : ['page' => 'A page you build: your own home page']),
-            ])->live()->helperText(app(Pages::class)->index()['home'] === null ? 'What people see first at your address. To build your own home page, open Pages.' : 'What people see first at your address. The others stay one click away.'),
-            Select::make('home_members')->label('Signed-in members see')->required()->options([
-                'discussions' => 'Discussions, right away',
-                'page' => 'The home page, like everyone else',
-            ])->visible(fn (Get $get): bool => $get('home') === 'page'),
-            TextInput::make('tagline')->label('Tagline')->maxLength(160)->helperText('One line under the name on the home page.'),
-            Select::make('time_zone')->label('Time zone')->required()->selectablePlaceholder(false)->searchable()->options(self::zones())->live()
-                ->helperText(fn (?string $state) => new HtmlString(view('forumwright::admin.time-zone', ['moves' => self::moves($state)])->render())),
-            Toggle::make('registration_open')->label('Anyone can create an account'),
-            Select::make('approval')->label('New members')->required()->options([
-                'none' => 'Can take part right away (the trust levels still limit links and uploads)',
-                'all' => 'Wait for a moderator to approve them',
+            Section::make('Your community')->schema([
+                TextInput::make('name')->label('Site name')->required()->maxLength(80),
+                Select::make('home')->label('Front page')->required()->options([
+                    'discussions' => 'Discussions: the forum, newest activity first',
+                    'feed' => 'Activity feed: group posts and discussions together',
+                    ...(app(Pages::class)->index()['home'] === null ? [] : ['page' => 'A page you build: your own home page']),
+                ])->live()->helperText(app(Pages::class)->index()['home'] === null ? 'What people see first at your address. To build your own home page, open Pages.' : 'What people see first at your address. The others stay one click away.'),
+                Select::make('home_members')->label('Signed-in members see')->required()->options([
+                    'discussions' => 'Discussions, right away',
+                    'page' => 'The home page, like everyone else',
+                ])->visible(fn (Get $get): bool => $get('home') === 'page'),
+                TextInput::make('tagline')->label('Tagline')->maxLength(160)->helperText('One line under the name on the home page.'),
+                Select::make('time_zone')->label('Time zone')->required()->selectablePlaceholder(false)->searchable()->options(self::zones())->live()
+                    ->helperText(fn (?string $state) => new HtmlString(view('forumwright::admin.time-zone', ['moves' => self::moves($state)])->render())),
             ]),
-            TextInput::make('level1_hours')->label('Hours before a new member reaches trust level 1')->numeric()->minValue(0)->maxValue(720)->required()
-                ->helperText('Level 1 lifts the first-day limits (links, uploads, messages). Needs a confirmed email.'),
-            Toggle::make('app_enabled')->label('Open as an app from the home screen')->helperText('On phones and computers, members can add the forum to their home screen and open it as its own app, with a splash screen, an offline page and pull to refresh. Off: it opens in the browser.'),
-            ColorPicker::make('app_background')->label('App splash screen color')->helperText('Behind the icon while the app opens (phones in dark mode get dark). An opaque color.')->regex(HomeScreen::COLOUR)->required(),
-            CheckboxList::make('share_networks')->label('Share menu')->helperText('Where the Share button offers to send a link, besides copying it. On phones it opens the phone’s own share sheet instead. Private posts only ever offer Copy link.')->options(Sharing::NETWORKS)->columns(3),
-            CheckboxList::make('sidebar')->label('Sidebar widgets')->helperText('Beside the discussions list and on the home page.')->options([
-                'online' => 'Online now: who’s here, and the most ever online',
-                'hot' => 'Hot discussions',
-                'newest' => 'Newest members',
-                'stats' => 'Community stats',
-            ])->columns(2),
+            Section::make('Joining')->schema([
+                Toggle::make('registration_open')->label('Anyone can create an account'),
+                Select::make('approval')->label('New members')->required()->options([
+                    'none' => 'Can take part right away (the trust levels still limit links and uploads)',
+                    'all' => 'Wait for a moderator to approve them',
+                ]),
+                TextInput::make('level1_hours')->label('Hours before a new member reaches trust level 1')->numeric()->minValue(0)->maxValue(720)->required()
+                    ->helperText('Level 1 lifts the first-day limits (links, uploads, messages). Needs a confirmed email.'),
+            ]),
+            Section::make('As an app')->schema([
+                Toggle::make('app_enabled')->label('Open as an app from the home screen')->helperText('On phones and computers, members can add the forum to their home screen and open it as its own app, with a splash screen, an offline page and pull to refresh. Off: it opens in the browser.'),
+                ColorPicker::make('app_background')->label('App splash screen color')->helperText('Behind the icon while the app opens (phones in dark mode get dark). An opaque color.')->regex(HomeScreen::COLOUR)->required(),
+            ]),
+            Section::make('Links in posts')->description('What a pasted link turns into. Your members can always choose “Just a link”. Also in private messages, except addresses that look meant for one person.')->schema([
+                Toggle::make('embeds_on')->label('Show links as cards')->live()->helperText('Title, words and picture. We fetch them and keep our own copy, so your readers’ browsers never ask the other site.'),
+                Toggle::make('embeds_new')->label('Cards from new members')->visible(fn (Get $get): bool => (bool) $get('embeds_on'))->helperText('Off: for people at trust level 0, links to other sites stay plain links. That includes people who write from other networks.'),
+                TagsInput::make('embeds_never')->label('Never show cards from')->placeholder('Add a site, like example.com')->visible(fn (Get $get): bool => (bool) $get('embeds_on'))
+                    ->helperText('Their links stay links. A moderator can add a site right from a post.')
+                    ->nestedRecursiveRules([fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                        if (! is_string($value) || Sites::named($value) === null) {
+                            $fail('That isn’t the address of a site. Type it like example.com.');
+                        }
+                    }]),
+            ]),
+            Section::make('Around the site')->schema([
+                CheckboxList::make('share_networks')->label('Share menu')->helperText('Where the Share button offers to send a link, besides copying it. On phones it opens the phone’s own share sheet instead. Private posts only ever offer Copy link.')->options(Sharing::NETWORKS)->columns(3),
+                CheckboxList::make('sidebar')->label('Sidebar widgets')->helperText('Beside the discussions list and on the home page.')->options([
+                    'online' => 'Online now: who’s here, and the most ever online',
+                    'hot' => 'Hot discussions',
+                    'newest' => 'Newest members',
+                    'stats' => 'Community stats',
+                ])->columns(2),
+            ]),
         ])->statePath('data');
     }
 
     public function save(Settings $settings): void
     {
         $data = $this->form->getState();
+        app(MailSetup::class)->beforeRename();
         $settings->set('site.name', (string) $data['name']);
         $settings->set('site.tagline', (string) ($data['tagline'] ?? ''));
         $settings->set('site.home', in_array($data['home'] ?? null, ['feed', 'page'], true) ? $data['home'] : 'discussions');
@@ -125,9 +154,18 @@ final class SiteSettings extends Page implements HasSchemas
         foreach (Sidebar::WIDGETS as $w) {
             $settings->set('sidebar.'.$w, in_array($w, (array) ($data['sidebar'] ?? []), true));
         }
+        $settings->set('embeds.on', (bool) ($data['embeds_on'] ?? true));
+        if (isset($data['embeds_new'])) {
+            $settings->set('embeds.new', (bool) $data['embeds_new']);
+        }
+        $me = auth()->user();
+        if (isset($data['embeds_never']) && $me instanceof User) {
+            app(Sites::class)->set($me, (array) $data['embeds_never']);
+        }
         app(Sharing::class)->set((array) ($data['share_networks'] ?? []));
         $settings->set('app.background', preg_match(HomeScreen::COLOUR, (string) ($data['app_background'] ?? '')) ? strtolower((string) $data['app_background']) : HomeScreen::LIGHT);
         Notification::make()->title('Saved.')->success()->send();
+        $this->dispatch('fw-share-picture');
     }
 
     /** What this browser says, from the button under the field. */
@@ -183,7 +221,7 @@ final class SiteSettings extends Page implements HasSchemas
 
     private function hero(Settings $settings): Hero
     {
-        $open = (bool) $settings->get('registration.open', config('forumwright.registration_open'));
+        $open = app(Approvals::class)->signUpsOpen(); // not before the opening day either
         $asks = $settings->get('registration.approval', 'none') === 'all';
         $hours = (int) $settings->get('trust.level1_hours', 24);
         $app = (bool) $settings->get('app.enabled', true);

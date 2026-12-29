@@ -398,6 +398,7 @@ final class Extensions extends Page
         $data = [
             'owner' => self::owner(), 'safeMode' => $manager->inSafeMode(), 'icon' => fn (string $name, int $size = 24) => Icons::svg($name, $size),
             'safeModeUrl' => url('/').'?safe-mode='.ForumwrightServiceProvider::safeModeKey(), 'safeModeOffUrl' => url('/').'?safe-mode=off', 'newer' => $newer = ($found = app(Watch::class)->found())['newer'], 'risks' => $found['risks'], 'job' => $job, 'allOff' => (bool) config('forumwright.safe_mode'),
+            'said' => ExtensionManager::plain(...),
             'bare' => fn (?string $text): string => (string) preg_replace('~(?:\S*?/)?storage/extensions/sets/[a-f0-9]{16}/vendor/~', '', str_replace([storage_path().'/', base_path().'/'], ['storage/', ''], (string) $text)),
         ];
         if (Job::active($job)) {
@@ -513,7 +514,7 @@ final class Extensions extends Page
         $rings = [
             ['v' => $on, 'c' => $on > 0 ? 'ok' : 'off', 't' => 'on'],
             ['v' => $off, 'c' => 'off', 't' => 'off'],
-            ...($broken->isEmpty() ? [] : [['v' => $broken->count(), 'c' => 'wait', 't' => 'stopped by an error']]),
+            ...($broken->isEmpty() ? [] : [['v' => $broken->count(), 'c' => 'wait', 't' => 'stopped']]),
         ];
 
         return match (true) {
@@ -523,7 +524,7 @@ final class Extensions extends Page
             $risky->isNotEmpty() => new Hero('needs', 'shield-exclamation', $risky->count() === 1 ? $risky->first()['ext']->name.' has a known security problem' : $risky->count().' extensions have known security problems', 'Update it, or turn it off until there’s a version without it.', ['wait', 'Security'], $rings),
             $broken->isNotEmpty() => new Hero('needs', 'puzzle-piece',
                 $broken->count() === 1 ? $broken->first()['ext']->name.' was turned off' : $broken->count().' extensions were turned off',
-                ($broken->count() === 1 ? 'It caused an error.' : 'They caused errors.').' The rest of your site kept working.', ['wait', 'Needs you'], $rings),
+                ($broken->contains(fn (array $r) => ExtensionManager::plain($r['failure'])) ? 'You can read why below.' : ($broken->count() === 1 ? 'It caused an error.' : 'They caused errors.')).' The rest of your site kept working.', ['wait', 'Needs you'], $rings),
             $on === 0 => new Hero('idle', 'puzzle-piece', 'All your extensions are off', 'Turn on the ones you want to use.', ['off', 'Off'], $rings),
             default => new Hero('good', 'puzzle-piece', $on === 1 ? '1 extension is on' : $on.' extensions are on', 'None of them has stopped on an error.', ['ok', 'Working'], $rings),
         };

@@ -15,7 +15,7 @@
                 @if ($pays)<p id="gp-pays" class="mt-3.5 rounded-xl bg-amber-100 px-4 py-3 text-sm leading-relaxed text-amber-950 dark:bg-amber-950/60 dark:text-amber-100">{{ $pays }}</p>@endif
                 @php $box = $asking === 'owner' ? ['handOver', 'hand_over'] : ['keepOut', 'keep_out']; @endphp
                 @if ($asking === 'remove' || $iOwn)
-                    <label class="mt-4 flex cursor-pointer gap-3 rounded-xl border-[1.5px] border-fw-line p-3.5"><input type="checkbox" wire:model="{{ $box[0] }}" class="mt-0.5 size-5 shrink-0 accent-fw-accent"><span class="min-w-0"><strong class="block">{{ $t($box[1]) }}</strong><span class="block text-sm leading-snug text-fw-muted">{{ $t($box[1].'_help') }}</span></span></label>
+                    <label class="mt-4 flex cursor-pointer gap-3 rounded-xl border-[1.5px] border-fw-line p-3.5"><input type="checkbox" wire:model="{{ $box[0] }}" class="mt-0.5 size-5 shrink-0 accent-fw-accent"><span class="min-w-0"><strong class="block">{{ $t($box[1]) }}</strong><span class="block text-sm leading-snug text-fw-muted">{{ $t($box[1].'_help') }}@if ($asking === 'remove' && $linkOn) {{ $t('keep_out_link') }}@endif</span></span></label>
                 @endif
                 @error('person')<p class="fw-error" role="alert">{{ $message }}</p>@enderror
                 <div class="mt-5 flex flex-wrap gap-2.5">

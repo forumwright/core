@@ -28,7 +28,7 @@ final class PostController extends Controller
         if ($group->course_id !== null && $access->canView($request->user() instanceof User ? $request->user() : null, $p) && ($lesson = $p->courseLesson()) !== null && $lesson->course !== null) {
             return redirect()->to($lesson->url($lesson->course).'#questions');
         }
-        $p->load(['author:id,handle,display_name,avatar_path,created_at', 'images']);
+        $p->load(['author:id,handle,display_name,avatar_path,trust_level,created_at', 'images']);
         $viewer = $request->user() instanceof User ? $request->user() : null;
 
         return $this->threadPage($request, $p, $access, ['group' => $group, 'isPublic' => $groups->canView(null, $group), 'isMember' => $groups->isMember($viewer, $group)]);

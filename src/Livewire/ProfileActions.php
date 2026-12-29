@@ -35,6 +35,7 @@ final class ProfileActions extends Component
         $me = $this->me();
         $target = User::query()->findOrFail($this->userId);
         $this->blocked ? $blocks->unblock($me, $target) : $blocks->block($me, $target);
+        $this->blocked ?: $this->dispatch('fw-blocked');
         $this->blocked = ! $this->blocked;
 
         // The page shows Follow/Message from the server: reload it so they appear or disappear.

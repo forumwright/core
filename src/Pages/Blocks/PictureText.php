@@ -38,6 +38,7 @@ final class PictureText extends Block
             Field::text('heading', __('forumwright::pages.field_heading')),
             Field::lines('line', __('forumwright::pages.field_line')),
             Field::items('points', __('forumwright::pages.field_points'), __('forumwright::pages.field_point'), [Field::text('text', __('forumwright::pages.field_text'), 160)], 8, 0),
+            Field::choice('ticks', __('forumwright::pages.field_ticks'), ['' => __('forumwright::pages.ticks_round'), 'plain' => __('forumwright::pages.ticks_plain')]),
             Field::button('button', __('forumwright::pages.field_button')),
             Field::picture('picture', __('forumwright::pages.field_picture')),
         ];

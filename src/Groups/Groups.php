@@ -4,7 +4,9 @@ namespace Forumwright\Groups;
 
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\AuditLog;
+use Forumwright\Members\RetiredHandles;
 use Forumwright\Models\Group;
+use Forumwright\Models\GroupInvite;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -31,7 +33,7 @@ final class Groups
         }
         $base = Str::slug(Str::limit($data['name'], 50, '')) ?: 'group';
         $slug = $base;
-        for ($i = 2; Group::query()->where('slug', $slug)->exists() || in_array($slug, ['new', 'g', 'groups', 'pictures'], true); $i++) {
+        for ($i = 2; Group::query()->where('slug', $slug)->exists() || RetiredHandles::has($slug) || in_array($slug, ['new', 'g', 'groups', 'pictures'], true); $i++) {
             $slug = $base.'-'.$i;
         }
 
@@ -64,10 +66,14 @@ final class Groups
         $this->log->record($actor, 'group.update', 'group', $group->id);
     }
 
-    /** Public: in at once. Private: a request the moderators approve (with the answer to the group's question). $code: a discount, where joining costs something. */
-    public function join(User $user, Group $group, ?string $answer = null, string $code = ''): string
+    /**
+     * Public: in at once. Private: a request the moderators approve (with the answer to the group's question). Whoever is
+     * invited is in without either. $code: a discount, where joining costs something. $link: they came with the group's link;
+     * when that has just ended, or its last place went this moment, it's InviteEnded.
+     */
+    public function join(User $user, Group $group, ?string $answer = null, string $code = '', ?GroupInvite $link = null): string
     {
-        if (! $user->hasVerifiedEmail() || $user->isSuspended()) {
+        if (! $user->hasVerifiedEmail() || $user->isSuspended() || $user->awaiting_approval_at !== null) {
             throw new AuthorizationException;
         }
         if (! $this->access->can($user, 'forum.view', $group)) {
@@ -80,23 +86,40 @@ final class Groups
         if ($m?->state === 'active') {
             return 'active';
         }
+        $invites = app(Invites::class);
         if (($url = app(JoinGates::class)->start($user, $group, $code)) !== null) {
+            if ($link !== null) {
+                $invites->keep($user, $link); // the payment comes back by itself, and lets them in: admit()
+            }
             throw new JoinRedirect($url); // e.g. a paid group: the checkout first
+        }
+        if ($link !== null || ($m === null && $invites->open($user, $group) !== null)) {
+            if ($this->letIn($user, $group, $link)) {
+                return 'active';
+            }
+            if ($link !== null) {
+                throw new InviteEnded;
+            }
         }
         $state = $group->isPrivate() ? 'pending' : 'active';
         if ($group->isPrivate() && $group->join_question && trim((string) $answer) === '') {
             throw ValidationException::withMessages(['answer' => __('forumwright::groups.answer_needed')]);
         }
-        $added = $this->db->table('group_members')->insertOrIgnore([
-            'group_id' => $group->id, 'user_id' => $user->id, 'role' => GroupMember::MEMBER, 'state' => $state,
-            'answer' => $answer !== null ? mb_substr(trim($answer), 0, 500) : null, 'created_at' => now(),
-        ]);
-        if ($added === 0 && $state === 'active') { // they had asked, and the group has opened up since
-            $added = $this->db->table('group_members')->where('group_id', $group->id)->where('user_id', $user->id)->where('state', 'pending')->update(['state' => 'active']);
-        }
-        if ($added > 0 && $state === 'active') {
-            $this->db->table('groups')->where('id', $group->id)->increment('members_count');
-        }
+        $added = $this->locked($group, function () use ($user, $group, $answer, $state): int {
+            $added = $this->db->table('group_members')->insertOrIgnore([
+                'group_id' => $group->id, 'user_id' => $user->id, 'role' => GroupMember::MEMBER, 'state' => $state,
+                'answer' => $answer !== null ? mb_substr(trim($answer), 0, 500) : null, 'created_at' => now(),
+            ]);
+            if ($added === 0 && $state === 'active') { // they had asked, and the group has opened up since
+                $added = $this->db->table('group_members')->where('group_id', $group->id)->where('user_id', $user->id)->where('state', 'pending')->update(['state' => 'active']);
+            }
+            if ($added > 0 && $state === 'active') {
+                $this->db->table('groups')->where('id', $group->id)->increment('members_count');
+            }
+
+            return $added;
+        });
+        $invites->settle($user, $group); // they want in: an earlier no is over
         if ($m !== null) {
             $this->news->settled($group->id);
         } elseif ($added > 0 && $state === 'pending') {
@@ -105,6 +128,38 @@ final class Groups
         $this->groups->flush();
 
         return $state;
+    }
+
+    /** With an invitation or the link, in the same lock as everything about who's in. False: it had just ended. */
+    private function letIn(User $user, Group $group, ?GroupInvite $link): bool
+    {
+        [$in, $by] = $this->locked($group, function () use ($user, $group, $link): array {
+            $m = $this->row($user, $group);
+            if ($m?->state === GroupMember::BLOCKED) {
+                return [false, null];
+            }
+            if ($m?->state === 'active') {
+                return [true, null];
+            }
+            $by = app(Invites::class)->use($user, $group, $link);
+
+            return $by === null ? [false, null] : [$this->enter($user, $group, $m, $by), $by];
+        });
+        if ($by !== null) {
+            $this->news->settled($group->id);
+            app(Invites::class)->came($user, $group, $by);
+        }
+
+        return $in;
+    }
+
+    private function enter(User $user, Group $group, ?GroupMember $m, ?GroupInvite $by): bool
+    {
+        ($m ?? new GroupMember(['group_id' => $group->id, 'user_id' => $user->id, 'role' => GroupMember::MEMBER]))
+            ->forceFill(['state' => 'active', 'invited_by' => $by?->invited_by, 'by_link' => $by?->isLink() ?? false])->save();
+        $this->db->table('groups')->where('id', $group->id)->increment('members_count');
+
+        return true;
     }
 
     /** Leave, or take a request back. */
@@ -181,7 +236,9 @@ final class Groups
      */
     public function admit(User $user, Group $group): bool
     {
-        $in = $this->locked($group, function () use ($user, $group): bool {
+        $by = null;
+        $in = $this->locked($group, function () use ($user, $group, &$by): bool {
+            $by = null;
             $m = $this->row($user, $group);
             if ($m?->state === 'active') {
                 return true;
@@ -189,16 +246,14 @@ final class Groups
             if ($m?->state === GroupMember::BLOCKED) {
                 return false;
             }
-            if ($m !== null) {
-                $m->forceFill(['state' => 'active'])->save();
-            } else {
-                GroupMember::query()->create(['group_id' => $group->id, 'user_id' => $user->id, 'role' => GroupMember::MEMBER, 'state' => 'active']);
-            }
-            $this->db->table('groups')->where('id', $group->id)->increment('members_count');
+            $by = app(Invites::class)->use($user, $group, paid: true);
 
-            return true;
+            return $this->enter($user, $group, $m, $by);
         });
         $this->news->settled($group->id);
+        if ($by !== null) {
+            app(Invites::class)->came($user, $group, $by);
+        }
 
         return $in;
     }
@@ -221,6 +276,7 @@ final class Groups
         if ($changed > 0) {
             $this->db->table('groups')->where('id', $group->id)->increment('members_count');
             $this->log->record($moderator, 'group.approve', 'group', $group->id, ['member' => $member->id]);
+            app(Invites::class)->settle($member, $group);
             $this->news->decided($member, $group, 'in');
             $this->news->settled($group->id);
         }
@@ -289,7 +345,9 @@ final class Groups
     {
         try {
             return $this->db->transaction(function () use ($group, $do): mixed {
-                $this->db->table('groups')->where('id', $group->id)->lockForUpdate()->value('id');
+                if ($this->db->table('groups')->where('id', $group->id)->whereNull('deleting_at')->lockForUpdate()->value('id') === null) {
+                    throw new AuthorizationException(__('forumwright::groups.gone')); // deleted while this waited
+                }
                 $this->groups->flush();
 
                 return $do();
@@ -325,6 +383,7 @@ final class Groups
             $m->delete();
         }
         if ($wasActive) {
+            app(Invites::class)->senderLeft($m->user_id, $group->id);
             $col = $this->db->getQueryGrammar()->wrap('members_count');
             $this->db->table('groups')->where('id', $group->id)->update(['members_count' => $this->db->raw("CASE WHEN {$col} > 0 THEN {$col} - 1 ELSE 0 END")]);
         }

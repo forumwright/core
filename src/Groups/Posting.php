@@ -7,6 +7,7 @@ use Forumwright\Access\AuditLog;
 use Forumwright\Access\HasPermissionScope;
 use Forumwright\Content\InlineImages;
 use Forumwright\Content\RichText;
+use Forumwright\Embeds\Embeds;
 use Forumwright\Federation\Publisher;
 use Forumwright\Federation\RecallPosts;
 use Forumwright\Forum\PostAccess;
@@ -34,6 +35,7 @@ use Forumwright\Notifications\Notifier;
 use Forumwright\Privacy\CoreData;
 use Forumwright\Privacy\PersonalData;
 use Forumwright\Reactions\Reactions;
+use Forumwright\Support\InTurn;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Connection;
 use Illuminate\Http\UploadedFile;
@@ -54,6 +56,9 @@ use Illuminate\Validation\ValidationException;
  */
 final class Posting
 {
+    /** Why something is hidden, in the site's own words: a moderator who types one of these means something else. */
+    public const OWN_REASONS = [Post::BY_AUTHOR, ModQueue::HELD, Helper::FOLDED];
+
     public const MAX_BODY = 20000;
 
     public function __construct(
@@ -67,6 +72,7 @@ final class Posting
         private readonly Mentions $mentions,
         private readonly InlineImages $inline,
         private readonly LinkPreviews $previews,
+        private readonly Embeds $embeds,
         private readonly Live $live,
         private readonly SpamGuard $spam,
         private readonly Publisher $federation,
@@ -99,6 +105,7 @@ final class Posting
         $stored = $this->images->storeAll($group->id, $photos);
 
         $post = $this->db->transaction(function () use ($user, $group, $kind, $title, $body, $flair, $stored) {
+            InTurn::hold('groups', $group->id);
             $post = Post::query()->create([
                 'group_id' => $group->id, 'user_id' => $user->id, 'kind' => $kind,
                 'title' => $kind === Post::THREAD ? mb_substr((string) $title, 0, 160) : null,
@@ -114,7 +121,7 @@ final class Posting
             ]);
 
             return $post;
-        });
+        }, InTurn::TRIES);
         $this->inline->attach($body, $user, $post);
         if (! $this->held($post, $user, $body, $title)) {
             $this->db->afterCommit(fn () => $this->announce($post)); // one that waits for a moderator is announced by release()
@@ -175,6 +182,7 @@ final class Posting
     private function storeDiscussion(User $user, Tag $primary, Collection $more, string $title, string $body, ?Prefix $prefix, array $stored, array $extra, bool $hold = false): Post
     {
         $post = $this->db->transaction(function () use ($user, $primary, $more, $title, $body, $prefix, $stored, $extra) {
+            InTurn::hold('tags', $primary->id, ...$more->pluck('id')->all());
             $post = Post::query()->create([
                 'group_id' => null, 'user_id' => $user->id, 'kind' => Post::THREAD,
                 'title' => mb_substr($title, 0, 160), 'body' => trim($body), 'prefix_id' => $prefix?->id,
@@ -190,7 +198,7 @@ final class Posting
             ]);
 
             return $post;
-        });
+        }, InTurn::TRIES);
         $this->inline->attach($body, $user, $post);
         if (! $this->held($post, $user, $body, $title, $hold)) {
             $this->db->afterCommit(fn () => $this->announce($post)); // one that waits for a moderator is announced by release()
@@ -310,6 +318,8 @@ final class Posting
 
         $held = false;
         $reply = $this->db->transaction(function () use ($user, $post, $body, $parentId, $extra, $hold, $checked, &$held) {
+            InTurn::hold('posts', $post->id);
+            InTurn::hold('replies', $parentId);
             $reply = Reply::query()->create(['post_id' => $post->id, 'user_id' => $user->id, 'parent_id' => $parentId, 'body' => trim($body)]);
             if (array_filter($extra) !== []) {
                 $reply->forceFill($extra)->save();
@@ -319,7 +329,7 @@ final class Posting
             }
 
             return $reply;
-        });
+        }, InTurn::TRIES);
 
         $this->inline->attach($reply->body, $user, $post, $reply->id);
         if (! $held) {
@@ -365,7 +375,9 @@ final class Posting
             }
             $this->mentions->notify($subject->body, $author, $post, $subject instanceof Reply ? $subject->id : null, $told);
         }
-        $this->previews->queue($subject->body);
+        if ($this->embeds->trustsWriterOf($subject)) {
+            $this->previews->queue($subject->body);
+        }
         if ($subject instanceof Post) {
             $this->live->posted($post);
             $this->federation->published($post);
@@ -389,6 +401,7 @@ final class Posting
         $waited = (int) ($subject->created_at?->diffInSeconds($now, true) ?? 0);
 
         return $this->db->transaction(function () use ($subject, $queue, $now, $waited): bool {
+            InTurn::hold('posts', $subject instanceof Reply ? $subject->post_id : $subject->id);
             $won = $subject->newQuery()->whereKey($subject->id)->where(fn ($q) => $q->where('hidden_reason', ModQueue::HELD)->when(! $queue, fn ($q) => $q->orWhere(fn ($q) => $q->whereNotNull('held_at')->where('hidden_reason', '!=', 'deleted by author'))))
                 ->update(['hidden_at' => null, 'hidden_reason' => null, 'held_at' => null, 'created_at' => $now, 'edited_at' => $subject->edited_at === null ? null : $now]);
             if ($won === 0) {
@@ -438,7 +451,10 @@ final class Posting
         $table = $type === 'post' ? 'posts' : 'replies';
 
         $added = $this->db->transaction(function () use ($user, $subject, $type, $table, $post) {
-            $removed = $this->db->table('votes')->where(['subject_type' => $type, 'subject_id' => $subject->id, 'user_id' => $user->id])->delete();
+            InTurn::hold($table, $subject->id);
+            // Looked for first: deleting one that isn't there blocks its place in the list, also for votes on something else.
+            $mine = $this->db->table('votes')->where(['subject_type' => $type, 'subject_id' => $subject->id, 'user_id' => $user->id])->value('id');
+            $removed = $mine === null ? 0 : $this->db->table('votes')->where('id', $mine)->delete();
             $col = $this->db->getQueryGrammar()->wrap('score');
             if ($removed > 0) {
                 $this->db->table($table)->where('id', $subject->id)->update(['score' => $this->db->raw("CASE WHEN {$col} > 0 THEN {$col} - 1 ELSE 0 END")]);
@@ -451,7 +467,7 @@ final class Posting
             }
 
             return $removed === 0;
-        });
+        }, InTurn::TRIES);
         if ($added) {
             $this->notifier->notify($subject->user_id, 'vote', $user, $post, $subject instanceof Reply ? $subject->id : null);
         }
@@ -497,7 +513,7 @@ final class Posting
             throw new AuthorizationException; // there's nothing left to show
         }
         // Some reasons are the site's own words for something else. A moderator who types one gets it in quotation marks.
-        if ($reason !== null && in_array(preg_replace('/[^a-z]+/', '', Str::lower(Str::ascii($reason))), ['deletedbyauthor', ModQueue::HELD, preg_replace('/[^a-z]+/', '', Helper::FOLDED)], true)) {
+        if ($reason !== null && in_array(preg_replace('/[^a-z]+/', '', Str::lower(Str::ascii($reason))), preg_replace('/[^a-z]+/', '', self::OWN_REASONS), true)) {
             $reason = '“'.$reason.'”';
         }
         $post = $subject instanceof Post ? $subject : $subject->post()->firstOrFail();
@@ -564,6 +580,13 @@ final class Posting
             if (! array_key_exists('prefix_id', $changes) && $current !== null && ! $current->marks_solved && $main !== null && $main->id !== $post->main_tag_id && ! $current->allowsTag($main->id)) {
                 $changes['prefix_id'] = null; // it isn't used in the tag this moves to
             }
+        }
+        // What's public is never held for a change: answers may stand below it, and letting it in again would tell everybody
+        // about it once more. So the change isn't taken. A new reply with the same words waits for the team.
+        if ($subject->user_id === $user->id && ! $mod && $this->spam->changeReason($user, (string) $subject->body, $changes['body'],
+            $subject instanceof Post ? $subject->title : null, $subject instanceof Post ? $changes['title'] ?? $subject->title : null) !== null) {
+            $reply = $post->hidden_at === null && $this->posts->canReply($user, $post) ? ' '.__('forumwright::moderation.change_as_reply') : '';
+            throw ValidationException::withMessages(['body' => __('forumwright::moderation.change_not_taken').$reply]);
         }
         $subject->forceFill($changes);
         if ($tags === null || $subject->isDirty()) { // other tags alone don't make it "edited"

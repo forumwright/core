@@ -12,7 +12,7 @@ use Forumwright\Settings\Settings;
  */
 final class Pro
 {
-    public const FEATURES = ['decisions', 'live_topics', 'push', 'paid_groups', 'paid_courses', 'certificates', 'image_editor', 'highlighting', 'reader_highlights', 'advanced_theming', 'post_by_email', 'search', 'networks', 'page_builder'];
+    public const FEATURES = ['decisions', 'live_topics', 'push', 'paid_groups', 'paid_courses', 'certificates', 'resumes', 'image_editor', 'highlighting', 'reader_highlights', 'advanced_theming', 'post_by_email', 'search', 'networks', 'calls', 'page_builder'];
 
     /** @var array{features: list<string>, plan: string, expires: ?int, site: ?string}|null|false */
     private array|null|false $license = false;

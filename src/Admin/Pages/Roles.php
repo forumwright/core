@@ -135,7 +135,7 @@ final class Roles extends Page
         $assigned = DB::table('role_user')->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->groupBy('role_id')->selectRaw('role_id, count(*) as n')->pluck('n', 'role_id');
         $byTrust = DB::table('users')->whereNull('anonymized_at')->whereNull('fed_remote_actor_id')->groupBy('trust_level')->selectRaw('trust_level, count(*) as n')->pluck('n', 'trust_level');
-        $pending = DB::table('users')->whereNotNull('awaiting_approval_at')->whereNull('anonymized_at')->count();
+        $pending = User::query()->waiting()->count();
 
         $list = $roles->map(function (Role $r) use ($assigned, $byTrust, $pending, $myRank, $isOwner) {
             $count = match ($r->auto) {

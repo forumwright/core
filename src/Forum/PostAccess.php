@@ -43,7 +43,7 @@ final class PostAccess
     /** Whether they may learn anything about it, its title included: they can read it, or they wrote it. */
     public function knows(?User $user, Post $post): bool
     {
-        return ($user !== null && $post->user_id === $user->id) || $this->canRead($user, $post);
+        return ($user !== null && $post->user_id === $user->id && ($post->isDiscussion() || ! $this->group($post)->isGoing())) || $this->canRead($user, $post);
     }
 
     /**

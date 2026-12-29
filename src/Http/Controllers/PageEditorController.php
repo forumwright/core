@@ -19,6 +19,7 @@ use Forumwright\Pages\Pages;
 use Forumwright\Pages\Pictures;
 use Forumwright\Pages\Renderer;
 use Forumwright\Pages\Starters;
+use Forumwright\Pages\Tune;
 use Forumwright\Settings\Settings;
 use Forumwright\Settings\ShareImage;
 use Forumwright\Support\Pro;
@@ -58,7 +59,7 @@ final class PageEditorController extends Controller
         return view('forumwright::pages.editor', ['page' => $page, 'boot' => [
             'id' => $page->id, 'title' => $page->title, 'home' => $page->isHome(), 'key' => $key, 'rev' => $page->rev, 'mine' => $mine, 'editor' => $mine ? null : $page->editor?->display_name,
             'blocks' => $page->blocks, 'look' => (object) ($page->look ?? []), 'live' => $page->isLive(), 'same' => $page->isLive() && $page->live === ['blocks' => $page->blocks, 'look' => $page->look],
-            'kinds' => $kinds, 'design' => array_map(fn (Field $f): array => $f->toArray(), Design::fields()), 'lookFields' => array_map(fn (Field $f): array => $f->toArray(), Look::fields()),
+            'kinds' => $kinds, 'design' => array_map(fn (Field $f): array => $f->toArray(), Design::fields()), 'tune' => array_map(fn (string $group, array $fields): array => [$group, __('forumwright::pages.tune_'.$group), array_map(fn (Field $f): array => $f->toArray(), $fields)], array_keys(Tune::groups()), Tune::groups()), 'corrected' => (object) $this->corrected($page->blocks, $page->look), 'lookFields' => array_map(fn (Field $f): array => $f->toArray(), Look::fields()),
             'pro' => $this->pro->has(Pages::PRO), 'art' => Pictures::OFFERED, 'artSizes' => array_map(fn (array $size): int => min(640, $size[0]), Pictures::ART), 'pictures' => $this->pictureUrls($page->blocks, $page->look), 'max' => Pages::MAX_BLOCKS,
             'icons' => Icons::PATHS, 'iconPick' => Icons::FOR_CARDS, 'words' => __('forumwright::pages.ed'), 'pages' => Page::query()->whereNotNull('published_at')->where('kind', '<>', Page::HOME)->orderBy('title')->limit(200)->get(['id', 'title'])->map(fn (Page $p): array => [$p->id, $p->title]),
             'admin' => $me->can('admin.access') ? ['pages' => url('/admin/pages'), 'appearance' => url('/admin/appearance'), 'pro' => url('/admin/pro')] : null, 'site' => (string) parse_url(url('/'), PHP_URL_HOST), 'home_url' => url('/'), 'share' => app(ShareImage::class)->url(),
@@ -77,7 +78,7 @@ final class PageEditorController extends Controller
             Pages::asVisitor(); // the header around it too
         }
 
-        return view('forumwright::pages.canvas', ['title' => $page->title, 'noindex' => true, 'look' => $look, 'editing' => $version === null,
+        return view('forumwright::pages.canvas', ['title' => $page->title, 'noindex' => true, 'look' => $look, 'tuned' => Design::css($blocks, $look), 'editing' => $version === null,
             'html' => $version === null ? implode('', $this->drawn($request, $blocks)) : $this->renderer->preview(['blocks' => $blocks, 'look' => $look], $this->audience($request))]);
     }
 
@@ -100,7 +101,24 @@ final class PageEditorController extends Controller
         $blocks = $this->pages->clean($this->given($request)['blocks'], $page->blocks, $this->me($request));
         $look = Look::clean($request->input('look'));
 
-        return response()->json(['html' => (object) $this->drawn($request, $blocks, array_filter((array) $request->input('draw'), 'is_string')), 'css' => Look::css($look), 'scheme' => Look::scheme($look)]);
+        return response()->json(['html' => (object) $this->drawn($request, $blocks, array_filter((array) $request->input('draw'), 'is_string')), 'css' => Look::css($look).Design::css($blocks, $look), 'scheme' => Look::scheme($look), 'corrected' => (object) $this->corrected($blocks, $look)]);
+    }
+
+    /**
+     * Colors nobody could have read, and what they're drawn as: by block id, or '' for the whole page.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     * @param  array<string, mixed>|null  $look
+     * @return array<string, list<array{field: string, dark: bool, chosen: string, drawn: string}>>
+     */
+    private function corrected(array $blocks, ?array $look): array
+    {
+        $out = ['' => Tune::corrected($look['tune'] ?? null, Look::grounds($look))];
+        foreach ($blocks as $b) {
+            $out[$b['id']] = Tune::corrected($b['design']['tune'] ?? null, Design::grounds($b, $look));
+        }
+
+        return array_filter($out);
     }
 
     public function save(Request $request, Page $page): JsonResponse
@@ -152,7 +170,7 @@ final class PageEditorController extends Controller
 
     public function picture(Request $request, Page $page, Pictures $pictures): JsonResponse
     {
-        $request->validate(['picture' => ['required', 'image', 'max:12288']]);
+        $request->validate(['picture' => ['required', 'image', 'max:12288']], ['picture.*' => __('forumwright::pages.ed.picture_bad')]);
         $p = $pictures->upload($page, $request->file('picture'));
 
         return response()->json(['id' => $p->id, 'url' => Pictures::local((string) array_values($p->urls())[0])]);
@@ -231,8 +249,11 @@ final class PageEditorController extends Controller
     private function publishing(Page $page): array
     {
         $chosen = [];
-        foreach (['title', 'slug', 'search_title', 'description', 'noindex', 'menu_name', 'share_picture', 'audience', 'group_id'] as $key) {
+        foreach (['title', 'slug', 'search_title', 'description', 'noindex', 'menu_name', 'share_picture', 'share_alt', 'audience', 'group_id'] as $key) {
             $chosen[$key] = $page->chosen($key);
+        }
+        if (! $page->isHome() && ! isset($page->waiting['in_menu'])) { // the menu builder may have put it in or taken it out since
+            $chosen['menu_name'] = app(Pages::class)->whereInMenu($page) === null ? null : $chosen['menu_name'] ?? mb_substr((string) $chosen['title'], 0, 40);
         }
         $time = fn (mixed $at): ?string => $at === null ? null : Carbon::parse($at)->utc()->format('Y-m-d\TH:i:00\Z');
 

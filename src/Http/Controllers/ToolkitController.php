@@ -25,14 +25,15 @@ final class ToolkitController extends Controller
         ]],
         'Page and content' => ['The frame around what an extension shows.', [
             'page' => ['Title, way back, main action', false], 'card' => ['A box with a title and an action', false], 'table' => ['Turns into cards where there’s no room', true],
-            'tabs' => ['Arrow keys work; scrolls on phones', false], 'pages' => ['Page numbers under a list', false],
+            'tabs' => ['Arrow keys work; what doesn’t fit goes to a second row', false], 'pages' => ['Page numbers under a list', false],
         ]],
         'Messages and choices' => ['What happened, what’s next, are you sure.', [
             'notice' => ['Info, done, problem', false], 'dialog' => ['Slides up from the bottom on phones', false], 'form' => ['A dialog can hold a form', false],
             'menu' => ['Opens upwards near the bottom', false], 'menu-link' => ['A row for a menu; it always has an icon', false], 'empty' => ['Never a blank page', false], 'toast' => ['A small function, not a tag', false],
         ]],
-        'In the admin' => ['The band on top of every admin page: how things stand, one main button, up to four rings. Its styles are only on admin pages.', [
-            'admin-hero' => ['One per page, always the same height', true],
+        'In the admin' => ['Every admin page begins with the band: how things stand, one main button, up to four rings. Then cards. A page that brings no band gets a plain one, with only your extension’s name. Its styles are only on admin pages.', [
+            'admin-hero' => ['Every admin page begins with this. One per page, always the same height', true],
+            'admin-page' => ['A whole settings page: the band, a card, the form, Save', true],
         ]],
     ];
 
@@ -53,6 +54,9 @@ final class ToolkitController extends Controller
                 $code[$part] = $example($part);
             }
         }
+        // Filament draws a page in the admin only, so here it's drawn with the toolkit. The code is a real page's, and a test opens it.
+        $code['admin-page'] = trim((string) file_get_contents(Forumwright::path('resources/views/gallery/admin-page/RecipesSettings.php')))
+            ."\n\n{{-- resources/views/admin/settings.blade.php --}}\n".trim((string) file_get_contents(Forumwright::path('resources/views/gallery/admin-page/views/admin/settings.blade.php')));
 
         return view('forumwright::gallery.index', $people + [
             'sections' => self::PARTS, 'code' => $code, 'icons' => array_keys(Icons::PATHS),

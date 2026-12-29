@@ -65,6 +65,9 @@ class Post extends Model
     /** What a title becomes when its author deletes the post. Shown in the reader's language, see title(). */
     public const DELETED = 'Deleted discussion';
 
+    /** Why it's hidden, when whoever wrote it deleted it (also on a reply). */
+    public const BY_AUTHOR = 'deleted by author';
+
     public const FLAIRS = ['question', 'critique', 'discussion', 'event'];
 
     protected $fillable = ['group_id', 'user_id', 'kind', 'title', 'body', 'flair', 'prefix_id'];
@@ -116,7 +119,7 @@ class Post extends Model
     /** @return BelongsTo<Group, $this> */
     public function group(): BelongsTo
     {
-        return $this->belongsTo(Group::class);
+        return $this->belongsTo(Group::class)->withoutGlobalScope(Group::GOING); // a post in one that's being deleted isn't a discussion
     }
 
     /** @return BelongsToMany<Tag, $this> main tag first */

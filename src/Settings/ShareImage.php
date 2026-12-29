@@ -2,12 +2,19 @@
 
 namespace Forumwright\Settings;
 
+use Forumwright\Door\Door;
+use Forumwright\Support\SiteAddress;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
- * The picture a shared link shows (og:image) on Discord, Slack, Facebook, X, iMessage and the rest. The admin can
- * upload one in Appearance; until then the site draws its own, 1200 by 630, from its colour and icon, so a link
- * to a new community never goes out without a picture. Drawn once per colour and icon, then kept.
+ * The picture a shared link shows (og:image) on Discord, Slack, Facebook, X, iMessage and the rest, 1200 by 630. One of three:
+ * - what the admin uploaded in Appearance;
+ * - one with the community's name and tagline. The browser of whoever runs the site draws it (Admin\SharePicture), because PHP
+ *   can't join Arabic letters or show Japanese without a font of 9 MB. Only while it still says what's true, and never on a
+ *   closed community;
+ * - until there's one of those, the icon on the site's colour, drawn here once and then kept.
  */
 class ShareImage
 {
@@ -18,6 +25,12 @@ class ShareImage
     /** Bump when the drawing changes, so every site draws it again. */
     private const VERSION = 1;
 
+    /** The one with the name: what it says ("of") and its file. */
+    private const DRAWN = 'site.share_drawn';
+
+    /** Bump when resources/js/share-picture.js draws something else, so every site gets a new one. */
+    private const DRAWN_VERSION = 1;
+
     private const NAVY = '#0f141c';
 
     public function __construct(private readonly Settings $settings, private readonly Theme $theme) {}
@@ -25,7 +38,7 @@ class ShareImage
     /** The full address of the picture to share. */
     public function url(): string
     {
-        $own = $this->uploaded();
+        $own = $this->uploaded() ?? $this->drawn();
 
         return $own !== null ? Storage::disk('public')->url($own) : route('forumwright.share-image', ['v' => $this->version()]);
     }
@@ -36,6 +49,118 @@ class ShareImage
         $path = $this->settings->get('site.share_image');
 
         return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    /** Its media type, for those who want to know before they fetch it. */
+    public function type(): string
+    {
+        return match (pathinfo($this->uploaded() ?? $this->drawn() ?? '', PATHINFO_EXTENSION)) {
+            'jpg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', default => 'image/png',
+        };
+    }
+
+    /** The picture with the name (a path on the public disk), unless it says something that isn't true anymore. */
+    public function drawn(): ?string
+    {
+        $drawn = $this->settings->get(self::DRAWN);
+
+        return is_array($drawn) && is_string($drawn['path'] ?? null) && ($drawn['of'] ?? null) === $this->mark() && ! $this->closed() ? $drawn['path'] : null;
+    }
+
+    /**
+     * What a browser should draw now, or null when there's nothing to do.
+     *
+     * @return array{mark: string, name: string, line: string, host: string, accent: string, icon: string}|null
+     */
+    public function wanted(): ?array
+    {
+        if ($this->uploaded() !== null || $this->closed() || (($path = $this->drawn()) !== null && Storage::disk('public')->exists($path))) {
+            return null;
+        }
+
+        return ['mark' => $this->mark()] + $this->words();
+    }
+
+    /** Keeps what a browser drew. False: it's no longer wanted, isn't such a picture, or couldn't be saved. Then all stays as it was. */
+    public function keep(string $mark, string $bytes): bool
+    {
+        if (($this->wanted()['mark'] ?? null) !== $mark || strlen($bytes) > 1_000_000 || ! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
+            return false;
+        }
+        $info = @getimagesizefromstring($bytes);
+        if ($info === false || $info[2] !== IMAGETYPE_JPEG || [$info[0], $info[1]] !== [self::WIDTH, self::HEIGHT] || ($picture = @imagecreatefromstring($bytes)) === false) {
+            return false;
+        }
+        // Written anew: nothing else that was in the file gets onto the site.
+        ob_start();
+        imagejpeg($picture, null, 88);
+        $jpeg = (string) ob_get_clean();
+        $path = 'branding/share/'.Str::lower(Str::random(24)).'.jpg';
+        $disk = Storage::disk('public');
+        $old = $this->settings->get(self::DRAWN);
+        try {
+            if ($jpeg === '' || ! $disk->put($path, $jpeg)) {
+                $disk->delete($path); // a full disk: the half that did fit
+
+                return false;
+            }
+            $this->settings->set(self::DRAWN, ['of' => $mark, 'path' => $path]);
+        } catch (Throwable $e) {
+            $disk->delete($path);
+            throw $e;
+        }
+        $this->delete($old);
+
+        return true;
+    }
+
+    /** Takes the picture with the name away, and its address with it: when the community closes, or has a picture of its own. */
+    public function forget(): void
+    {
+        if (($old = $this->settings->get(self::DRAWN)) !== null) {
+            $this->settings->forget(self::DRAWN);
+            $this->delete($old);
+        }
+    }
+
+    /** The one with the name can't be shown now, whatever it says. */
+    public function nameless(): bool
+    {
+        return $this->uploaded() !== null || $this->closed();
+    }
+
+    /** Closed to visitors: its name isn't on the picture. Anything unclear is closed, as at the door itself. */
+    public function closed(): bool
+    {
+        return app(Door::class)->closed();
+    }
+
+    private function delete(mixed $drawn): void
+    {
+        if (is_array($drawn) && is_string($drawn['path'] ?? null) && str_starts_with($drawn['path'], 'branding/share/')) {
+            Storage::disk('public')->delete($drawn['path']);
+        }
+    }
+
+    /** @return array{name: string, line: string, host: string, accent: string, icon: string} */
+    private function words(): array
+    {
+        $host = (string) parse_url(SiteAddress::root(), PHP_URL_HOST);
+        $local = in_array($host, ['', 'localhost', '127.0.0.1', '[::1]'], true) || str_ends_with($host, '.localhost');
+
+        return [
+            'name' => trim((string) $this->settings->get('site.name', config('app.name'))),
+            'line' => trim((string) $this->settings->get('site.tagline', '')),
+            'host' => $local ? '' : ((function_exists('idn_to_utf8') ? idn_to_utf8($host) : false) ?: $host),
+            'accent' => $this->theme->values()['accent'],
+            // From this very address, or the browser wouldn't let the drawing be read.
+            'icon' => (string) parse_url($this->theme->icon(512), PHP_URL_PATH),
+        ];
+    }
+
+    private function mark(): string
+    {
+        return substr(hash('sha256', self::DRAWN_VERSION.json_encode($this->words(), JSON_THROW_ON_ERROR)), 0, 20);
     }
 
     /** Changes with the colour and the icon, so link previews pick up a new picture. */

@@ -16,6 +16,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $attachment_path
  * @property int|null $attachment_width
  * @property int|null $attachment_height
+ * @property string|null $kind null: words. Otherwise what it is (Messaging\MessageKinds)
+ * @property array<string, mixed>|null $meta
  * @property Carbon|null $edited_at
  * @property Carbon|null $deleted_at
  * @property Carbon|null $created_at
@@ -24,11 +26,11 @@ class Message extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['conversation_id', 'user_id', 'body', 'reply_to_id', 'attachment_path', 'attachment_width', 'attachment_height'];
+    protected $fillable = ['conversation_id', 'user_id', 'body', 'reply_to_id', 'attachment_path', 'attachment_width', 'attachment_height', 'kind', 'meta'];
 
     protected function casts(): array
     {
-        return ['edited_at' => 'datetime', 'deleted_at' => 'datetime', 'attachment_width' => 'integer', 'attachment_height' => 'integer'];
+        return ['edited_at' => 'datetime', 'deleted_at' => 'datetime', 'attachment_width' => 'integer', 'attachment_height' => 'integer', 'meta' => 'array'];
     }
 
     /** @return BelongsTo<User, $this> */

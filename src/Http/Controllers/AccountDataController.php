@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Joining\Answers;
 use Forumwright\Members\AccountExport;
 use Forumwright\Members\Anonymizer;
 use Forumwright\Models\User;
@@ -19,12 +20,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Settings → Your data: download everything you've posted, or erase your account. */
 final class AccountDataController extends Controller
 {
-    public function show(Request $request, AccountExport $exports): View
+    public function show(Request $request, AccountExport $exports, Answers $answers): View
     {
         /** @var User $me */
         $me = $request->user();
 
-        return view('forumwright::settings.data', ['export' => $exports->latest($me), 'viewer' => $me, 'lastAdmin' => $this->lastAdmin($me)]);
+        return view('forumwright::settings.data', ['export' => $exports->latest($me), 'viewer' => $me, 'lastAdmin' => $this->lastAdmin($me), 'joining' => $answers->of($me, $me)]);
     }
 
     public function export(Request $request, AccountExport $exports): RedirectResponse

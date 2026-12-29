@@ -44,6 +44,20 @@ final class Articles
         return $this->sections()->filter(fn (KbSection $s) => $this->canOpen($user, $s));
     }
 
+    /**
+     * The sections that come last in search. A section inside one of them does too, unless it has a switch of its own.
+     *
+     * @param  string|null  $asked  leave out those with a word in here
+     * @param  list<int>  $tags  and those that count in one of these tags
+     * @return list<int>
+     */
+    public function last(?string $asked = null, array $tags = []): array
+    {
+        $by = fn (KbSection $s): ?KbSection => $s->comes_last ? $s : (($above = $this->sections()->get($s->parent_id ?? 0))?->comes_last ? $above : null);
+
+        return array_values($this->sections()->filter(fn (KbSection $s): bool => ($one = $by($s)) !== null && ($asked === null || ! $one->liftedBy($asked)) && array_intersect($one->counts_in ?? [], $tags) === [])->map(fn (KbSection $s): int => $s->id)->all());
+    }
+
     /** @return Builder<KbArticle> the published articles this person may read: the one query for all of them */
     public function readable(?User $user): Builder
     {

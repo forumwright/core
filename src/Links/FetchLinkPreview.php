@@ -16,7 +16,10 @@ final class FetchLinkPreview implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 5;
 
-    public int $timeout = 30;
+    public int $timeout = 60;
+
+    /** A job that got lost doesn't keep its page out of the line for good. */
+    public int $uniqueFor = 3600;
 
     public function __construct(public readonly int $previewId) {}
 

@@ -1,5 +1,8 @@
 {{-- The add/edit form for one dossier entry ($formKind: work, education, certificate, language or link). --}}
-@php $k = $formKind; @endphp
+@php
+    $k = $formKind;
+    $months = collect(range(1, 12))->mapWithKeys(fn (int $n) => [sprintf('%02d', $n) => now()->startOfYear()->addMonths($n - 1)->isoFormat('MMMM')]);
+@endphp
 <form wire:submit="saveEntry" class="mt-3 rounded-2xl bg-fw-bg p-4" novalidate>
     @if ($k === 'link')
         <label for="f-url" class="fw-label !mt-0">{{ __('forumwright::dossier.link_url') }}</label>
@@ -47,16 +50,32 @@
                 </div>
             @endif
             <div class="min-w-0">
-                <label for="f-start" class="fw-label">{{ __($k === 'certificate' ? 'forumwright::dossier.issued' : 'forumwright::dossier.started') }}</label>
-                <input id="f-start" type="month" wire:model="form.starts_on" class="fw-input" {{ $k === 'certificate' ? '' : 'required' }}>
-                @error('form.starts_on') <p class="fw-error" role="alert">{{ $message }}</p> @enderror
+                <fieldset class="mt-4">
+                    <legend class="fw-label !mt-0">{{ __($k === 'certificate' ? 'forumwright::dossier.issued' : 'forumwright::dossier.started') }}</legend>
+                    <div class="flex gap-2">
+                        <select wire:model="form.starts_month" class="fw-input min-w-0 flex-[3]" aria-label="{{ __('forumwright::dossier.month') }}">
+                            <option value="">{{ __('forumwright::dossier.year_only') }}</option>
+                            @foreach ($months as $n => $month)<option value="{{ $n }}">{{ $month }}</option>@endforeach
+                        </select>
+                        <input type="text" inputmode="numeric" maxlength="4" placeholder="{{ __('forumwright::dossier.year') }}" wire:model="form.starts_year" class="fw-input min-w-0 flex-[2]" aria-label="{{ __('forumwright::dossier.year') }}">
+                    </div>
+                </fieldset>
+                @error('form.starts_year') <p class="fw-error" role="alert">{{ $message }}</p> @enderror
             </div>
             @if ($k !== 'certificate')
                 <div class="min-w-0">
-                    <label for="f-end" class="fw-label">{{ __('forumwright::dossier.ended') }}</label>
-                    <input id="f-end" type="month" wire:model="form.ends_on" class="fw-input" @disabled(! empty($form['current']))>
+                <fieldset class="mt-4">
+                    <legend class="fw-label !mt-0">{{ __('forumwright::dossier.ended') }}</legend>
+                    <div class="flex gap-2">
+                        <select wire:model="form.ends_month" class="fw-input min-w-0 flex-[3]" aria-label="{{ __('forumwright::dossier.month') }}" @disabled(! empty($form['current']))>
+                            <option value="">{{ __('forumwright::dossier.year_only') }}</option>
+                            @foreach ($months as $n => $month)<option value="{{ $n }}">{{ $month }}</option>@endforeach
+                        </select>
+                        <input type="text" inputmode="numeric" maxlength="4" placeholder="{{ __('forumwright::dossier.year') }}" wire:model="form.ends_year" class="fw-input min-w-0 flex-[2]" aria-label="{{ __('forumwright::dossier.year') }}" @disabled(! empty($form['current']))>
+                    </div>
+                </fieldset>
                     <label class="mt-2 inline-flex items-center gap-2 text-sm text-fw-text"><input type="checkbox" wire:model.live="form.current"> {{ __('forumwright::dossier.current') }}</label>
-                    @error('form.ends_on') <p class="fw-error" role="alert">{{ $message }}</p> @enderror
+                    @error('form.ends_year') <p class="fw-error" role="alert">{{ $message }}</p> @enderror
                 </div>
             @endif
         </div>
@@ -65,11 +84,11 @@
             <input id="f-url" type="url" wire:model="form.url" class="fw-input" maxlength="500" placeholder="https://">
             @error('form.url') <p class="fw-error" role="alert">{{ $message }}</p> @enderror
             <label for="f-pic" class="fw-label">{{ __('forumwright::dossier.picture') }}</label>
-            <input id="f-pic" type="file" wire:model="picture" accept="image/jpeg,image/png,image/webp" class="block text-sm">
+            <input id="f-pic" type="file" wire:model="picture" data-fw-smaller="4096" accept="image/jpeg,image/png,image/gif,image/webp" class="block text-sm">
             @error('picture') <p class="fw-error" role="alert">{{ $message }}</p> @enderror
         @else
             <label for="f-desc" class="fw-label">{{ __('forumwright::dossier.description') }}</label>
-            <textarea id="f-desc" wire:model="form.description" class="fw-input" rows="3" maxlength="1000"></textarea>
+            <textarea id="f-desc" wire:model="form.description" class="fw-input" rows="4" maxlength="{{ \Forumwright\Profiles\EntryRules::DESCRIPTION }}"></textarea>
         @endif
     @endif
     <div class="mt-4 flex items-center gap-2">

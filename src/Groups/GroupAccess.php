@@ -50,14 +50,20 @@ final class GroupAccess
         }
     }
 
+    /** May they see that there is such a group at all? */
+    public function mayRead(?User $user, Group $group): bool
+    {
+        return ! $group->isGoing() && $this->access->can($user, 'forum.view', $group);
+    }
+
     public function isMember(?User $user, Group $group): bool
     {
-        return $this->membership($user, $group)?->state === 'active';
+        return ! $group->isGoing() && $this->membership($user, $group)?->state === 'active';
     }
 
     public function canView(?User $user, Group $group): bool
     {
-        if (! $this->access->can($user, 'forum.view', $group)) {
+        if ($group->isGoing() || ! $this->access->can($user, 'forum.view', $group)) { // one being deleted: nobody, the site's moderators neither
             return false;
         }
 
@@ -73,7 +79,7 @@ final class GroupAccess
     /** Hide, pin, lock, approve: the group's owner and moderators, or the site's moderators. */
     public function canModerate(?User $user, Group $group): bool
     {
-        if ($user === null) {
+        if ($user === null || $group->isGoing()) {
             return false;
         }
 
@@ -83,7 +89,7 @@ final class GroupAccess
     /** Change the group itself (look, privacy, rules, moderators): its owner, or a site admin. */
     public function canManage(?User $user, Group $group): bool
     {
-        if ($user === null) {
+        if ($user === null || $group->isGoing()) {
             return false;
         }
         $m = $this->membership($user, $group);

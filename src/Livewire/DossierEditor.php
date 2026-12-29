@@ -8,8 +8,9 @@ use Forumwright\Models\DossierEntry;
 use Forumwright\Models\DossierSkill;
 use Forumwright\Models\User;
 use Forumwright\Profiles\Dossiers;
+use Forumwright\Profiles\EntryRules;
+use Forumwright\Profiles\ResumeDesigns;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -29,10 +30,6 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 final class DossierEditor extends Component
 {
     use TakesUploads;
-
-    private const MAX_ENTRIES = 30;
-
-    private const MAX_SKILLS = 40;
 
     #[Url(as: 'member')]
     public string $member = '';
@@ -69,6 +66,8 @@ final class DossierEditor extends Component
     public string $skillCategory = '';
 
     public int $skillLevel = 70;
+
+    public bool $skillSays = true;
 
     public string $saved = '';
 
@@ -127,7 +126,7 @@ final class DossierEditor extends Component
         $this->formKind = $kind;
         $this->editingId = 0;
         $this->picture = null;
-        $this->form = ['title' => '', 'org' => '', 'location' => '', 'starts_on' => '', 'ends_on' => '', 'current' => false,
+        $this->form = ['title' => '', 'org' => '', 'location' => '', 'starts_month' => '', 'starts_year' => '', 'ends_month' => '', 'ends_year' => '', 'current' => false,
             'description' => '', 'url' => '', 'cefr' => 'B2', 'visibility' => 'everyone'];
     }
 
@@ -139,7 +138,8 @@ final class DossierEditor extends Component
         $this->editingId = $e->id;
         $this->picture = null;
         $this->form = ['title' => $e->title, 'org' => (string) $e->org, 'location' => (string) $e->location,
-            'starts_on' => $e->starts_on?->format('Y-m') ?? '', 'ends_on' => $e->ends_on?->format('Y-m') ?? '',
+            'starts_month' => $e->starts_year_only ? '' : (string) $e->starts_on?->format('m'), 'starts_year' => (string) $e->starts_on?->format('Y'),
+            'ends_month' => $e->ends_year_only ? '' : (string) $e->ends_on?->format('m'), 'ends_year' => (string) $e->ends_on?->format('Y'),
             'current' => $e->starts_on !== null && $e->ends_on === null, 'description' => (string) $e->description,
             'url' => (string) $e->url, 'cefr' => $e->cefr ?: 'B2', 'visibility' => $e->visibility ?: 'everyone'];
     }
@@ -157,42 +157,20 @@ final class DossierEditor extends Component
         $owner = $this->owner();
         $kind = $this->formKind;
         abort_unless(in_array($kind, DossierEntry::KINDS, true), 422);
-        $month = ['nullable', 'date_format:Y-m'];
-        $url = ['nullable', 'string', 'max:500', 'regex:~^https?://[^\s]+$~i'];
-        $rules = match ($kind) {
-            'work', 'education' => ['form.title' => ['required', 'string', 'max:120'], 'form.org' => ['nullable', 'string', 'max:120'],
-                'form.location' => ['nullable', 'string', 'max:80'], 'form.starts_on' => ['required', 'date_format:Y-m'], 'form.ends_on' => $month,
-                'form.description' => ['nullable', 'string', 'max:1000']],
-            'certificate' => ['form.title' => ['required', 'string', 'max:120'], 'form.org' => ['nullable', 'string', 'max:120'],
-                'form.starts_on' => $month, 'form.url' => $url, 'picture' => ['nullable', 'image', 'max:4096']],
-            'language' => ['form.title' => ['required', 'string', 'max:60'], 'form.cefr' => ['required', Rule::in(Dossiers::CEFR)]],
-            default => ['form.url' => ['required', ...array_slice($url, 1)], 'form.title' => ['nullable', 'string', 'max:60'],
-                'form.visibility' => ['required', Rule::in(Dossiers::VISIBILITY)]],
-        };
-        $this->validate($rules, ['form.url.regex' => __('forumwright::dossier.bad_url'), 'form.url.required' => __('forumwright::dossier.bad_url')]);
-
-        $starts = ($this->form['starts_on'] ?? '') !== '' ? Carbon::createFromFormat('Y-m-d', $this->form['starts_on'].'-01') : null;
-        $ends = in_array($kind, ['work', 'education'], true) && empty($this->form['current']) && ($this->form['ends_on'] ?? '') !== ''
-            ? Carbon::createFromFormat('Y-m-d', $this->form['ends_on'].'-01') : null;
-        if ($starts && $ends && $ends->lt($starts)) {
-            throw ValidationException::withMessages(['form.ends_on' => __('forumwright::dossier.end_before_start')]);
+        if ($kind === 'certificate') {
+            $this->validate(['picture' => ['nullable', 'image', 'max:4096']]);
+        }
+        try {
+            $attrs = EntryRules::check($kind, ['starts' => $this->date('starts'), 'ends' => empty($this->form['current']) ? $this->date('ends') : null] + $this->form);
+        } catch (ValidationException $e) {
+            $field = ['starts' => 'starts_year', 'ends' => 'ends_year'];
+            throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn (array $said, string $name) => ['form.'.($field[$name] ?? $name) => $said])->all());
         }
 
         $entry = $this->editingId ? DossierEntry::query()->where('user_id', $owner->id)->where('kind', $kind)->findOrFail($this->editingId) : null;
-        if ($entry === null && DossierEntry::query()->where('user_id', $owner->id)->where('kind', $kind)->count() >= self::MAX_ENTRIES) {
-            throw ValidationException::withMessages(['form.title' => __('forumwright::dossier.limit', ['max' => self::MAX_ENTRIES])]);
+        if ($entry === null && ($has = DossierEntry::query()->where('user_id', $owner->id)->where('kind', $kind)->count()) >= EntryRules::MAX_ENTRIES) {
+            throw ValidationException::withMessages(['form.title' => EntryRules::full($kind, $has)]);
         }
-        $attrs = [
-            'title' => trim((string) ($this->form['title'] ?? '')),
-            'org' => in_array($kind, ['work', 'education', 'certificate'], true) ? (trim((string) $this->form['org']) ?: null) : null,
-            'location' => in_array($kind, ['work', 'education'], true) ? (trim((string) $this->form['location']) ?: null) : null,
-            'starts_on' => in_array($kind, ['work', 'education', 'certificate'], true) ? $starts : null,
-            'ends_on' => $ends,
-            'description' => in_array($kind, ['work', 'education'], true) ? (trim((string) $this->form['description']) ?: null) : null,
-            'url' => in_array($kind, ['certificate', 'link'], true) ? (trim((string) $this->form['url']) ?: null) : null,
-            'cefr' => $kind === 'language' ? $this->form['cefr'] : null,
-            'visibility' => $kind === 'link' ? $this->form['visibility'] : null,
-        ];
         if ($kind === 'certificate' && $this->picture !== null) {
             if ($entry?->image_path) {
                 Storage::disk('public')->delete($entry->image_path);
@@ -200,7 +178,7 @@ final class DossierEditor extends Component
             $attrs['image_path'] = $dossiers->storeImage($owner, $this->picture);
         }
         if ($entry === null) {
-            $attrs += ['user_id' => $owner->id, 'kind' => $kind,
+            $attrs += ['user_id' => $owner->id,
                 'position' => (int) DossierEntry::query()->where('user_id', $owner->id)->where('kind', $kind)->max('position') + 1];
             DossierEntry::query()->create($attrs);
         } else {
@@ -208,6 +186,15 @@ final class DossierEditor extends Component
         }
         $this->saved = $kind;
         $this->cancel();
+    }
+
+    /** "2013-05", "2013", or what isn't a date, for the check to say so. A month alone isn't one. */
+    private function date(string $which): ?string
+    {
+        $part = fn (string $name) => is_string($this->form["{$which}_{$name}"] ?? null) || is_int($this->form["{$which}_{$name}"] ?? null) ? trim((string) $this->form["{$which}_{$name}"]) : '';
+        [$year, $month] = [$part('year'), $part('month')];
+
+        return $year === '' && $month === '' ? null : $year.($month === '' ? '' : '-'.$month);
     }
 
     public function removeEntry(int $id): void
@@ -246,20 +233,21 @@ final class DossierEditor extends Component
         if ($name === '') {
             throw ValidationException::withMessages(['skillPick' => __('forumwright::dossier.not_in_catalogue')]);
         }
-        if (DossierSkill::query()->where('user_id', $owner->id)->count() >= self::MAX_SKILLS) {
-            throw ValidationException::withMessages(['skillPick' => __('forumwright::dossier.limit', ['max' => self::MAX_SKILLS])]);
+        // One that's there already only gets its level, also on a full profile.
+        if (($has = DossierSkill::query()->where('user_id', $owner->id)->where('name', '!=', $name)->count()) >= EntryRules::MAX_SKILLS) {
+            throw ValidationException::withMessages(['skillPick' => EntryRules::full('skills', $has)]);
         }
         DossierSkill::query()->updateOrCreate(['user_id' => $owner->id, 'name' => $name], [
-            'category' => $category, 'level' => $this->skillLevel,
+            'category' => $category, 'level' => $this->skillSays ? $this->skillLevel : null,
             'position' => (int) DossierSkill::query()->where('user_id', $owner->id)->max('position') + 1,
         ]);
         $this->reset('skillPick', 'skillCustom', 'skillCategory');
         $this->saved = 'skills';
     }
 
-    public function setLevel(int $id, int $level): void
+    public function setLevel(int $id, ?int $level): void
     {
-        DossierSkill::query()->where('user_id', $this->owner()->id)->whereKey($id)->update(['level' => max(0, min(100, $level))]);
+        DossierSkill::query()->where('user_id', $this->owner()->id)->whereKey($id)->update(['level' => $level === null ? null : max(0, min(100, $level))]);
     }
 
     public function removeSkill(int $id): void
@@ -290,13 +278,15 @@ final class DossierEditor extends Component
     {
         $owner = $this->owner();
         $entries = DossierEntry::query()->where('user_id', $owner->id)->orderBy('position')->orderBy('id')->get()->groupBy('kind');
-        $order = fn ($c) => $c->sortByDesc(fn (DossierEntry $e) => [$e->ends_on === null ? 1 : 0, $e->ends_on?->getTimestamp() ?? PHP_INT_MAX, $e->starts_on?->getTimestamp() ?? 0])->values();
 
         return view('forumwright::livewire.dossier-editor', [
             'owner' => $owner,
             'isSelf' => auth()->id() === $owner->id,
-            'work' => $order($entries['work'] ?? collect()),
-            'education' => $order($entries['education'] ?? collect()),
+            'readsResumes' => auth()->id() === $owner->id && $dossiers->canReadResumes($owner),
+            'makesResumes' => $makes = auth()->id() === $owner->id && $dossiers->canMakeResumes($owner),
+            'earned' => $makes && app(ResumeDesigns::class)->hasEarned($owner),
+            'work' => Dossiers::newestFirst($entries['work'] ?? collect()),
+            'education' => Dossiers::newestFirst($entries['education'] ?? collect()),
             'certificates' => $entries['certificate'] ?? collect(),
             'languages' => $entries['language'] ?? collect(),
             'links' => $entries['link'] ?? collect(),

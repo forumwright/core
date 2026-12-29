@@ -22,7 +22,14 @@ final class TellMember implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, WaitsForHost;
 
-    public function __construct(public readonly int $userId, public readonly string $kind, public readonly string $detail) {}
+    /** @var list<array{string, string}> for the email, such as what they paid: label and value. A job from before the update has none. */
+    public array $facts = [];
+
+    /** @param list<array{string, string}> $facts */
+    public function __construct(public readonly int $userId, public readonly string $kind, public readonly string $detail, array $facts = [])
+    {
+        $this->facts = $facts;
+    }
 
     /**
      * The bell doesn't wait for the mail host: only the email does.
@@ -48,6 +55,7 @@ final class TellMember implements ShouldQueue
         }
         $n = (new MemberNotification)->forceFill(['user_id' => $user->id, 'kind' => $this->kind, 'detail' => $this->detail, 'count' => 1, 'actors' => []]);
         $shown = $inbox->present($user, collect([$n]))[0];
-        HostTakesMail::through($this, fn () => Mail::to($user->email, $user->display_name)->send(new MemberNews($user, $this->kind, $shown['text'], $shown['url'], str_ends_with($this->detail, ':failed') ? app(Payers::class)->link($user) : null)));
+        HostTakesMail::through($this, fn () => Mail::to($user->email, $user->display_name)->send(new MemberNews($user, $this->kind, $shown['text'], $shown['url'],
+            str_ends_with($this->detail, ':failed') ? app(Payers::class)->link($user) : null, $this->facts, explode(':', $this->detail)[1] ?? '')));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Forumwright\Members;
 
+use Forumwright\Mail\Faces;
 use Forumwright\Models\User;
 use Forumwright\Settings\Theme;
 use Illuminate\Http\UploadedFile;
@@ -34,6 +35,7 @@ final class Avatars
         $user->forceFill(['avatar_path' => $path])->save();
         if ($old) {
             Storage::disk('public')->delete($old);
+            Faces::forget($old);
         }
     }
 
@@ -51,6 +53,7 @@ final class Avatars
     {
         if ($user->avatar_path) {
             Storage::disk('public')->delete($user->avatar_path);
+            Faces::forget($user->avatar_path);
             $user->forceFill(['avatar_path' => null])->save();
         }
     }

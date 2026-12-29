@@ -2,6 +2,7 @@
 
 namespace Forumwright\Activity;
 
+use Forumwright\Door\Door;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Forum\Visible;
 use Forumwright\Models\User;
@@ -21,7 +22,9 @@ final class Numbers
     /** @return array{members: int, groups: int, today: int} */
     public function for(?User $viewer): array
     {
-        return Cache::remember('forumwright:numbers:'.($viewer === null ? 'visitor' : 'member'), self::SECONDS, function () use ($viewer): array {
+        return Cache::remember('forumwright:numbers:'.match (true) {
+            $viewer !== null => 'member', app(Door::class)->closed() => 'stranger', default => 'visitor',
+        }, self::SECONDS, function () use ($viewer): array {
             $seen = $this->visible->for($viewer === null ? null : TagAccess::newcomer(), mutes: false);
 
             return [

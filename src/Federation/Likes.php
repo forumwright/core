@@ -2,6 +2,7 @@
 
 namespace Forumwright\Federation;
 
+use Forumwright\Door\Door;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
 use Forumwright\Reactions\Reactions;
@@ -34,8 +35,9 @@ final class Likes
             return;
         }
         $number = DB::table('fed_likes')->where('type', $type)->where('note_id', $id)->value('number');
-        $wanted = $this->docs->open($s) && $this->liked($s);
-        if ($wanted === ($number !== null)) {
+        $door = app(Door::class);
+        $wanted = $door->aboutCopies(fn (): bool => $this->docs->open($s)) && $this->liked($s);
+        if ($wanted === ($number !== null) || ($wanted && $door->closed())) { // closed: no new ones, and those that are there stay
             return;
         }
         if ($wanted) {

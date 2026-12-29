@@ -8,12 +8,16 @@
 
 @php
     $base = $group->url();
-    $tabs = ['posts' => __('forumwright::groups.tab_posts'), 'members' => __('forumwright::groups.tab_members'), 'about' => __('forumwright::groups.tab_about')];
+    $tabs = ['posts' => __('forumwright::groups.tab_posts'), ...array_map(fn (array $one) => $one['label'], $added), 'members' => __('forumwright::groups.tab_members'), 'about' => __('forumwright::groups.tab_about')];
     if ($canModerate) { $tabs['manage'] = __('forumwright::groups.tab_manage'); }
 @endphp
 
 @section('content')
+    @if ($invite || $mayInvite)@vite('resources/css/invites.css')@endif
     <div class="mx-auto max-w-6xl">
+        @if ($invite)
+            <section class="fw-gi-hero is-small mb-4"><p class="fw-gi-eye">{{ __('forumwright::groups.invited') }}</p>@include('forumwright::groups.partials.invite-from', ['code' => null, 'signUps' => true, 'pay' => app(\Forumwright\Groups\JoinGates::class)->label($group)])</section>
+        @endif
         <section class="overflow-hidden rounded-[20px] bg-fw-surface shadow-[0_10px_30px_rgba(15,26,46,.10)]">
             @include('forumwright::groups.partials.cover', ['group' => $group, 'class' => 'h-36 sm:h-48'])
             <div class="px-5 sm:px-7">
@@ -31,10 +35,11 @@
                     @endif
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                    @if ($mayInvite)<button type="button" x-data x-on:click="$dispatch('group-invite', { tab: 'name' })" class="fw-btn fw-btn-primary"><x-fw::icon name="user-plus" :size="18" />{{ __('forumwright::groups.invite') }}</button>@endif
                     @if ($membership?->state === 'active' && $membership->role !== 'member')
                         <span class="rounded-full bg-violet-100 px-3.5 py-2 text-sm font-bold text-violet-900 dark:bg-violet-950/60 dark:text-violet-100">{{ $membership->role === 'owner' ? __('forumwright::groups.you_own') : __('forumwright::groups.you_moderate') }}</span>
                     @endif
-                    <livewire:forumwright.join-group :group="$group" :key="'join-'.$group->id" />
+                    @unless ($invite)<livewire:forumwright.join-group :group="$group" :key="'join-'.$group->id" />@endunless
                     @if ($canView || app(\Forumwright\Members\Mutes::class)->has($viewer, 'group', $group->id))
                         @include('forumwright::partials.mute-button', ['kind' => 'group', 'value' => $group->id, 'label' => __('forumwright::members.mute'), 'class' => 'fw-btn fw-btn-ghost'])
                     @endif
@@ -46,15 +51,16 @@
                 <p class="mt-0.5 text-sm">{{ __('forumwright::groups.only_owner_help') }}</p>
                 <a href="{{ $base }}?tab=members" x-ref="go" class="fw-btn fw-btn-primary mt-3">{{ __('forumwright::groups.only_owner_go') }}</a>
             </div>
-            <nav aria-label="{{ $group->name }}" class="flex gap-1 overflow-x-auto border-t border-fw-line px-4 text-[15px] font-semibold">
+            <nav aria-label="{{ $group->name }}" class="fw-tabs fw-tabs-line flex gap-x-1 border-t border-fw-line px-4 text-[15px] font-semibold">
                 @foreach ($tabs as $key => $label)
                     <a href="{{ $base.($key === 'posts' ? '' : '?tab='.$key) }}" @if ($tab === $key) aria-current="page" @endif
-                       class="whitespace-nowrap px-3 py-3.5 no-underline {{ $tab === $key ? 'text-fw-text shadow-[inset_0_-3px_0_var(--fw-accent)]' : 'text-fw-muted hover:text-fw-text' }}">{{ $label }}</a>
+                       class="whitespace-nowrap px-3 py-3.5 no-underline {{ $tab === $key ? 'text-fw-text shadow-[inset_0_-3px_0_var(--fw-accent)]' : 'text-fw-muted hover:text-fw-text' }}">{{ $label }}@isset($added[$key]['count']) <span class="ms-1 rounded-full bg-fw-accent-soft px-2 py-0.5 text-xs font-bold text-fw-text">{{ number_format($added[$key]['count']) }}</span>@endisset</a>
                 @endforeach
             </nav>
         </section>
 
-        <p class="mx-0.5 mt-4 flex items-center gap-2 text-sm text-fw-muted"><span aria-hidden="true" class="size-2 rounded-full {{ $tab === 'manage' ? 'bg-fw-danger' : 'bg-fw-accent' }}"></span>{{ __('forumwright::groups.explain_'.$tab, ['group' => $group->name]) }}</p>
+        @php $explain = isset($added[$tab]) ? $added[$tab]['help'] : __('forumwright::groups.explain_'.$tab, ['group' => $group->name]); @endphp
+        @if (filled($explain))<p class="mx-0.5 mt-4 flex items-center gap-2 text-sm text-fw-muted"><span aria-hidden="true" class="size-2 shrink-0 rounded-full {{ $tab === 'manage' ? 'bg-fw-danger' : 'bg-fw-accent' }}"></span>{{ $explain }}</p>@endif
 
         @if (! $canView)
             <div class="fw-card mt-3 p-8 text-center">
@@ -77,7 +83,7 @@
                         <span class="ms-auto text-sm text-fw-muted">{{ __('forumwright::groups.sort_'.$sort.'_help') }}</span>
                     </div>
                     @include('forumwright::partials.live-list', ['list' => 'group:'.$group->id, 'private' => ! $open, 'on' => in_array($sort, ['hot', 'new'], true)])
-                    @php app(\Forumwright\Links\LinkPreviews::class)->prime(collect($posts->items())->pluck('body')) @endphp
+                    @php app(\Forumwright\Embeds\Embeds::class)->prime(collect($posts->items())->pluck('body')) @endphp
                     @forelse ($posts as $post)
                         @include('forumwright::groups.partials.post-card', ['post' => $post, 'voted' => $voted[$post->id] ?? false])
                     @empty
@@ -101,7 +107,7 @@
                         @if ($u)
                             <li class="flex min-w-0 items-center gap-3 py-3">
                                 @include('forumwright::partials.avatar', ['user' => $u, 'size' => 44])
-                                <div class="min-w-0 flex-1">{{ \Forumwright\View\Names::open($u) }}<a href="{{ route('forumwright.profile', $u->handle) }}" class="block truncate font-semibold text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $u->display_name }}</a>{{ \Forumwright\View\Names::beside($u) }}<p class="truncate text-sm text-fw-muted"><bdi dir="ltr">{{ '@'.$u->handle }}</bdi>@if ($u->bio) · {{ $u->bio }}@endif</p></div>
+                                <div class="min-w-0 flex-1">{{ \Forumwright\View\Names::open($u) }}<a href="{{ route('forumwright.profile', $u->handle) }}" class="block truncate font-semibold text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $u->display_name }}</a>{{ \Forumwright\View\Names::beside($u) }}<p class="truncate text-sm text-fw-muted"><bdi dir="ltr">{{ '@'.$u->handle }}</bdi>@if ($u->bio) · {{ $u->bio }}@endif</p>@if ($canModerate && ($m->by_link || $m->host))<p class="truncate text-sm text-fw-muted">{{ $m->by_link ? __('forumwright::groups.came_link') : __('forumwright::groups.came_by', ['name' => $m->host->display_name]) }}</p>@endif</div>
                                 @if ($m->role !== 'member')<span class="shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-extrabold {{ $m->role === 'owner' ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-100' : 'bg-violet-100 text-violet-900 dark:bg-violet-950/60 dark:text-violet-100' }}">{{ __('forumwright::groups.'.$m->role) }}</span>
                                 @elseif ($m->created_at && $m->created_at->gt(now()->subWeek()))<span class="shrink-0 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-extrabold text-sky-900 dark:bg-sky-950/60 dark:text-sky-100">{{ __('forumwright::groups.new_here') }}</span>@endif
                                 @if ($canModerate)@include('forumwright::groups.partials.person-menu')@endif
@@ -131,8 +137,12 @@
                 </section>
                 @include('forumwright::groups.partials.sidebar')
             </div>
+        @elseif (isset($added[$tab]))
+            @php $theirs = app(\Forumwright\Groups\Tabs::class)->draw($tab, $group, $viewer)->toHtml(); @endphp
+            <div class="mt-3">@if (trim($theirs) !== ''){!! $theirs !!}@else<div class="fw-card p-8 text-center text-fw-muted">{{ __('forumwright::groups.tab_failed') }}</div>@endif</div>
         @elseif ($tab === 'manage')
             <div class="mt-3"><livewire:forumwright.group-manage :group="$group" :key="'manage-'.$group->id" /></div>
         @endif
+        @if ($mayInvite)<livewire:forumwright.group-invite :group="$group" :key="'invite-'.$group->id" />@endif
     </div>
 @endsection

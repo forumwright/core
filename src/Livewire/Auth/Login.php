@@ -3,13 +3,21 @@
 namespace Forumwright\Livewire\Auth;
 
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Forumwright\Access\AccessResolver;
 use Forumwright\Access\Approvals;
 use Forumwright\Access\PasswordGuesses;
+use Forumwright\Access\ResetSecondStep;
+use Forumwright\Access\TwoFactor;
+use Forumwright\Access\WayIn;
 use Forumwright\Import\LegacyPasswords;
+use Forumwright\Joining\Questions;
+use Forumwright\Models\Passkey;
+use Forumwright\Models\Role;
 use Forumwright\Models\User;
+use Forumwright\Passkeys\Passkeys;
+use Forumwright\Passkeys\Site;
 use Forumwright\View\Beside;
 use Illuminate\Auth\Events\Lockout;
-use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -30,9 +38,6 @@ final class Login extends Component
 
     public bool $remember = false;
 
-    /** Session key: whose password was right, while we wait for their code. */
-    private const WAITING = 'login.waiting';
-
     #[Locked]
     public bool $askCode = false;
 
@@ -43,9 +48,34 @@ final class Login extends Component
     #[Locked]
     public bool $recovery = false;
 
+    /** They have an authenticator app, and so its codes. */
+    #[Locked]
+    public bool $app = true;
+
+    /** They have a passkey that works on this address. */
+    #[Locked]
+    public bool $passkey = false;
+
+    /** Why none of their passkeys can be used: the site has a new address ("moved"), or no passkeys at all right now ("off"). */
+    #[Locked]
+    public string $apart = '';
+
+    /** They run this community: nobody else can help them, but a file on the server can (ResetSecondStep). */
+    #[Locked]
+    public bool $owner = false;
+
+    /** The file is there, and the site can't delete it. */
+    #[Locked]
+    public bool $fileStays = false;
+
     public string $code = '';
 
-    public function authenticate(): mixed
+    public function mount(): void
+    {
+        app(Questions::class)->spareBuyer();
+    }
+
+    public function authenticate(WayIn $door, TwoFactor $two, Passkeys $passkeys, ResetSecondStep $reset, AccessResolver $access): mixed
     {
         $this->validate(['login' => 'required|string|max:255', 'password' => 'required|string|max:1000'], ['required' => __('forumwright::auth.fill_in')]);
         $key = 'login:'.Str::lower($this->login).'|'.request()->ip();
@@ -63,53 +93,57 @@ final class Login extends Component
             throw ValidationException::withMessages(['login' => PasswordGuesses::wait($wait)]);
         }
         LegacyPasswords::upgrade($field, $value, $this->password); // an imported member's old password, once
-        $user = null; // set once the password is right
-        $unreadable = false; // their authenticator's secret, with this site's APP_KEY
-        $in = Auth::attemptWhen([$field => $value, 'password' => $this->password], function (User $u) use (&$user, &$unreadable): bool {
+        $user = $byFile = null; // set once the password is right
+        $in = Auth::attemptWhen([$field => $value, 'password' => $this->password], function (User $u) use (&$user, &$byFile, $door, $two, $reset): bool {
             $user = $u;
+            $byFile = ! $door->barred($u) && $two->on($u) ? $reset->byFile($u, $this->password) : null;
 
-            try {
-                return ! self::barred($u) && blank($u->getAppAuthenticationSecret());
-            } catch (DecryptException) {
-                $unreadable = true;
-
-                return false;
-            }
+            return ! $door->barred($u) && ! $two->on($u);
         }, $this->remember);
         if (! $user instanceof User) {
             RateLimiter::hit($key, 60);
             throw ValidationException::withMessages(['login' => __('forumwright::auth.failed')]);
         }
         $back();
-        if (self::barred($user)) {
-            throw ValidationException::withMessages(['login' => $user->anonymized_at === null && filled($user->suspended_reason)
-                ? __('forumwright::auth.suspended_because', ['reason' => $user->suspended_reason]) : __('forumwright::auth.suspended')]);
+        if ($door->barred($user)) {
+            throw ValidationException::withMessages(['login' => $door->why($user)]);
         }
         RateLimiter::clear($key);
-        if ($unreadable) {
-            throw ValidationException::withMessages(['login' => __('forumwright::auth.code_unreadable')]);
-        }
         if (! $in) {
-            // Whoever set up an authenticator app is asked for its code too. Who's signing in stays on the server.
-            session([self::WAITING => ['id' => $user->id, 'password' => hash('sha256', $user->getAuthPassword()), 'remember' => $this->remember, 'until' => now()->addMinutes(10)->getTimestamp()]]);
-            $this->reset('password', 'code', 'recovery');
+            // Whoever has a second step is asked for it too.
+            $theirs = $passkeys->of($user);
+            $this->passkey = $theirs->contains(fn (Passkey $p) => $p->worksHere());
+            $this->apart = $this->passkey || $theirs->isEmpty() ? '' : (Site::id() === null ? 'off' : (Site::offered() ? 'moved' : 'moved_only'));
+            if (! $this->passkey && ! $two->readable($user)) { // the app's secret, with this site's APP_KEY
+                throw ValidationException::withMessages(['login' => __('forumwright::auth.code_unreadable')]);
+            }
+            $door->wait($user, $this->remember);
+            $this->reset('password', 'code');
+            $this->app = $two->hasApp($user);
+            $this->recovery = ! $this->app; // without an app, a recovery code is what can be typed
+            $this->owner = $access->rolesFor($user)->contains(fn (Role $r) => $r->grants_all);
+            $this->fileStays = $byFile === false;
             $this->askCode = true;
 
             return null;
         }
 
-        return $this->enter();
+        $next = $door->entered();
+        if ($byFile === true) {
+            session()->flash('status', __('forumwright::two_factor.reset_done'));
+            $next = route('forumwright.settings.two-factor');
+        }
+
+        return $this->redirect($next, navigate: false);
     }
 
     /** The second step: the authenticator app's code, or one of the recovery codes. */
-    public function confirmCode(): mixed
+    public function confirmCode(WayIn $door, TwoFactor $two): mixed
     {
         $this->validate(['code' => 'required|string|max:60'], ['required' => __('forumwright::auth.fill_in')], ['code' => __('forumwright::auth.code')]);
-        $waiting = (array) session(self::WAITING);
-        $user = ($waiting['until'] ?? 0) >= now()->getTimestamp() ? User::query()->find($waiting['id']) : null;
-        $secret = $user?->getAppAuthenticationSecret();
-        if ($user === null || blank($secret) || self::barred($user) || ! hash_equals($waiting['password'] ?? '', hash('sha256', $user->getAuthPassword()))) {
-            $this->startOver();
+        $user = $door->waiting();
+        if ($user === null || ! $two->on($user)) {
+            $this->startOver($door);
             throw ValidationException::withMessages(['login' => __('forumwright::auth.code_late')]);
         }
         $key = 'login-code:'.$user->id;
@@ -118,48 +152,43 @@ final class Login extends Component
             throw ValidationException::withMessages(['code' => __('forumwright::auth.throttle', ['seconds' => RateLimiter::availableIn($key)])]);
         }
         RateLimiter::hit($key, 300);
+        if (! $two->readable($user)) {
+            throw ValidationException::withMessages(['code' => __('forumwright::auth.code_unreadable')]);
+        }
+        $this->recovery = $this->recovery || ! $two->hasApp($user);
         $app = AppAuthentication::make()->recoverable();
         $code = (string) preg_replace('/\s+/', '', $this->code);
-        if (! ($this->recovery ? $app->verifyRecoveryCode($code, $user) : $app->verifyCode($code, $secret, shouldPreventCodeReuse: true))) {
+        if (! ($this->recovery ? $app->verifyRecoveryCode($code, $user) : $app->verifyCode($code, (string) $user->getAppAuthenticationSecret(), shouldPreventCodeReuse: true))) {
             $this->code = '';
             throw ValidationException::withMessages(['code' => __($this->recovery ? 'forumwright::auth.recovery_wrong' : 'forumwright::auth.code_wrong')]);
         }
         RateLimiter::clear($key);
-        Auth::login($user, (bool) $waiting['remember']);
+        $next = $door->afterWaiting($user);
+        if ($this->recovery) {
+            // The next page says how many are left; with none, every page says what to do now (two-factor-left).
+            session()->flash(TwoFactor::LEFT, $two->signedInWithRecoveryCode($user));
+        }
 
-        return $this->enter();
+        return $this->redirect($next, navigate: false);
     }
 
     /** Between the app's code and a recovery code. */
     public function otherCode(): void
     {
-        $this->recovery = ! $this->recovery;
+        $this->recovery = ! $this->app || ! $this->recovery;
         $this->code = '';
         $this->resetValidation();
     }
 
-    public function startOver(): void
+    public function startOver(WayIn $door): void
     {
-        session()->forget(self::WAITING);
-        $this->reset('askCode', 'recovery', 'code', 'password');
+        $door->forget();
+        $this->reset('askCode', 'recovery', 'app', 'passkey', 'apart', 'owner', 'fileStays', 'code', 'password');
         $this->resetValidation();
-    }
-
-    private function enter(): mixed
-    {
-        session()->forget(self::WAITING);
-        session()->regenerate();
-
-        return $this->redirectIntended(route('forumwright.home'), navigate: false);
-    }
-
-    private static function barred(User $user): bool
-    {
-        return $user->isSuspended() || $user->anonymized_at !== null;
     }
 
     public function render(): View
     {
-        return view('forumwright::auth.login', ['inside' => app(Beside::class)->open(), 'signUps' => app(Approvals::class)->signUpsOpen()]);
+        return view('forumwright::auth.login', ['withPasskeys' => ! $this->askCode && app(Passkeys::class)->inUse(), 'inside' => app(Beside::class)->open(), 'signUps' => app(Approvals::class)->signUpsOpen()]);
     }
 }

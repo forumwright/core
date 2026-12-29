@@ -69,7 +69,7 @@
         <label id="sd-body-label" for="sd-body" class="sr-only">{{ __('forumwright::groups.write_post') }}</label>
         <div wire:ignore class="mt-3">
             @include('forumwright::partials.editor-open')
-            <textarea id="sd-body" @if (app(\Forumwright\Members\FirstLooks::class)->open(auth()->user(), \Forumwright\Members\FirstLooks::EDITOR)) data-look-first @endif @include('forumwright::partials.editor-attrs') @if ($body !== '') data-fw-editor-open @endif wire:model="body" rows="8" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" placeholder="{{ __('forumwright::discussions.body_placeholder') }}" class="fw-input"></textarea>
+            <textarea id="sd-body" @if (app(\Forumwright\Members\FirstLooks::class)->open(auth()->user(), \Forumwright\Members\FirstLooks::EDITOR)) data-look-first @endif @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-embeds') @if ($body !== '') data-fw-editor-open @endif wire:model="body" rows="8" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" placeholder="{{ __('forumwright::discussions.body_placeholder') }}" class="fw-input"></textarea>
             @include('forumwright::partials.editor-close', ['for' => 'sd-body'])
         </div>
         @error('body')<p class="fw-error" role="alert">{{ $message }}</p>@enderror

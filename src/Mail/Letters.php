@@ -6,7 +6,7 @@ use Forumwright\Support\SiteAddress;
 use Illuminate\Contracts\Mail\Mailable;
 use Illuminate\Mail\Mailer;
 
-/** Laravel's mailer. Links in an email are on the site's own address, also when the email is made during somebody's request. */
+/** Laravel's mailer. An email has the site's name of now, and its links are on the site's own address, also when it's made during somebody's request. */
 final class Letters extends Mailer
 {
     /**
@@ -15,7 +15,7 @@ final class Letters extends Mailer
      */
     public function send($view, array $data = [], $callback = null)
     {
-        return SiteAddress::during(fn () => parent::send($view, $data, $callback));
+        return SiteName::during(fn () => SiteAddress::during(fn () => parent::send($view, $data, $callback)));
     }
 
     /**
@@ -24,6 +24,6 @@ final class Letters extends Mailer
      */
     public function sendNow($mailable, array $data = [], $callback = null)
     {
-        return SiteAddress::during(fn () => parent::sendNow($mailable, $data, $callback));
+        return SiteName::during(fn () => SiteAddress::during(fn () => parent::sendNow($mailable, $data, $callback)));
     }
 }

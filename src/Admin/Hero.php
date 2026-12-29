@@ -15,7 +15,8 @@ use function Illuminate\Support\defer;
 
 /**
  * The band at the top of an admin page: what's going on, one main button, and up to four rings. Every page has one,
- * and they're all the same height. Core pages and extensions draw it the same way:
+ * and they're all the same height. HasHero is the short way to give a page its own; an extension's page without one gets a plain one
+ * (Bands). A page that needs more in it draws it, first in its view:
  *
  *     <x-forumwright::admin.hero :hero="new Hero(area: 'content', icon: 'tag', title: '…', line: '…')">
  *         <button type="button" class="fh-do" wire:click="…">New tag</button>

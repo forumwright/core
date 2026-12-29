@@ -19,7 +19,7 @@
 @include('forumwright::partials.bot-trap')<input type="hidden" name="parent_id" value="{{ $reply->id }}">
             <label class="sr-only" for="rb-{{ $reply->id }}">{{ __('forumwright::groups.replying_to', ['name' => $author?->display_name ?? '']) }}</label>
             @include('forumwright::partials.editor-open')
-            <textarea id="rb-{{ $reply->id }}" x-ref="box" @include('forumwright::partials.editor-attrs') name="body" rows="2" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" required placeholder="{{ __('forumwright::groups.replying_to', ['name' => $author?->display_name ?? '']) }}" class="fw-input">@if ($isChild && $author){{ '@'.$author->handle.' ' }}@endif</textarea>
+            <textarea id="rb-{{ $reply->id }}" x-ref="box" @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-embeds') name="body" rows="2" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" required placeholder="{{ __('forumwright::groups.replying_to', ['name' => $author?->display_name ?? '']) }}" class="fw-input">@if ($isChild && $author){{ '@'.$author->handle.' ' }}@endif</textarea>
             @include('forumwright::partials.editor-close', ['for' => 'rb-'.$reply->id])
             <div class="mt-2 flex gap-2"><button class="fw-btn fw-btn-primary !min-h-9">{{ __('forumwright::groups.post_reply') }}</button><button type="button" x-on:click="replying = false" class="fw-btn fw-btn-quiet !min-h-9">{{ __('forumwright::groups.cancel') }}</button></div>
         </form>

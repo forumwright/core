@@ -111,13 +111,12 @@ final class Search
         if ($terms === []) {
             return null;
         }
-        $this->names = self::names($q);
         $filters ??= new Filters;
         $seen = $this->seen($viewer);
         $threads = $this->threads(clone $seen['posts'], $type, $filters);
-        $ids = $page > 5 ? null : $this->ask($terms, $seen, $threads, $viewer, $type, $sort, $filters, self::FIRST, $exact, $articles);
+        $ids = $page > 5 ? null : $this->ask($q, $seen, $threads, $viewer, $type, $sort, $filters, self::FIRST, $exact, $articles);
         if ($page > 5 || ($ids !== null && $this->more && count($ids) < self::FIRST / 2)) { // further down, or a few long threads took every place
-            $ids = $this->ask($terms, $seen, $threads, $viewer, $type, $sort, $filters, self::MOST, $exact, $ids === null ? $articles : null) ?? $ids;
+            $ids = $this->ask($q, $seen, $threads, $viewer, $type, $sort, $filters, self::MOST, $exact, $ids === null ? $articles : null) ?? $ids;
         }
         if ($ids !== null) {
             $this->ids = $ids;
@@ -125,7 +124,7 @@ final class Search
 
             return (new LengthAwarePaginator($this->inOrder($here, $seen), count($ids), self::PER_PAGE, $page, ['path' => Paginator::resolveCurrentPath()]))->withQueryString();
         }
-        $this->articles = $articles > 0 && $this->source !== null ? $this->source->search($terms, $viewer, $articles) : [];
+        $this->articles = $articles > 0 && $this->source !== null ? $this->source->search($terms, $viewer, $articles, $this->source->last($q)) : [];
         $narrow = DB::getDriverName() !== 'pgsql' && $filters->narrow(); // PostgreSQL works this out by itself
         [$postMatch, $postBind] = $this->match('posts', $terms, $narrow);
         [$replyMatch, $replyBind] = $this->match('replies', $terms, $narrow);
@@ -149,10 +148,9 @@ final class Search
     public function articles(string $q, ?User $viewer, int $limit, bool $exact = false): array
     {
         $terms = self::terms($q);
-        $this->names = self::names($q);
         $this->articles = [];
-        if ($terms !== [] && $this->source !== null && $this->ask($terms, null, null, $viewer, 'all', 'best', new Filters, 0, $exact, $limit) === null) {
-            $this->articles = $this->source->search($terms, $viewer, $limit);
+        if ($terms !== [] && $this->source !== null && $this->ask($q, null, null, $viewer, 'all', 'best', new Filters, 0, $exact, $limit) === null) {
+            $this->articles = $this->source->search($terms, $viewer, $limit, $this->source->last($q));
         }
 
         return $this->articles;
@@ -163,9 +161,10 @@ final class Search
      * viewer sees the same as in posts(). Never for a page: a word that's everywhere is looked up too.
      *
      * @param  int  $articles  how many articles to look for as well, for $this->articles
+     * @param  list<string>  $without  sections of articles to leave out: "k3"
      * @return list<string> "p12" is a post, "r34" a reply
      */
-    public function anyOf(string $q, ?User $viewer, int $limit, int $articles = 0): array
+    public function anyOf(string $q, ?User $viewer, int $limit, int $articles = 0, array $without = []): array
     {
         $terms = AnyWord::terms($q);
         $this->names = self::names($q);
@@ -177,7 +176,7 @@ final class Search
         $seen = $limit > 0 ? $this->seen($viewer) : null;
         $threads = $seen === null ? null : clone $seen['posts'];
         if ($this->engine !== null && $this->engine->ready()) {
-            $places = $articles > 0 && $this->source !== null ? $this->source->places($viewer) : [];
+            $places = $articles > 0 && $this->source !== null ? array_values(array_diff($this->source->places($viewer), $without)) : [];
             $cut = array_map(AnyWord::cut(...), $terms);
             // More than are asked for: some may have moved out of sight since they were indexed.
             $posts = $seen === null ? null : $this->aboutPosts($cut, $seen, $viewer, 'all', 'best', $filters, $limit * 4)?->any();
@@ -193,7 +192,7 @@ final class Search
                 return $posts === null ? [] : array_slice(array_keys($this->standing($found[0]->ids, $threads, $viewer, $filters)), 0, $limit);
             }
         }
-        $this->articles = $articles > 0 && $this->source !== null ? $this->source->searchAny($terms, $viewer, $articles) : [];
+        $this->articles = $articles > 0 && $this->source !== null ? $this->source->searchAny($terms, $viewer, $articles, $without) : [];
         if ($threads === null) {
             return [];
         }
@@ -231,9 +230,8 @@ final class Search
         if ($terms === [] || $this->engine === null || ! $this->engine->ready()) {
             return null;
         }
-        $this->names = self::names($q);
         $seen = $this->seen($viewer);
-        $ids = $this->ask($terms, $seen, $seen['posts'], $viewer, 'all', 'best', new Filters, $count * 4, false, $articles);
+        $ids = $this->ask($q, $seen, $seen['posts'], $viewer, 'all', 'best', new Filters, $count * 4, false, $articles);
 
         return $ids === null ? null : $this->inOrder(array_slice($ids, 0, $count), $seen);
     }
@@ -291,13 +289,13 @@ final class Search
      * Ask the engine, and check what it says. The exact words first; typing mistakes are only forgiven when those find
      * nothing. Null: no engine, or it couldn't answer.
      *
-     * @param  list<string>  $terms
+     * @param  string  $q  as typed
      * @param  array{groups: Collection<int, Group>, memberOf: list<int>, tags: list<int>, posts: Builder<Post>}|null  $seen
      * @param  Builder<Post>|null  $threads  null: no posts, articles only
      * @param  int|null  $articles  how many; null: they are known already
      * @return list<int>|null post ids, in order
      */
-    private function ask(array $terms, ?array $seen, ?Builder $threads, ?User $viewer, string $type, string $sort, Filters $filters, int $limit, bool $exact, ?int $articles): ?array
+    private function ask(string $q, ?array $seen, ?Builder $threads, ?User $viewer, string $type, string $sort, Filters $filters, int $limit, bool $exact, ?int $articles): ?array
     {
         if ($articles !== null) {
             $this->articles = [];
@@ -305,11 +303,15 @@ final class Search
         if ($this->engine === null || ! $this->engine->ready()) {
             return null;
         }
+        $terms = self::terms($q);
+        $this->names = self::names($q);
         $posts = $seen === null ? null : $this->aboutPosts($terms, $seen, $viewer, $type, $sort, $filters, $limit);
         $places = (int) $articles > 0 && $this->source !== null ? $this->source->places($viewer) : [];
+        // Sections that come last are asked about apart, after the others: an engine has one order for all it finds.
+        $last = $places === [] ? [] : array_values(array_intersect($places, $this->source->last($q)));
         // More than are shown: some may have moved out of sight since they were indexed.
-        $about = $places === [] ? null : new Asked($terms, $places, new Filters, limit: $articles * 4, names: $this->names);
-        $asked = array_values(array_filter([$posts, $about]));
+        $about = array_map(fn (array $in): Asked => new Asked($terms, $in, new Filters, limit: $articles * 4, names: $this->names), array_values(array_filter([array_values(array_diff($places, $last)), $last])));
+        $asked = [...array_filter([$posts]), ...$about];
         if ($asked === []) {
             return []; // nowhere they may look
         }
@@ -320,9 +322,9 @@ final class Search
             }
             $ids = $posts === null || $threads === null ? [] : $this->check($found[0]->ids, $threads, $viewer, $filters);
             if ($articles !== null) {
-                $this->articles = $about === null ? [] : $this->readable(end($found)->ids, $viewer, $articles);
+                $this->articles = $this->readable(array_merge(...array_map(fn (Found $f): array => $f->ids, array_slice($found, $posts === null ? 0 : 1))), $viewer, $articles);
             }
-            if ($ids !== [] || ($about !== null && $this->articles !== [])) {
+            if ($ids !== [] || ($about !== [] && $this->articles !== [])) {
                 $this->more = $ids !== [] && $found[0]->more;
                 if ($loose) {
                     $this->corrected = $this->putRight($terms, array_slice($ids, 0, self::PER_PAGE), $posts === null ? [] : $found[0]->ids, $viewer);
@@ -363,7 +365,7 @@ final class Search
         $ids = array_map(fn (string $id): int => (int) substr($id, 1), $found);
         $ok = $ids === [] || $this->source === null ? [] : $this->source->readable($ids, $viewer);
 
-        return array_slice(array_values(array_intersect($ids, $ok)), 0, $most);
+        return array_slice(array_values(array_unique(array_intersect($ids, $ok))), 0, $most);
     }
 
     /**
@@ -537,7 +539,7 @@ final class Search
 
         return User::query()->active()->fromHere()->arrived()
             ->when($blocked !== [], fn ($w) => $w->whereNotIn('id', $blocked))
-            ->where(fn ($w) => $w->where('handle', 'like', $q.'%')->orWhere('display_name', 'like', $q.'%'))
+            ->where(fn ($w) => $w->whereLike('handle', $q.'%')->orWhereLike('display_name', $q.'%'))
             ->orderByDesc('followers_count')->orderBy('handle')->limit(self::PER_PAGE)
             ->get(['id', 'handle', 'display_name', 'avatar_path', 'bio', 'followers_count']);
     }

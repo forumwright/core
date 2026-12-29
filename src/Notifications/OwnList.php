@@ -21,6 +21,9 @@ final class OwnList
     /** How long a deleted one can be brought back, in seconds. The button is there for seven; a slow connection gets longer. */
     private const UNDO = 600;
 
+    /** Something new about the same thing is a row of its own then (Tell). */
+    private const READ = ['fold' => null];
+
     public function __construct(private readonly Live $live) {}
 
     /** @return Builder<MemberNotification> what the bell and the page show, newest first */
@@ -47,7 +50,7 @@ final class OwnList
     {
         $row = $this->own($user, $id);
         if ($row->read_at === null) {
-            MemberNotification::query()->whereKey($row->id)->toBase()->update(['read_at' => now()]); // toBase: when it happened stays
+            MemberNotification::query()->whereKey($row->id)->toBase()->update(self::READ + ['read_at' => now()]); // toBase: when it happened stays
             $this->live->user($user->id);
         }
     }
@@ -55,7 +58,7 @@ final class OwnList
     /** @param Carbon|null $until when their list was made: what came in after it hasn't been seen, and stays */
     public function readAll(User $user, ?Carbon $until = null): void
     {
-        $this->all($user, $until)->whereNull('read_at')->toBase()->update(['read_at' => now()]);
+        $this->all($user, $until)->whereNull('read_at')->toBase()->update(self::READ + ['read_at' => now()]);
         $this->live->user($user->id);
     }
 
@@ -77,10 +80,25 @@ final class OwnList
             || ($row['actor_id'] !== null && ! User::query()->whereKey($row['actor_id'])->exists())) {
             return false;
         }
+        if (($row['fold'] ?? null) !== null && MemberNotification::query()->where('fold', $row['fold'])->exists()) {
+            $row['fold'] = null; // there's a newer one about the same thing since
+        }
         $back = MemberNotification::query()->toBase()->insertOrIgnore($row) === 1;
         $this->live->user($user->id);
 
         return $back;
+    }
+
+    /**
+     * Those there's nothing to show for anymore, says the extension they're from: no number stays on the bell with nothing behind it.
+     *
+     * @param  list<int>  $ids
+     */
+    public static function nothingBehind(array $ids): void
+    {
+        if ($ids !== []) {
+            MemberNotification::query()->whereKey($ids)->whereNull('read_at')->toBase()->update(self::READ + ['read_at' => now()]);
+        }
     }
 
     public function deleteAll(User $user, ?Carbon $until = null): void
@@ -95,16 +113,13 @@ final class OwnList
     }
 
     /**
-     * Everything, except what they only get by email and hasn't gone out yet: they never saw that here.
+     * Everything the list shows them. Not what they only get by email, or what's from an extension that's off: they never saw that here.
      *
      * @return Builder<MemberNotification>
      */
     private function all(User $user, ?Carbon $until): Builder
     {
-        $unsent = array_values(array_diff(Preferences::byEmail($user), Preferences::onSite($user)));
-
-        return MemberNotification::query()->where('user_id', $user->id)
-            ->when($unsent !== [], fn (Builder $q) => $q->where(fn (Builder $q) => $q->whereNotIn('kind', $unsent)->orWhereNotNull('emailed_at')))
+        return MemberNotification::query()->where('user_id', $user->id)->whereIn('kind', Preferences::onSite($user))
             ->when($until !== null, fn (Builder $q) => $q->where('updated_at', '<=', $until));
     }
 

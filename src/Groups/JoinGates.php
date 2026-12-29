@@ -13,7 +13,7 @@ use Forumwright\Models\User;
  */
 final class JoinGates
 {
-    /** @var list<array{label: ?Closure, start: ?Closure, warn: ?Closure, left: ?Closure, payer: ?Closure}> */
+    /** @var list<array{label: ?Closure, start: ?Closure, warn: ?Closure, left: ?Closure, payer: ?Closure, deleting: ?Closure, payers: ?Closure, sells: ?Closure}> */
     private array $gates = [];
 
     /**
@@ -22,10 +22,39 @@ final class JoinGates
      * @param  (Closure(Group, ?User=): ?string)|null  $warn  what the Leave confirmation says to this member, or null for the usual words
      * @param  (Closure(User, Group, bool=): mixed)|null  $left  called once a member is out: they left, or (true) whoever runs the group removed them; true when it told them
      * @param  (Closure(User, Group, bool): ?string)|null  $payer  for whoever is about to remove this member: that they pay, and what happens to it. True: this person manages the group, and may read how much
+     * @param  (Closure(Group): mixed)|null  $deleting  the group is about to be deleted, in the same transaction
+     * @param  (Closure(Group): array{running: int, paying: int})|null  $payers  how many pay for it, for whoever is about to delete it
+     * @param  (Closure(Group, ?User): list<array{title: ?string, url: ?string}>)|null  $sells  what's for sale and gives this group, or was bought and still runs: it can't be deleted while there is any. Null for the title and the address where this person may not see it
      */
-    public function add(?Closure $label = null, ?Closure $start = null, ?Closure $warn = null, ?Closure $left = null, ?Closure $payer = null): void
+    public function add(?Closure $label = null, ?Closure $start = null, ?Closure $warn = null, ?Closure $left = null, ?Closure $payer = null, ?Closure $deleting = null, ?Closure $payers = null, ?Closure $sells = null): void
     {
-        $this->gates[] = compact('label', 'start', 'warn', 'left', 'payer');
+        $this->gates[] = compact('label', 'start', 'warn', 'left', 'payer', 'deleting', 'payers', 'sells');
+    }
+
+    /** First thing in the transaction that takes a group off the site: its members and its name are still there. */
+    public function deleting(Group $group): void
+    {
+        foreach ($this->gates as $g) {
+            $g['deleting'] && ($g['deleting'])($group);
+        }
+    }
+
+    /** @return list<array{title: ?string, url: ?string}> what's sold and gives this group, by name only to who may see it */
+    public function sells(Group $group, ?User $viewer): array
+    {
+        return array_merge([], ...array_map(fn (array $g): array => $g['sells'] ? array_values(($g['sells'])($group, $viewer)) : [], $this->gates));
+    }
+
+    /** @return array{running: int, paying: int} how many are charged again and again, and how many paid and still have it (those among them) */
+    public function payers(Group $group): array
+    {
+        $n = ['running' => 0, 'paying' => 0];
+        foreach ($this->gates as $g) {
+            $some = $g['payers'] ? ($g['payers'])($group) : [];
+            $n = ['running' => $n['running'] + (int) ($some['running'] ?? 0), 'paying' => $n['paying'] + (int) ($some['paying'] ?? 0)];
+        }
+
+        return $n;
     }
 
     public function label(Group $group, string $code = ''): ?string

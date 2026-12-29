@@ -13,7 +13,7 @@
     <meta name="robots" content="noindex, nofollow">
     <title>{{ $page->title }} · {{ __('forumwright::pages.ed.editor') }}</title>
     <link rel="icon" href="{{ $theme->icon(32) }}" sizes="32x32">
-    @vite(['resources/css/app.css', 'resources/css/pages.css', 'resources/css/page-editor.css', 'resources/js/page-editor.js'])
+    @vite(['resources/css/app.css', 'resources/css/pages.css', 'resources/css/pages-more.css', 'resources/css/page-editor.css', 'resources/js/page-editor.js'])
     {{ $theme->fonts() }}
     @if ($themeCss = $theme->css())<style id="fw-theme">{!! $themeCss !!}</style>@endif
 </head>

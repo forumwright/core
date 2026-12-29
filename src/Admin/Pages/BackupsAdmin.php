@@ -12,11 +12,14 @@ use Forumwright\Admin\Hero;
 use Forumwright\Backup\Backups;
 use Forumwright\Models\Role;
 use Forumwright\Models\User;
+use Forumwright\Passkeys\Passkeys;
+use Forumwright\Passkeys\Site;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\Pro;
 use Forumwright\Support\TimeLimit;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -86,7 +89,7 @@ final class BackupsAdmin extends Page
         TimeLimit::raise(0);
         try {
             $r = $backups->restore($name);
-            Notification::make()->title('Restored.')->body("{$r['rows']} rows and {$r['files']} files are back. What was here before is saved as {$r['safety']}.")->success()->persistent()->send();
+            Notification::make()->title('Restored.')->body($r['rows'].' '.Str::plural('row', $r['rows'])." and {$r['files']} ".Str::plural('file', $r['files'])." are back. What was here before is saved as {$r['safety']}.")->success()->persistent()->send();
         } catch (Throwable $e) {
             report($e);
             Notification::make()->title('The restore stopped')->body(Backups::plainly($e))->danger()->persistent()->send();
@@ -130,6 +133,7 @@ final class BackupsAdmin extends Page
             'restored' => $restored,
             'keyMissing' => $keyMissing,
             'pro' => app(Pro::class)->active(),
+            'onlyPasskeys' => app(Passkeys::class)->onlyHere(), 'passkeysOn' => Site::wide(),
         ];
     }
 

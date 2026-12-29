@@ -5,7 +5,7 @@ export const LETTER = /[\p{L}\p{N}]/u;
 
 /** The text without white space, and for every letter of it: its text node and place there. */
 export function textOf(prose) {
-    const walk = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('.fw-rx-spot, .fwh-n') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+    const walk = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('.fw-rx-spot, .fwh-n, .fw-embed') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
     let text = '';
     const at = [];
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {

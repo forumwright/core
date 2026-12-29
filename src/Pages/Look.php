@@ -13,6 +13,9 @@ final class Look
     /** Headline faces, bundled at build time like the theme's. */
     public const FACES = ['poster' => "'Big Shoulders Display','Arial Narrow'", 'bold' => "'Bricolage Grotesque'", 'round' => "'Gabarito'", 'book' => "'Source Serif 4',Georgia"];
 
+    /** The site's own background (--fw-bg in app.css). A test compares them. */
+    public const SITE = ['light' => '#f6f7f9', 'dark' => '#0f141c'];
+
     /** @return list<Field> */
     public static function fields(): array
     {
@@ -24,13 +27,14 @@ final class Look
             Field::color('bg', $w('bg')),
             Field::choice('face', $w('face'), ['' => $w('face_site'), 'poster' => $w('face_poster'), 'bold' => $w('face_bold'), 'round' => $w('face_round'), 'book' => $w('face_book')]),
             Field::toggle('over', $w('over')),
+            Field::toggle('bar', $w('bar')),
         ];
     }
 
     /** @return array<string, mixed>|null */
     public static function clean(mixed $v): ?array
     {
-        $l = is_array($v) ? array_filter(Field::cleanAll(self::fields(), $v), fn (mixed $x): bool => $x !== '' && $x !== null && $x !== false) : [];
+        $l = is_array($v) ? array_filter(Field::cleanAll(self::fields(), $v) + ['tune' => Tune::clean($v['tune'] ?? null)], fn (mixed $x): bool => $x !== '' && $x !== null && $x !== false) : [];
 
         return $l === [] ? null : $l;
     }
@@ -92,6 +96,19 @@ final class Look
             $css .= $scheme === null ? '@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){'.$vars($dark).'}}' : '';
         }
 
-        return $css;
+        return $css.Tune::css($look['tune'] ?? null, null, self::grounds($look));
+    }
+
+    /**
+     * What an ordinary block stands on, in light and in dark.
+     *
+     * @param  array<string, mixed>|null  $look
+     * @return array{light: string, dark: string}
+     */
+    public static function grounds(?array $look): array
+    {
+        $bg = $look['tune']['back'] ?? $look['bg'] ?? null;
+
+        return ['light' => $bg ?? self::SITE['light'], 'dark' => $look['tune']['back_dark'] ?? $bg ?? self::SITE['dark']];
     }
 }

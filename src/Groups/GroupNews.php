@@ -20,8 +20,8 @@ final class GroupNews
 {
     public const KIND = 'group';
 
-    /** What happened: people ask to join; you're in; you aren't; you run it now; you were taken out. */
-    public const WHAT = ['ask', 'in', 'no', 'now_owner', 'now_moderator', 'out'];
+    /** What happened: people ask to join; you're in; you aren't; you run it now; you were taken out; somebody you invited came. */
+    public const WHAT = ['ask', 'in', 'no', 'now_owner', 'now_moderator', 'out', 'came'];
 
     public function __construct(private readonly Notifier $notifier, private readonly Live $live) {}
 

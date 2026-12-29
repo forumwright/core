@@ -43,8 +43,11 @@ final class OldLines
     {
         $g = DB::getQueryGrammar();
         [$log, $c] = [$g->wrapTable('audit_log'), $g->wrap(...)];
-        $number = fn (string $key): string => DB::getDriverName() === 'pgsql'
-            ? "({$c('details')}::json->>'{$key}')::bigint" : "cast(json_unquote(json_extract({$c('details')}, '$.{$key}')) as unsigned)";
+        $number = fn (string $key): string => match (DB::getDriverName()) {
+            'pgsql' => "({$c('details')}::json->>'{$key}')::bigint",
+            'sqlite' => "cast(json_extract({$c('details')}, '$.{$key}') as integer)",
+            default => "cast(json_unquote(json_extract({$c('details')}, '$.{$key}')) as unsigned)",
+        };
         $of = fn (string $table, string $column, string $id): string => "(select {$g->wrapTable($table)}.{$c($column)} from {$g->wrapTable($table)} where {$g->wrapTable($table)}.{$c('id')} = {$id})";
         $id = $log.'.'.$c('subject_id');
         $type = $c('subject_type');

@@ -5,6 +5,7 @@ namespace Forumwright\Courses;
 use Closure;
 use Forumwright\Access\AuditLog;
 use Forumwright\Groups\GroupAccess;
+use Forumwright\Groups\JoinGates;
 use Forumwright\Models\Course;
 use Forumwright\Models\Group;
 use Forumwright\Models\User;
@@ -43,6 +44,7 @@ final class CourseRemoval
         private readonly GroupAccess $groups,
         private readonly Reactions $reactions,
         private readonly AuditLog $log,
+        private readonly JoinGates $gates,
     ) {}
 
     /**
@@ -65,8 +67,8 @@ final class CourseRemoval
     public function outlook(Course $course): array
     {
         $has = fn () => $this->db->table('course_enrollments')->where('course_id', $course->id)->whereNull('ended_at');
-        $group = $course->access_group_id === null ? null : $this->db->table('groups')->where('id', $course->access_group_id)->first(['name', 'paid_amount']);
-        $paid = $group !== null && $group->paid_amount !== null;
+        $group = $course->accessGroup()->first();
+        $paid = $group !== null && $this->gates->payers($group)['paying'] > 0;
 
         return [
             'students' => $has()->count(),

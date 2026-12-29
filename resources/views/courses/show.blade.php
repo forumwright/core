@@ -1,6 +1,7 @@
 @php
     $percent = $outline['percent'];
     $lead = $instructors->first();
+    $stranger = app(\Forumwright\Door\Door::class)->outside(); // the community is closed, and this course is sold to people outside: no numbers, no faces
     $nextOpen = $outline['next'];
     $currentModule = $resume?->module_id ?? $nextOpen?->module_id ?? $outline['modules']->first()?->id;
 @endphp
@@ -34,12 +35,15 @@
                 </div>
                 <h1 class="text-[clamp(2rem,4.5vw,2.9rem)] leading-[1.08] font-extrabold tracking-[-.01em] text-white">{{ $course->title }}</h1>
                 @if ($course->pitch)<p class="mt-3.5 max-w-[40rem] text-lg leading-relaxed text-white/85">{{ $course->pitch }}</p>@endif
-                <div class="mt-5 flex flex-wrap items-center gap-3 text-sm text-white/85">
-                    @if ($lead)@include('forumwright::partials.avatar', ['user' => $lead, 'size' => 38])@endif
-                    <span>@if ($lead)<b class="text-white">{{ $lead->display_name }}</b> · @endif{{ trans_choice('forumwright::courses.modules_count', $outline['modules']->count(), ['count' => $outline['modules']->count()]) }} · {{ trans_choice('forumwright::courses.lessons_count', $course->lessons_count, ['count' => $course->lessons_count]) }} · {{ $course->length() }} · {{ trans_choice('forumwright::courses.students_count', $course->students_count, ['count' => number_format($course->students_count)]) }}</span>
+                <div class="mt-5 flex items-center gap-3 text-sm text-white/85">
+                    @if ($lead && ! $stranger)@include('forumwright::partials.avatar', ['user' => $lead, 'size' => 38])@endif
+                    <span class="min-w-0">@if ($lead)<b class="text-white">{{ $lead->display_name }}</b> · @endif{{ trans_choice('forumwright::courses.modules_count', $outline['modules']->count(), ['count' => $outline['modules']->count()]) }} · {{ trans_choice('forumwright::courses.lessons_count', $course->lessons_count, ['count' => $course->lessons_count]) }} · {{ $course->length() }}@unless ($stranger) · {{ trans_choice('forumwright::courses.students_count', $course->students_count, ['count' => number_format($course->students_count)]) }}@endunless</span>
                 </div>
                 <div class="mt-7 flex flex-wrap gap-3">
-                    @if ($access && $resume)
+                    @if ($access && $percent >= 100 && ($first = $outline['modules']->flatMap->lessons->first(fn ($l) => $l->isPublished())))
+                        {{-- Quieter than the others: a certificate they can get beside it comes first. --}}
+                        <a href="{{ $first->url($course) }}" class="inline-flex min-h-[50px] items-center rounded-full border-[1.5px] border-white/40 px-5 font-bold text-white no-underline hover:bg-white/10">{{ __('forumwright::courses.look_again') }}</a>
+                    @elseif ($access && $resume)
                         <a href="{{ $resume->url($course) }}" class="inline-flex min-h-[50px] items-center gap-2.5 rounded-full bg-[#ffc857] px-6 text-base font-extrabold text-[#1a1300] no-underline shadow-[0_12px_28px_-12px_rgba(255,200,87,.9)]">{{ $outline['completed'] > 0 ? __('forumwright::courses.continue', ['lesson' => $resume->title]) : __('forumwright::courses.start') }} <span aria-hidden="true" class="rtl:rotate-180">→</span></a>
                     @elseif ($canEnroll)
                         <form method="POST" action="{{ route('forumwright.courses.enroll', $course->slug) }}">@csrf<button class="inline-flex min-h-[50px] items-center rounded-full bg-[#ffc857] px-6 text-base font-extrabold text-[#1a1300] shadow-[0_12px_28px_-12px_rgba(255,200,87,.9)]">{{ $course->access === 'open' || ! $accessGroup ? __('forumwright::courses.start_free') : __('forumwright::courses.start_with', ['group' => $accessGroup->name]) }}</button></form>
@@ -59,15 +63,17 @@
             </div>
             @if ($access)
                 <div class="flex-none rounded-3xl border border-white/15 bg-white/[.08] p-6 text-center">
-                    @include('forumwright::courses.partials.ring', ['pct' => $percent, 'size' => 160, 'dark' => true, 'sub' => __('forumwright::courses.of_lessons', ['done' => $outline['completed'], 'all' => $outline['required']])])
+                    @include('forumwright::courses.partials.ring', ['pct' => $percent, 'size' => 160, 'dark' => true, 'sub' => trans_choice('forumwright::courses.of_lessons', $outline['required'], ['done' => $outline['completed'], 'all' => $outline['required']])])
                     @php $soon = collect($outline['state'])->filter(fn ($s) => ! $s['open'] && $s['opens_at'])->sortBy(fn ($s) => $s['opens_at'])->first(); @endphp
-                    @if ($percent >= 100)
+                    @if ($percent >= 100 || $enrollment?->completed_at)
                         <p class="mt-3 text-sm font-bold text-[#5be3a0]">{{ __('forumwright::courses.finished') }}</p>
                     @elseif ($soon)
                         <p class="mt-3 text-[13px] text-white/80">{!! __('forumwright::courses.next_opens', ['when' => '<b class="text-[#ffc857]">'.e($soon['opens_at']->diffForHumans()).'</b>']) !!}</p>
                     @endif
                     <x-forumwright::slot name="course.finished" :course="$course" />
                 </div>
+            @elseif (! $removed)
+                <x-forumwright::slot name="course.band" :course="$course" :viewer="$viewer" />
             @endif
         </div>
     </section>

@@ -6,7 +6,6 @@ use Forumwright\Members\Pictures;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Pictures in messages: decoded and re-encoded (EXIF and location dropped, at most 1600 px), stored on the
@@ -19,17 +18,7 @@ final class Attachments
     /** @return array{path: string, width: int, height: int} */
     public function store(int $conversationId, UploadedFile $file): array
     {
-        $raw = (string) file_get_contents($file->getRealPath());
-        $info = @getimagesizefromstring($raw);
-        if (! function_exists('imagecreatefromstring') || $info === false
-            || ! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_GIF, IMAGETYPE_WEBP], true)
-            || $info[0] * $info[1] > 40_000_000) {
-            throw ValidationException::withMessages(['picture' => __('forumwright::messages.picture_invalid')]);
-        }
-        $src = @imagecreatefromstring($raw);
-        if ($src === false) {
-            throw ValidationException::withMessages(['picture' => __('forumwright::messages.picture_invalid')]);
-        }
+        $src = Pictures::read($file->getRealPath(), 'picture');
         $w = imagesx($src);
         $h = imagesy($src);
         $scale = min(1, self::MAX_SIDE / max($w, $h));

@@ -39,6 +39,7 @@
                                 @if ($item['title'])<p class="mt-1 font-bold text-fw-text">@if ($item['url'])<a href="{{ $item['url'] }}" class="text-fw-text">{{ $item['title'] }}</a>@else{{ $item['title'] }}@endif</p>@endif
                                 @if ($item['excerpt'])<p class="mt-1 whitespace-pre-line break-words text-fw-text">{{ $item['excerpt'] }}</p>@endif
                             @endif
+                            @if (! empty($item['answers']))<div class="mt-3">@include('forumwright::joining.answers', ['answers' => $item['answers']])</div>@elseif (! empty($item['spared']))<p class="mt-2 text-fw-muted">{{ __('forumwright::joining.not_asked_'.$item['spared']) }}</p>@endif
                             @if (! empty($item['notes']))<p class="mt-2 text-sm text-fw-muted">{{ __('forumwright::moderation.reporters_said') }} “{{ implode('” · “', $item['notes']) }}”</p>@endif
                             @if (! empty($item['reporters']))<p class="mt-1 text-xs text-fw-muted">{{ __('forumwright::moderation.reported_by', ['names' => implode(', ', $item['reporters'])]) }}</p>@endif
                         </div>
@@ -47,15 +48,15 @@
                         @csrf
                         <input type="hidden" name="type" value="{{ $item['type'] }}"><input type="hidden" name="id" value="{{ $item['id'] }}">
                         <label class="sr-only" for="why-{{ $item['type'] }}-{{ $item['id'] }}">{{ __('forumwright::moderation.reason') }}</label>
-                        <select id="why-{{ $item['type'] }}-{{ $item['id'] }}" name="reason" class="fw-input">
+                        <select id="why-{{ $item['type'] }}-{{ $item['id'] }}" name="reason" class="fw-input">@if ($item['type'] === 'member')<option value="">{{ __('forumwright::moderation.no_reason') }}</option>@endif
                             @foreach (\Forumwright\Moderation\ModQueue::REASONS as $r)<option value="{{ $r }}" @selected($item['kind'] === 'report' && array_key_first($item['reasons']) === $r)>{{ __('forumwright::moderation.reason_'.$r) }}</option>@endforeach
                         </select>
                         <label class="sr-only" for="note-{{ $item['type'] }}-{{ $item['id'] }}">{{ __('forumwright::moderation.note') }}</label>
                         <input id="note-{{ $item['type'] }}-{{ $item['id'] }}" name="note" maxlength="500" placeholder="{{ __('forumwright::moderation.note_placeholder') }}" class="fw-input min-w-0">
                         <div class="flex flex-wrap gap-2 sm:col-span-2">
-                            <button name="action" value="keep" class="fw-btn fw-btn-ghost">{{ __('forumwright::moderation.action_keep_'.$item['type']) }}</button>
+                            <button name="action" value="keep" class="fw-btn {{ $item['type'] === 'member' ? 'fw-btn-primary' : 'fw-btn-ghost' }}">{{ __('forumwright::moderation.action_keep_'.$item['type']) }}</button>
                             @if ($item['type'] !== 'profile')
-                                <button name="action" value="remove" class="fw-btn bg-fw-danger font-bold text-fw-on-danger hover:opacity-90">{{ __('forumwright::moderation.action_remove_'.$item['type']) }}</button>
+                                <button name="action" value="remove" class="fw-btn {{ $item['type'] === 'member' ? 'fw-btn-ghost text-fw-danger' : 'bg-fw-danger font-bold text-fw-on-danger hover:opacity-90' }}">{{ __('forumwright::moderation.action_remove_'.$item['type']) }}</button>
                             @endif
                             @if (in_array($item['type'], ['post', 'reply'], true))
                                 <button name="action" value="spam" class="fw-btn fw-btn-ghost text-fw-danger">{{ __('forumwright::moderation.action_spam') }}</button>
@@ -75,8 +76,8 @@
                 @forelse ($history as $h)
                     <li class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 py-3 text-sm">
                         <strong class="text-fw-text">{{ $h->actor?->display_name ?? __('forumwright::moderation.automatic') }}</strong>
-                        <span class="text-fw-text">{{ __('forumwright::moderation.history_'.substr($h->action, 4), ['type' => __('forumwright::moderation.type_'.$h->subject_type)]) }}</span>
-                        @if (! empty($h->details['reason']))<span class="rounded-full bg-fw-bg px-2 py-0.5 font-semibold text-fw-muted">{{ __('forumwright::moderation.reason_'.$h->details['reason']) }}</span>@endif
+                        <span class="text-fw-text">{{ __('forumwright::moderation.history_'.($h->subject_type !== 'member' ? substr($h->action, 4) : ($h->action === 'mod.keep' ? 'let_in' : 'turned_away')), ['type' => __('forumwright::moderation.type_'.$h->subject_type)]) }}</span>
+                        @if (! empty($h->details['reason']) && $h->action !== 'mod.keep')<span class="rounded-full bg-fw-bg px-2 py-0.5 font-semibold text-fw-muted">{{ __('forumwright::moderation.reason_'.$h->details['reason']) }}</span>@endif
                         @if (! empty($h->details['note']))<span class="text-fw-muted">“{{ $h->details['note'] }}”</span>@endif
                         <span class="ms-auto text-fw-muted">{{ \Illuminate\Support\Carbon::parse($h->created_at)->diffForHumans() }}</span>
                     </li>

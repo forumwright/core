@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /** "Your community has moved here": a link to set a password (passwords can't move between platforms). */
-final class ImportInvite extends Mailable
+final class ImportInvite extends Mailable implements AboutYou
 {
     use Queueable;
 
@@ -23,14 +23,16 @@ final class ImportInvite extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'forumwright::mail.import-invite', with: [
-            'name' => NewMessageNotice::plain($this->recipient->display_name), 'site' => $this->site(), 'url' => $this->url,
-            'handle' => $this->recipient->handle, 'email' => $this->recipient->email,
-        ]);
+        return Frame::account()->heading((string) __('forumwright::members.invite_mail_title', ['site' => $this->site()]))
+            ->preview((string) __('forumwright::mail.your_account_came'))
+            ->text((string) __('forumwright::members.invite_mail_body', ['name' => $this->recipient->display_name, 'site' => $this->site()]))
+            ->facts([[(string) __('forumwright::mail.your_handle'), '@'.$this->recipient->handle], [(string) __('forumwright::mail.your_email'), $this->recipient->email]])
+            ->button((string) __('forumwright::members.invite_mail_button'), $this->url)
+            ->small((string) __('forumwright::members.invite_mail_not_you'))->content();
     }
 
     private function site(): string
     {
-        return NewMessageNotice::plain((string) app(Settings::class)->get('site.name', config('app.name')));
+        return (string) app(Settings::class)->get('site.name', config('app.name'));
     }
 }

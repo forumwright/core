@@ -22,6 +22,9 @@ final class SpamGuard
 
     public const NEW_MEMBER_LINKS = 3;
 
+    /** Days somebody is new when they change something. Level 2 is given by hand, so most who've been here for years are below it. */
+    public const NEW_FOR = 30;
+
     /** A moderator removed this as spam: remember its domains and its words. */
     public function learn(?User $moderator, Post|Reply $subject): void
     {
@@ -63,6 +66,39 @@ final class SpamGuard
         return $author->trust_level < self::TRUSTED_LEVEL || $author->created_at === null || $author->created_at->gt(now()->subDay());
     }
 
+    /**
+     * The same for a change to something that's public already, and only for what the change brings: whoever corrects a comma
+     * in a post with links that was let in is left alone. And so is whoever has been here for a while and adds a link to their
+     * list: for them only what's known as spam counts.
+     */
+    public function changeReason(User $author, string $was, string $is, ?string $titleWas = null, ?string $titleIs = null): ?string
+    {
+        if (! self::checks($author)) {
+            return null;
+        }
+        $domains = array_values(array_diff(self::domains($is), self::domains($was)));
+        if ($domains !== [] && DB::table('spam_signals')->where('kind', 'domain')->whereIn('value', $domains)->exists()) {
+            return 'learned_domain';
+        }
+        $text = self::fingerprint($is, $titleIs);
+        if ($text === self::fingerprint($was, $titleWas)) {
+            $text = null;
+        }
+        if ($text !== null && DB::table('spam_signals')->where('kind', 'text')->where('value', $text)->exists()) {
+            return 'learned_text';
+        }
+        if ($author->created_at?->lt(now()->subDays(self::NEW_FOR))) {
+            return null;
+        }
+        [$links, $more] = [LinkPreviews::urls($is), count(self::extraLinks($is))];
+        $new = array_diff($links, LinkPreviews::urls($was)) !== [] || $more > count(self::extraLinks($was));
+        if ($new && count($links) + $more >= self::NEW_MEMBER_LINKS) {
+            return 'many_links';
+        }
+
+        return $text !== null && $this->repeats($author, $text, 2) ? 'repeated' : null; // not saved yet: two others are enough
+    }
+
     /** @return list<string> the outside link domains in a body, without "www." */
     public static function domains(string $html): array
     {
@@ -98,13 +134,13 @@ final class SpamGuard
         return array_slice($m[0], LinkPreviews::LINKS_PER_BODY);
     }
 
-    private function repeats(User $author, string $text): bool
+    private function repeats(User $author, string $text, int $times = 3): bool
     {
         $recent = DB::table('posts')->where('user_id', $author->id)->where('created_at', '>=', now()->subHour())->orderByDesc('id')->limit(5)->get(['title', 'body'])
             ->concat(DB::table('replies')->where('user_id', $author->id)->where('created_at', '>=', now()->subHour())->orderByDesc('id')->limit(5)->get(['body']));
         $same = $recent->filter(fn ($r) => self::fingerprint((string) $r->body, $r->title ?? null) === $text)->count();
 
-        return $same >= 3; // this one (already saved) and two more in the hour
+        return $same >= $times; // this one (already saved) and two more in the hour
     }
 
     private function signal(string $kind, string $value, ?User $moderator): void

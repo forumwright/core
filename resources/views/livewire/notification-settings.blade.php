@@ -21,16 +21,17 @@
             <span>{{ __('forumwright::notifications.col_type') }}</span><span class="text-center">{{ __('forumwright::notifications.col_site') }}</span><span class="text-center">{{ __('forumwright::notifications.col_email') }}</span>@if ($push)<span class="text-center">{{ __('forumwright::notifications.col_push') }}</span>@endif
         </div>
         <ul class="divide-y divide-fw-line">
-            @foreach ($types as $type)
+            @foreach ($types as $type => $row)
                 <li class="grid {{ $grid }} items-center gap-x-2 px-5 py-4" wire:key="t-{{ $type }}">
                     <div class="min-w-0">
-                        <p class="font-semibold text-fw-text">{{ __('forumwright::notifications.type_'.$type) }}</p>
-                        <p class="text-sm text-fw-muted">{{ __('forumwright::notifications.type_'.$type.'_help') }}</p>
+                        <p class="font-semibold text-fw-text">{{ $row['label'] }}</p>
+                        @if ($row['help'] !== '')<p class="text-sm text-fw-muted">{{ $row['help'] }}</p>@endif
+                        @if ($row['soon'])<p class="text-xs text-fw-muted">{{ __('forumwright::notifications.type_soon') }}</p>@endif
                     </div>
                     @foreach ($cols as $col)
                         <label class="fw-switch justify-self-center">
                             <input type="checkbox" role="switch" wire:model.live="prefs.{{ $type }}.{{ $col }}" @disabled($col === 'email' && $timing === 'off')
-                                   aria-label="{{ __('forumwright::notifications.type_'.$type) }}: {{ __('forumwright::notifications.col_'.$col) }}">
+                                   aria-label="{{ $row['label'] }}: {{ __('forumwright::notifications.col_'.$col) }}">
                             <span aria-hidden="true"></span>
                         </label>
                     @endforeach

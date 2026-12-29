@@ -144,7 +144,8 @@ final class House
             'gr3' => '#414a6b', 'rd' => '#151b30', 'fw' => '#4a4a62', 'sun' => '#ffeec2', 'spill' => 'rgba(255,205,110,.36)', 'dash' => '#97a3c9', 'star' => '1', 'cloud' => '0',
         ]);
 
-        return ".fwh{{$day}overflow:visible;font-family:system-ui,sans-serif}:root[data-theme=dark] .fwh{{$night}}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .fwh{{$night}}}"
+        // A layer of its own: without it, Chrome on Android put a pink strip over the band above the house, or a piece of the page (2026-12-25).
+        return ".fwh{{$day}overflow:visible;will-change:transform;font-family:system-ui,sans-serif}:root[data-theme=dark] .fwh{{$night}}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .fwh{{$night}}}"
             .'[dir=rtl] .fwh{transform:scaleX(-1)}[dir=rtl] .fwh .k{transform:scaleX(-1);transform-box:fill-box;transform-origin:center}';
     }
 

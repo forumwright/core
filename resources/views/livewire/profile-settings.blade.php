@@ -11,7 +11,7 @@
                 @endif
                 <div class="min-w-0">
                     <label for="avatar" class="fw-btn fw-btn-ghost">{{ __('forumwright::members.choose_avatar') }}</label>
-                    <input id="avatar" type="file" wire:model="avatar" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only">
+                    <input id="avatar" type="file" wire:model="avatar" data-fw-smaller="{{ (int) config('forumwright.avatar_max_kb', 4096) }}" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only">
                     @if ($user->avatar_path)
                         <button type="button" wire:click="removeAvatar" class="fw-btn fw-btn-quiet">{{ __('forumwright::members.remove_avatar') }}</button>
                     @endif
@@ -62,7 +62,7 @@
             </div>
             <div class="mt-2.5 flex flex-wrap items-center gap-2">
                 <label for="banner" class="fw-btn fw-btn-ghost">{{ $bannerSrc ? __('forumwright::members.banner_change') : __('forumwright::members.banner_choose') }}</label>
-                <input id="banner" type="file" wire:model="banner" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only">
+                <input id="banner" type="file" wire:model="banner" data-fw-smaller="{{ (int) config('forumwright.banner_max_kb', 8192) }}" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only">
                 @if ($user->banner_path || $banner)
                     <button type="button" wire:click="removeBanner" class="fw-btn fw-btn-quiet">{{ __('forumwright::members.banner_remove') }}</button>
                 @endif
@@ -159,7 +159,10 @@
                     <div class="mt-4 rounded-xl bg-fw-bg p-3.5 text-sm text-fw-text">
                         @if ($there->note)<p class="break-words"><b>{{ __('forumwright::members.bluesky_says') }}</b> {{ $there->note }}</p>@else<p>{{ $there->gave_up ? __('forumwright::members.bluesky_no_reason') : __('forumwright::members.bluesky_wants') }}</p>@endif
                         @if ($there->gave_up)<p class="mt-2 text-fw-muted">{{ __('forumwright::members.bluesky_gave_up', ['count' => \Forumwright\Federation\BlueskyStatus::MAX_TRIES]) }}</p>@endif
-                        @if ($there->again)<p class="mt-2 text-fw-muted">{{ __('forumwright::members.bluesky_again', ['date' => $there->again->isFuture() ? \Forumwright\Members\Zones::reader($there->again)->isoFormat('LL') : now()->isoFormat('LL')]) }}</p>@endif
+                        @if ($there->again)
+                            @php $again = \Forumwright\Members\Zones::reader($there->again); $day = $again->isToday() ? 'today' : ($again->isTomorrow() ? 'tomorrow' : null); @endphp
+                            <p class="mt-2 text-fw-muted">{{ $day !== null ? __('forumwright::members.bluesky_again_'.$day, ['time' => $again->isoFormat('LT')]) : __('forumwright::members.bluesky_again', ['date' => ($again->isFuture() ? $again : now())->isoFormat('LL')]) }}</p>
+                        @endif
                     </div>
                 @elseif ($there && $there->posts->isNotEmpty())
                     <h3 class="mt-5 font-bold text-fw-text">{{ __('forumwright::members.bluesky_latest') }} <span class="text-sm font-normal text-fw-muted">{{ trans_choice('forumwright::members.bluesky_followers', $there->followers, ['count' => number_format($there->followers)]) }}</span></h3>

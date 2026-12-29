@@ -2,6 +2,7 @@
 
 namespace Forumwright\Access;
 
+use Forumwright\Door\Door;
 use Forumwright\Models\Role;
 use Forumwright\Models\User;
 use Illuminate\Database\ConnectionInterface;
@@ -43,6 +44,9 @@ final class AccessResolver
         }
         if ($user !== null && ($user->suspended_at !== null || $user->anonymized_at !== null)) {
             return new Decision(false, __('forumwright::access.reason_suspended'));
+        }
+        if ($user === null && app(Door::class)->keepsGuestsOut()) { // whatever the role for guests says: it counts again when the community opens
+            return new Decision(false, __('forumwright::access.reason_closed'));
         }
         $roles = $this->rolesFor($user);
         $label = $this->registry->get($permission)['label'];
@@ -292,7 +296,14 @@ final class AccessResolver
         return $this->roles ??= Role::query()->orderBy('position')->orderBy('id')->get();
     }
 
-    /** After roles or rules change (admin edits, tests). */
+    /** After roles or rules were changed: read them again, and tell what keeps an answer of theirs. */
+    public function changed(): void
+    {
+        $this->flush();
+        event(new RulesChanged);
+    }
+
+    /** Read them again when they're asked for next (a new piece of work in the same process, tests). */
     public function flush(): void
     {
         $this->roles = null;

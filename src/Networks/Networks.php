@@ -3,10 +3,12 @@
 namespace Forumwright\Networks;
 
 use Closure;
+use Forumwright\Door\Door;
 use Forumwright\Federation\Bluesky;
 use Forumwright\Federation\BlueskyStatus;
 use Forumwright\Federation\Fed;
 use Forumwright\Federation\Likes;
+use Forumwright\Federation\SentNotes;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Models\Post;
@@ -87,6 +89,9 @@ final class Networks
 
     public function posted(Post|Reply $s): void
     {
+        if ($this->app->make(Door::class)->closed()) {
+            return; // written for the people inside: it doesn't wait for the day the community opens either
+        }
         $this->each(fn (Outlet $o) => $o->posted($s));
     }
 
@@ -157,6 +162,23 @@ final class Networks
         }
 
         return $n;
+    }
+
+    /**
+     * Copies of ours that are there now, on every network together, and the names of those they're on.
+     *
+     * @return array{n: int, on: list<string>}
+     */
+    public function copies(): array
+    {
+        $n = $this->out(new \DateTimeImmutable('@0'));
+        if ($this->app->make(Fed::class)->enabled()) { // while it's off nothing can be taken back either
+            $n['fediverse'] = $this->app->make(SentNotes::class)->count();
+            $n['bluesky'] = DB::table('fed_bluesky_posts')->where('own', true)->count() + DB::table('fed_bluesky_answers')->whereNull('taken_at')->count();
+        }
+        $n = array_filter($n);
+
+        return ['n' => array_sum($n), 'on' => array_map(fn (string $k): string => $k === 'fediverse' ? 'Mastodon' : self::name($k), self::sorted(array_keys($n)))];
     }
 
     // --- where a post would go ---------------------------------------------------------------------------------

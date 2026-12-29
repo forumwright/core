@@ -3,6 +3,7 @@
 namespace Forumwright\Http\Middleware;
 
 use Closure;
+use Forumwright\Door\Nowhere;
 use Forumwright\Pages\Pages;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FindPage
 {
-    public function __construct(private readonly Pages $pages) {}
+    public function __construct(private readonly Pages $pages, private readonly Nowhere $nowhere) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -22,9 +23,11 @@ final class FindPage
         if (isset($index['old'][$slug]) && ! isset($index['map'][$slug])) {
             $now = array_search($index['old'][$slug], $index['map'], true);
 
-            return $now === false ? abort(404) : redirect('/'.$now, 301);
+            return $now === false ? $this->nowhere->handle($request) : redirect('/'.$now, 301);
         }
-        abort_unless(isset($index['map'][$slug]), 404);
+        if (! isset($index['map'][$slug])) {
+            $this->nowhere->handle($request); // not found, or an address that only takes a form
+        }
 
         return $next($request);
     }

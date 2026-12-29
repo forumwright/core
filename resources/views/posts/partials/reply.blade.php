@@ -34,8 +34,7 @@
         @elseif (request('edit') === 'r'.$reply->id && $viewer && (($canEditOwn && $reply->user_id === $viewer->id && ! $post->locked_at) || $canModerate))
             @include('forumwright::posts.partials.edit-form', ['reply' => $reply])
         @else
-            <div class="fw-prose mt-1 leading-relaxed text-fw-text" data-fw-words="reply-{{ $reply->id }}">{{ \Forumwright\Content\RichText::render($reply->body) }}</div>
-            @include('forumwright::links.card', ['body' => $reply->body])
+            <div class="fw-prose mt-1 leading-relaxed text-fw-text" data-fw-words="reply-{{ $reply->id }}">{{ app(\Forumwright\Embeds\Embeds::class)->body($reply->body, by: $reply) }}</div>
             @if ($reply->editedThere())<p class="mt-1.5 text-sm text-fw-muted">{{ __('forumwright::networks.edited_there', ['when' => $reply->edited_at->diffForHumans()]) }}</p>
             @elseif ($rowSent = $outside['sent'][$reply->id] ?? [])<p class="mt-1.5 text-sm text-fw-muted">{{ $post->via !== null && $rowSent === [$post->via] ? __('forumwright::networks.sent_to_thread', ['network' => \Forumwright\Networks\Networks::name($post->via)]) : __('forumwright::networks.also_sent', ['networks' => \Forumwright\Networks\Networks::sentence($rowSent)]) }}</p>@endif
         @endif

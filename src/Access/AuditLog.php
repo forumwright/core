@@ -22,7 +22,7 @@ final class AuditLog
         'places' => ['tag', 'group', 'course'],
         'kb' => ['kb'],
         'money' => ['payments', 'purchase', 'product', 'code'],
-        'settings' => ['mail', 'backup', 'import', 'search', 'helper', 'extension', 'page'],
+        'settings' => ['mail', 'backup', 'import', 'search', 'helper', 'extension', 'page', 'menu', 'embeds', 'calls', 'door', 'joining', 'passkeys'],
     ];
 
     public const OTHER = 'other';
@@ -33,6 +33,11 @@ final class AuditLog
     public function __construct(private readonly ConnectionInterface $db) {}
 
     /**
+     * An extension starts its actions with a word of its own ("acme_polls.poll_closed"), never with one from AREAS: "mod."
+     * would keep its "reason". It names its own kinds of subject the same way ("acme_poll"): "post", "group" and the other
+     * words below are looked up in core's tables. When a member is erased, only the top level of $details is looked
+     * through for what staff wrote (WORDS), so nothing like that goes deeper.
+     *
      * @param  array<string, mixed>  $details  never a secret, a key or someone's address
      * @param  int|null  $about  the member it's about; found from the subject when left out, so pass it when that's gone
      */
@@ -99,6 +104,7 @@ final class AuditLog
             'post' => isset($details['reply']) ? ['replies', 'user_id', $details['reply']] : ['posts', 'user_id', $id],
             'reply' => ['replies', 'user_id', $id],
             'message' => ['messages', 'user_id', $id],
+            'invite' => ['group_invites', 'invited_by', $id],
             'report' => ['reports', 'subject_user_id', $id],
             'course' => [null, null, $details['user'] ?? null],
             'group' => [null, null, $details['member'] ?? null],

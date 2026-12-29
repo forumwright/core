@@ -41,9 +41,8 @@ return [
                 'scheme' => env('REVERB_SCHEME', 'https'),
                 'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
             ],
-            'client_options' => [
-                // Guzzle client options: https://docs.guzzlephp.org/en/stable/request-options.html
-            ],
+            // A call's nudge goes out inside its own request: a socket server that doesn't answer mustn't hold that up.
+            'client_options' => ['timeout' => 2, 'connect_timeout' => 1],
         ],
 
         'pusher' => [

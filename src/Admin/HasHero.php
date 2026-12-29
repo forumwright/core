@@ -2,27 +2,36 @@
 
 namespace Forumwright\Admin;
 
-use Filament\Schemas\Components\Html;
-use Filament\Schemas\Schema;
+use Filament\Actions\Action;
+use Filament\Support\Components\Attributes\Unexposed;
 
-/** The hero on a resource's list page. Its button opens one of the page's own actions, with the action's own checks. */
+/**
+ * The band at the top of an admin page, a page with a view of its own as well as a resource's list. Say what stands in it, and it's
+ * drawn before everything else, each time the page is, so it counts what an action on the page has just changed:
+ *
+ *     use HasHero;
+ *
+ *     protected function hero(): Hero
+ *     {
+ *         return new Hero(area: 'content', icon: Icons::svg('book', 28), title: 'Recipes your members share', line: 'Twelve on a page.');
+ *     }
+ *
+ * A page that needs more in it than one button puts <x-forumwright::admin.hero> first in its own view instead.
+ */
 trait HasHero
 {
     abstract protected function hero(): Hero;
 
-    /** The name of the action its button opens ("create" for createAction()). */
+    /** The name of the action its button opens ("create" for createAction()), with the action's own checks. */
     protected function heroButton(): ?string
     {
         return null;
     }
 
-    public function content(Schema $schema): Schema
+    /** @return array{hero: Hero, action: ?Action} for Bands, which draws it */
+    #[Unexposed]
+    public function band(): array
     {
-        $list = parent::content($schema)->getComponents(withHidden: true);
-
-        // Made when it's drawn, so it counts what an action on this page has just changed.
-        return $schema->components([Html::make(fn (): string => view('forumwright::admin.list-hero', [
-            'hero' => $this->hero(), 'action' => $this->heroButton() === null ? null : $this->getAction($this->heroButton()),
-        ])->render()), ...$list]);
+        return ['hero' => $this->hero(), 'action' => $this->heroButton() === null ? null : $this->getAction($this->heroButton())];
     }
 }

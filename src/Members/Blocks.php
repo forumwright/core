@@ -19,6 +19,7 @@ final class Blocks
         $this->follows->unfollow($blocker, $blocked);
         $this->follows->unfollow($blocked, $blocker);
         app(Connections::class)->cut($blocker, $blocked);
+        event(new Blocked((int) $blocker->id, (int) $blocked->id));
     }
 
     public function unblock(User $blocker, User $blocked): void

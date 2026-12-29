@@ -40,12 +40,12 @@ trait MakesNewKeys
             return;
         }
         try {
-            $reads = filled($me->getAppAuthenticationSecret());
+            $reads = filled($me->getAppAuthenticationSecret()) || $me->getAppAuthenticationRecoveryCodes() !== null; // with only passkeys, the codes tell
         } catch (DecryptException) {
             $reads = false;
         }
         if (! $reads) { // a wrong key in .env right now is likelier than a lost one
-            Notification::make()->title('Nothing was changed')->body('Your own authenticator app can’t be checked with this site’s APP_KEY either, so the key in the .env file may be the wrong one. Look at that first.')->danger()->persistent()->send();
+            Notification::make()->title('Nothing was changed')->body('Your own authenticator app or recovery codes can’t be checked with this site’s APP_KEY either, so the key in the .env file may be the wrong one. Look at that first.')->danger()->persistent()->send();
 
             return;
         }

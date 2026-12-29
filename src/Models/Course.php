@@ -69,13 +69,13 @@ final class Course extends Model
         return $course;
     }
 
-    protected $attributes = ['color' => '#2b59c3', 'status' => 'draft', 'access' => 'open', 'lessons_count' => 0, 'minutes_total' => 0, 'students_count' => 0];
+    protected $attributes = ['color' => '#2b59c3', 'status' => 'draft', 'access' => 'open', 'lessons_count' => 0, 'minutes_total' => 0, 'students_count' => 0, 'open_when_closed' => false];
 
     protected $fillable = ['title', 'slug', 'pitch', 'description', 'outcomes', 'color', 'status', 'access', 'access_group_id', 'price_amount', 'price_currency', 'created_by'];
 
     protected function casts(): array
     {
-        return ['outcomes' => 'array', 'published_at' => 'datetime', 'lessons_count' => 'integer', 'minutes_total' => 'integer', 'students_count' => 'integer'];
+        return ['outcomes' => 'array', 'published_at' => 'datetime', 'lessons_count' => 'integer', 'minutes_total' => 'integer', 'students_count' => 'integer', 'open_when_closed' => 'boolean'];
     }
 
     public function getRouteKeyName(): string

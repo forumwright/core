@@ -63,3 +63,9 @@ listed with its license in `public/build/licenses.md`. The build writes that fil
 ## Composer packages
 
 Laravel, Livewire, Filament, Laravel Reverb and the rest come with their own license files in `vendor/`.
+
+Signing in with passkeys uses **webauthn-lib** by Florent Morselli and contributors (web-auth/webauthn-lib 5.3.19, MIT) and
+what it needs, all under the MIT License: web-auth/cose-lib, spomky-labs/cbor-php, spomky-labs/aes-key-wrap,
+symfony/serializer, symfony/property-access, symfony/property-info, symfony/type-info, symfony/polyfill-php81,
+phpdocumentor/reflection-docblock, phpdocumentor/reflection-common, phpdocumentor/type-resolver, phpstan/phpdoc-parser,
+doctrine/deprecations and webmozart/assert.

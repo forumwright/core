@@ -1,0 +1,43 @@
+<?php
+
+return [
+    'live' => '{1} :count reply in the last hour|[2,*] :count replies in the last hour',
+    'answer' => ':name’s answer:',
+    'the_answer' => 'The answer:',
+    'replied_in' => 'replied in “:title”',
+    'group' => 'Group',
+    'private_group' => 'Private group',
+    'week' => '{0} quiet this week|{1} 1 post this week|[2,*] :count posts this week',
+    'see_group' => 'See the group',
+    'course' => 'Course',
+    'course_by' => 'Course by :name',
+    'modules' => '{1} :count module|[2,*] :count modules',
+    'lessons' => '{1} :count lesson|[2,*] :count lessons',
+    'length' => ':hours h :minutes min',
+    'length_short' => ':minutes min',
+    'finished' => 'You’ve finished :done of :all',
+    'finished_all' => 'You’ve finished it',
+    'minutes' => '{1} About a minute|[2,*] About :count minutes',
+    'updated' => 'Updated :when',
+    'followers' => '{0} No followers yet|{1} :count follower|[2,*] :count followers',
+    'see_profile' => 'See profile',
+    'numbers_from' => 'Numbers from :when',
+    'open_page' => 'Open the page',
+    // For moderators, in a post's menu.
+    'never' => 'Never show cards from :site',
+    'never_confirm' => 'Links to this site stay links from now on, in every post. An admin can change that in Site settings.',
+    'never_do' => 'Never',
+    'never_ok' => 'No more cards',
+    'never_done' => 'Links to :site stay links from now on.',
+    // While somebody writes.
+    'writing' => [
+        'looking' => 'Looking at :site…',
+        'none' => 'This page has nothing to show, so it stays a link.',
+        'tools' => 'This link',
+        'large' => 'Large',
+        'small' => 'Small',
+        'link' => 'Just a link',
+        'out' => 'Take out',
+        'show' => 'Show the page',
+    ],
+];

@@ -1,6 +1,6 @@
 <div class="relative">
     <details x-data x-on:click.outside="$el.removeAttribute('open')">
-        <summary class="fw-btn fw-btn-ghost list-none" aria-label="{{ __('forumwright::members.more') }}">···</summary>
+        <summary class="fw-btn fw-btn-ghost list-none" aria-label="{{ __('forumwright::members.more') }}"><x-fw::icon name="more" :size="20" class="inline-block align-middle" /></summary>
         <div class="fw-card absolute end-0 z-30 mt-2 flex w-56 flex-col p-1.5 shadow-xl">
             <button type="button" x-on:click="navigator.clipboard?.writeText(location.href)" class="rounded-lg px-3 py-2.5 text-start font-semibold text-fw-text hover:bg-fw-bg">{{ __('forumwright::members.copy_link') }}</button>
             <button type="button" wire:click="$set('reporting', true)" class="rounded-lg px-3 py-2.5 text-start font-semibold text-fw-text hover:bg-fw-bg">{{ __('forumwright::members.report_profile') }}</button>

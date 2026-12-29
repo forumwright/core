@@ -16,6 +16,7 @@
                 <x-filament::button type="submit">Save</x-filament::button>
                 @if ($hasIcon)<x-filament::button color="gray" wire:click="resetIcon" type="button">Use the Forumwright icon</x-filament::button>@endif
             </div>
+            <livewire:forumwright.admin.share-picture :show="true" />
         </form>
         {{-- The real site, with the unsaved draft: reloads as you change things. --}}
         <div class="fwa-sticky" x-data x-on:fw-theme-preview.window="$refs.frame.contentWindow.location.reload()">

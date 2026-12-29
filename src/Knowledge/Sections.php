@@ -8,6 +8,7 @@ use Forumwright\Access\PlaceLevels;
 use Forumwright\Access\StaffOnly;
 use Forumwright\Models\KbArticle;
 use Forumwright\Models\KbSection;
+use Forumwright\Models\Tag;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,6 +26,11 @@ final class Sections
     /** Dark enough for white on every one of them. */
     public const COLORS = ['#2b59c3', '#0e7490', '#b45309', '#15703c', '#6d3fc0', '#475569', '#be3a6b', '#a8324a'];
 
+    /** Words that lift a section that comes last in search: so many, and so long. */
+    public const WORDS = 40;
+
+    public const WORD = 60;
+
     /** Setting: who has something to read here (one of PlaceLevels::LEVELS, or '' for nobody yet). */
     public const READERS = 'kb.readers';
 
@@ -37,27 +43,35 @@ final class Sections
         private readonly Settings $settings,
     ) {}
 
-    /** @param array{name: string, description?: string|null, icon?: string, color?: string, parent_id?: int|null, level?: string} $data */
+    /**
+     * What isn't in $data about search stays as it was.
+     *
+     * @param  array{name: string, description?: string|null, icon?: string, color?: string, parent_id?: int|null, level?: string, comes_last?: bool, lift_words?: list<string>, counts_in?: list<int>}  $data
+     */
     public function save(User $by, ?KbSection $section, array $data): KbSection
     {
         $this->mayManage($by);
         $name = trim(mb_substr($data['name'], 0, 80));
         $parent = ($data['parent_id'] ?? null) === null ? null : $this->articles->sections()->get((int) $data['parent_id']);
+        $words = isset($data['lift_words']) ? self::words($data['lift_words']) : null;
         $errors = array_filter([
             'name' => $name === '' ? 'Give the section a name.' : null,
             'parent_id' => $parent !== null && ($parent->parent_id !== null || $parent->id === $section?->id || ($section !== null && $this->articles->sections()->contains('parent_id', $section->id)))
                 ? 'Sections go one level deep: pick a section that isn’t inside another, and has none of this one’s own.' : null,
+            'lift_words' => $words === null ? null : self::wrong($words),
         ]);
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
         $new = $section === null;
         $section ??= new KbSection(['slug' => $this->address($name), 'position' => min(65535, (int) KbSection::query()->max('position') + 1)]);
-        $this->db->transaction(function () use ($section, $name, $data, $parent) {
+        $this->db->transaction(function () use ($section, $name, $data, $parent, $words) {
             $section->fill([
                 'name' => $name, 'description' => trim(mb_substr((string) ($data['description'] ?? ''), 0, 200)) ?: null, 'parent_id' => $parent?->id,
                 'icon' => in_array($data['icon'] ?? '', self::ICONS, true) ? $data['icon'] : 'book',
                 'color' => in_array($data['color'] ?? '', self::COLORS, true) ? $data['color'] : self::COLORS[0],
+                'comes_last' => (bool) ($data['comes_last'] ?? $section->comes_last), 'lift_words' => $words ?? $section->lift_words,
+                'counts_in' => isset($data['counts_in']) ? Tag::query()->whereIn('id', $data['counts_in'])->orderBy('id')->pluck('id')->all() : $section->counts_in,
             ])->save();
             $this->levels->write('forum.view', $section, $data['level'] ?? PlaceLevels::EVERYONE);
         });
@@ -79,7 +93,7 @@ final class Sections
             $this->db->table('role_permissions')->where(['scope' => 'kb_section', 'scope_id' => $section->id])->delete();
             $section->delete();
         });
-        $this->access->flush();
+        $this->access->changed();
         $this->articles->flush();
         $this->log->record($by, 'kb.section_delete', 'kb_section', $section->id, ['name' => $section->name]);
     }
@@ -161,6 +175,36 @@ final class Sections
                 $this->db->table($table)->where('id', $one)->where('position', '!=', $at)->update(['position' => $at]);
             }
         });
+    }
+
+    /**
+     * @param  list<string>  $words
+     * @return list<string> each once, however it was typed
+     */
+    private static function words(array $words): array
+    {
+        $out = [];
+        foreach ($words as $word) {
+            $word = trim((string) preg_replace('/\s+/u', ' ', $word));
+            $out['-'.mb_strtolower($word)] ??= $word; // "-": PHP makes a number of the key "2027"
+        }
+        unset($out['-']);
+
+        return array_values($out);
+    }
+
+    /** @param list<string> $words */
+    private static function wrong(array $words): ?string
+    {
+        $short = collect($words)->first(fn (string $w): bool => mb_strlen($w) < 2);
+        $long = collect($words)->first(fn (string $w): bool => mb_strlen($w) > self::WORD);
+
+        return match (true) {
+            count($words) > self::WORDS => 'That’s '.count($words).' words. '.self::WORDS.' is the most.',
+            $short !== null => '“'.$short.'” would be in nearly every question. Use at least 2 letters.',
+            $long !== null => '“'.mb_substr($long, 0, 30).'…” is too long. '.self::WORD.' letters is the most.',
+            default => null,
+        };
     }
 
     private function address(string $name): string

@@ -97,6 +97,34 @@ abstract class Block
     }
 
     /**
+     * One that fills itself (keeps() isn't null) shows what's inside the community, so strangers don't get it while that's
+     * closed. True only for one that shows nothing but what is meant for them anyway.
+     */
+    public function forStrangers(): bool
+    {
+        return false;
+    }
+
+    /**
+     * While the community is closed, strangers don't get a block's buttons to the discussions, the groups and so on: they'd
+     * only lead to the door. True for one where joining is the first step anyway, what's for sale for example.
+     */
+    public function keepsButtons(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether these people get it at all: strangers don't get what fills itself while the community is closed.
+     *
+     * @param  array<string, mixed>  $content
+     */
+    final public function isFor(Audience $who, array $content): bool
+    {
+        return ! $who->outside() || $this->keeps($content) === null || $this->forStrangers();
+    }
+
+    /**
      * What the view shows besides the content. Ask $who for posts, groups and people: it only ever gives what they may
      * see, and the drawing is shared with everyone who may see the same. Never look at who's signed in yourself.
      *

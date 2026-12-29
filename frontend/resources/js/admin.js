@@ -15,3 +15,14 @@ document.addEventListener('keydown', (e) => {
     };
     go(60);
 });
+
+// The picture that shared links show: this browser draws it when it's missing or out of date (Admin\SharePicture). Without it,
+// or when it can't be drawn here, links go on showing the icon.
+document.addEventListener('fw-draw-share', (e) => {
+    import('./share-picture.js').then(({ send }) => send(e.detail)).catch(() => {});
+});
+
+// The logo for emails, when it's an SVG. Until it's there, emails show the community's name.
+document.addEventListener('fw-draw-logo', (e) => {
+    import('./logo-picture.js').then(({ send }) => send(e.detail)).catch(() => {});
+});

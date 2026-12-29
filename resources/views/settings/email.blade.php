@@ -50,6 +50,7 @@
             </form>
         </section>
 
+        @php $twoFactor = app(\Forumwright\Access\TwoFactor::class)->on($me); $keys = app(\Forumwright\Passkeys\Passkeys::class)->of($me)->count(); @endphp
         <section class="fw-card mt-5 p-5 sm:p-6" aria-labelledby="p-new">
             <h2 id="p-new" class="text-lg font-bold text-fw-text">{{ __('forumwright::members.password_change') }}</h2>
             <p class="mt-1 text-fw-muted">{{ __('forumwright::members.password_help') }}</p>
@@ -68,8 +69,19 @@
                     <p id="pw-new-h" class="mt-1.5 text-sm text-fw-muted">{{ __('forumwright::auth.password_help') }}</p>
                     @error('new_password')<p class="mt-1 text-sm font-semibold text-fw-danger">{{ $message }}</p>@enderror
                 </div>
+                @if ($keys)<p class="text-sm text-fw-muted">{{ trans_choice('forumwright::passkeys.still', $keys, ['count' => $keys]) }} <a href="{{ route('forumwright.settings.two-factor') }}" class="font-semibold text-fw-accent underline">{{ __('forumwright::passkeys.look') }}</a></p>@endif
                 <div><button type="submit" class="fw-btn fw-btn-primary">{{ __('forumwright::members.password_change') }}</button></div>
             </form>
         </section>
+
+        @if ($twoFactor || app(\Forumwright\Access\TwoFactor::class)->mayTurnOn())
+        <section class="fw-card mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 p-5 sm:p-6" aria-labelledby="tf-h">
+            <div class="min-w-0 flex-1 basis-60">
+                <h2 id="tf-h" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg font-bold text-fw-text">{{ app(\Forumwright\Access\TwoFactor::class)->title($me) }}<span class="fw-mail-chip {{ $twoFactor ? 'is-ok' : '' }}">{{ __($twoFactor ? 'forumwright::two_factor.on' : 'forumwright::two_factor.off') }}</span></h2>
+                <p class="mt-1 text-fw-muted">{{ __('forumwright::two_factor.help') }}</p>
+            </div>
+            <a href="{{ route('forumwright.settings.two-factor') }}" class="fw-btn fw-btn-ghost min-h-11">{{ __($twoFactor ? 'forumwright::two_factor.manage' : 'forumwright::two_factor.set_up') }}</a>
+        </section>
+        @endif
     </div>
 @endsection

@@ -16,6 +16,7 @@
         <h2>What we keep, and why</h2>
         <ul>
             <li><strong>Your account:</strong> your email, @handle, name, password (stored only as a one-way hash), and what you add to your profile (picture, bio, pronouns, location, website, cover color). Your email is never shown to other members.</li>
+            @if (app(\Forumwright\Joining\Questions::class)->asked() !== [] || app(\Forumwright\Joining\Answers::class)->any())<li><strong>What you answered when you joined:</strong> this community asks new members something, or did. Only the people who say yes to new members read your answers, never other members. We delete them a year after you were let in, {{ \Forumwright\Joining\Answers::DAYS_TURNED_AWAY }} days after you were turned away, a year after you answered if nobody decided, and at once when you erase your account. You can read them under Settings → Your data.</li>@endif
             <li><strong>What you post and send:</strong> your profile, who you follow, and your private messages and pictures. Private messages are seen only by the people in the conversation. If someone reports a message, moderators see that message and the three before it, nothing more.</li>
             <li><strong>Sign-in sessions:</strong> while you're signed in, we keep your browser's description and your IP address, to keep you signed in and to spot several accounts run by one person. We delete them {{ $sessionHours }} {{ \Illuminate\Support\Str::plural('hour', $sessionHours) }} after you were last active, by a daily cleanup, and never keep them longer than {{ \Forumwright\Console\PruneSessions::MAX_DAYS }} days. Moderators see only how many other members shared an IP, never who.</li>
             <li><strong>Browsers you signed in with:</strong> a cookie in your browser remembers for {{ \Forumwright\Access\PasswordGuesses::DAYS }} days that you signed in there, so someone guessing your password can't lock you out of it. We keep nothing about it on our side, so it isn't in your download.</li>
@@ -45,6 +46,8 @@
             <li>If staff delete your account, the same happens, and your posts stay as from "Deleted member".@if ($outside) For someone from another network, we keep only their address or number there, so their next message can't bring them back.@endif</li>
         </ul>
 
+        <x-forumwright::slot name="legal.privacy.after" />
+
         <h2>What we don't do</h2>
         <ul>
             <li>No advertising trackers, no selling or renting your data, and no third-party analytics in this software.</li>
@@ -59,6 +62,5 @@
         @else
             <p>{{ __('forumwright::legal.privacy_contact', ['site' => $site]) }}</p>
         @endif
-        <x-forumwright::slot name="legal.privacy.after" />
     </article>
 @endsection

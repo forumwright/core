@@ -1,0 +1,3 @@
+{{-- Before the page's own files. A browser can show a copy it kept from before an update, and its stylesheet and script are gone since.
+     Such a page loads once more, and only if the server says that the file doesn't exist: not without a connection, and never in a circle. --}}
+<script>addEventListener('error',({target:t})=>{const u=/^(LINK|SCRIPT)$/.test(t.tagName)?t.href||t.src:'';if(!/\/build\/assets\//.test(u))return;fetch(u,{method:'HEAD',cache:'no-store'}).then((r)=>{if(r.status!==404)return;const k='fw-anew:'+location.pathname;try{if(Date.now()-sessionStorage[k]<60000)return;sessionStorage[k]=Date.now()}catch{return}location.reload()}).catch(()=>{})},true)</script>

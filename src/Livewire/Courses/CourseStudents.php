@@ -133,7 +133,7 @@ final class CourseStudents extends Component
         }
         $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($this->q)).'%';
         $page = CourseEnrollment::query()->where('course_id', $c->id)
-            ->when(trim($this->q) !== '', fn ($q) => $q->whereIn('user_id', User::query()->select('id')->where(fn ($w) => $w->where('handle', 'like', $like)->orWhere('display_name', 'like', $like))))
+            ->when(trim($this->q) !== '', fn ($q) => $q->whereIn('user_id', User::query()->select('id')->where(fn ($w) => $w->whereLike('handle', $like)->orWhereLike('display_name', $like))))
             ->with('user:id,handle,display_name,avatar_path')->orderByRaw('ended_at is not null')->orderByDesc('last_seen_at')->orderByDesc('id')->paginate(30);
         $done = $required === [] ? collect() : CourseProgress::query()->where('course_id', $c->id)->whereNotNull('completed_at')->whereIn('lesson_id', $required)
             ->whereIn('user_id', $page->pluck('user_id')->all())->groupBy('user_id')->selectRaw('user_id, count(*) as n')->pluck('n', 'user_id');

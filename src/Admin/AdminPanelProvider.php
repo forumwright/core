@@ -2,7 +2,6 @@
 
 namespace Forumwright\Admin;
 
-use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -32,7 +31,7 @@ class AdminPanelProvider extends PanelProvider
             ->darkModeBrandLogo(asset('brand/logo-dark.svg'))
             ->brandLogoHeight('1.75rem')
             ->favicon(asset('brand/favicon.svg'))
-            ->multiFactorAuthentication([AppAuthentication::make()->recoverable()], isRequired: true)
+            ->multiFactorAuthentication([Authenticator::make()->recoverable(), new PasskeyStep], SetUpTwoFactor::class, isRequired: true)
             ->plugin(ForumwrightPlugin::make())
             ->pages([Dashboard::class])
             ->globalSearch(Search::class)

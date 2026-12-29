@@ -24,7 +24,7 @@ final class Money
 
     public function __construct(private readonly Connection $db, private readonly Setup $setup) {}
 
-    /** @return int|string the call's number, or why there is none: member_day, month, hour, minute */
+    /** @return int|string the call's number, or why there is none: member_day, month, share, hour, minute */
     public function hold(Ask $ask, int $most): int|string
     {
         $month = now()->format('Y-m');
@@ -34,6 +34,9 @@ final class Money
             $counted = (int) $this->db->table('helper_months')->where('month', $month)->lockForUpdate()->value('counted');
             if ($ask->member !== null && $this->usedUp($ask->member, $ask->kind)) {
                 return 'member_day';
+            }
+            if ($ask->share < 1 && $counted + $most > $this->setup->limit() * $ask->share) {
+                return 'share'; // the owner isn't told that the limit is reached: it isn't
             }
             if ($counted + $most > $this->setup->limit()) {
                 return 'month';

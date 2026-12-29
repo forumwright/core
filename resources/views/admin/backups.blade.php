@@ -12,7 +12,7 @@
                 {{-- Whoever restored was signed out by it, so this waits here for them. --}}
                 <x-filament::section>
                     <x-slot name="heading">Restored</x-slot>
-                    <p class="fwa-note">{{ \Forumwright\Members\Zones::atSite($restored['finished_at'])->isoFormat('LLL') }}: {{ number_format($restored['rows']) }} rows and {{ number_format($restored['files']) }} files are back, from the backup of {{ \Forumwright\Members\Zones::atSite(\Forumwright\Backup\Backups::madeAt($restored['backup']))?->isoFormat('LLL') }}.@if ($restored['safety'] ?? null) What was here before is in your list, as “Before a restore”.@endif</p>
+                    <p class="fwa-note">{{ \Forumwright\Members\Zones::atSite($restored['finished_at'])->isoFormat('LLL') }}: {{ number_format($restored['rows']) }} {{ Str::plural('row', $restored['rows']) }} and {{ number_format($restored['files']) }} {{ Str::plural('file', $restored['files']) }} are back, from the backup of {{ \Forumwright\Members\Zones::atSite(\Forumwright\Backup\Backups::madeAt($restored['backup']))?->isoFormat('LLL') }}.@if ($restored['safety'] ?? null) What was here before is in your list, as “Before a restore”.@endif</p>
                     @if ($keyMissing)@include('forumwright::admin.old-key', ['restored' => true])@endif
                 </x-filament::section>
             @elseif ($keyMissing)
@@ -40,7 +40,7 @@
                                     <span class="fwa-note">This file can’t be opened, so nothing can be restored from it ({{ $mb($b['size']) }}). If you copied it here, the copy may have been cut off: delete it and copy it again.</span>
                                     @else
                                     <strong style="display:block">{{ \Forumwright\Members\Zones::atSite($b['created_at'])->isoFormat('LLL') }}</strong>
-                                    <span class="fwa-note">{{ $why[$b['reason']] ?? ucfirst($b['reason']) }} · Forumwright {{ $b['version'] }} · {{ $mb($b['size']) }}{{ $b['files'] ? ' · '.number_format($b['files']).' files' : ' · database only' }}</span>
+                                    <span class="fwa-note">{{ $why[$b['reason']] ?? ucfirst($b['reason']) }} · Forumwright {{ $b['version'] }} · {{ $mb($b['size']) }}{{ $b['files'] ? ' · '.number_format($b['files']).' '.Str::plural('file', $b['files']) : ' · database only' }}</span>
                                     @endif
                                 </span>
                                 @if ($b['reason'] !== 'renamed')<span class="fwa-actions" style="margin:0">
@@ -76,6 +76,7 @@
                     <li><span class="fwa-check is-ok">✓</span><span>Keep a copy off this server too: download one now and then, or copy the folder with your host’s backup tool.</span></li>
                 </ul>
                 @if (! $keyMissing)<p class="fwa-note" style="margin-top:12px">Moving to a new server? Install Forumwright there, copy a backup across, and run <code>php artisan forumwright:restore /path/to/backup.zip</code>. <b>Then copy the <code>APP_KEY</code> line from the old site’s <code>.env</code> file into the new one</b>, over the line that’s there. It isn’t in the backup, and without it nobody can sign in with their authenticator app, and saved passwords for email and other services can’t be read.</p>@endif
+                @if ($onlyPasskeys)<p class="fwa-note" style="margin-top:12px"><b>Moving to another domain?</b> Passkeys work only on the address they were made for{{ $passkeysOn === null ? '' : ': here that’s '.$passkeysOn.' and everything under it' }}. {{ $onlyPasskeys === 1 ? '1 member has' : number_format($onlyPasskeys).' members have' }} passkeys and no authenticator app: on the new address they sign in with their password and a recovery code. Tell them before you move, and make sure you have your own recovery codes or an authenticator app. Someone who has neither can’t get in afterward until you reset their two-factor sign-in, on their page under Members. A new server with the same domain changes nothing.</p>@endif
             </x-filament::section>
         </div>
     </div>

@@ -1,0 +1,1 @@
+<a href="{{ $item['url'] }}" class="fw-foot-link" @if ($item['active']) aria-current="page" @endif @if ($item['tab'] ?? false) target="_blank" rel="noopener" @endif>{{ $item['label'] }}@include('forumwright::partials.menu.tab', ['item' => $item])</a>

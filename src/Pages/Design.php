@@ -21,18 +21,21 @@ final class Design
         $w = fn (string $k): string => __('forumwright::pages.design_'.$k);
 
         return [
-            Field::choice('bg', $w('bg'), ['' => $w('bg_plain'), 'picture' => $w('bg_picture'), 'gradient' => $w('bg_gradient'), 'pattern' => $w('bg_pattern'), 'color' => $w('bg_color')]),
+            Field::choice('bg', $w('bg'), ['' => $w('bg_plain'), 'picture' => $w('bg_picture'), 'gradient' => $w('bg_gradient'), 'glow' => $w('bg_glow'), 'pattern' => $w('bg_pattern'), 'color' => $w('bg_color')]),
             Field::picture('picture', $w('bg_picture'))->when('bg', 'picture'),
-            Field::color('one', $w('color_one'))->when('bg', 'gradient', 'pattern', 'color'),
-            Field::color('two', $w('color_two'))->when('bg', 'gradient', 'pattern'),
+            Field::color('one', $w('color_one'))->when('bg', 'gradient', 'glow', 'pattern', 'color'),
+            Field::color('two', $w('color_two'))->when('bg', 'gradient', 'glow', 'pattern'),
+            Field::color('three', $w('color_three'))->when('bg', 'glow'),
+            Field::choice('glow', $w('glow'), ['' => $w('glow_corners'), 'top' => $w('glow_top')])->when('bg', 'glow'),
+            Field::toggle('rings', $w('rings'))->when('bg', 'glow'),
             Field::choice('pattern', $w('pattern'), ['stars' => $w('pattern_stars'), 'dots' => $w('pattern_dots'), 'grid' => $w('pattern_grid'), 'lines' => $w('pattern_lines')])->when('bg', 'pattern'),
             Field::slider('shade', $w('shade'), 0, 100)->when('bg', 'picture', 'gradient', 'pattern'),
-            Field::choice('words', $w('words'), ['light' => $w('words_light'), 'dark' => $w('words_dark')])->when('bg', 'picture', 'gradient', 'pattern', 'color'),
+            Field::choice('words', $w('words'), ['light' => $w('words_light'), 'dark' => $w('words_dark')])->when('bg', 'picture', 'gradient', 'glow', 'pattern', 'color'),
             Field::choice('edge', $w('edge'), ['' => $w('edge_straight'), 'ridge' => $w('edge_ridge'), 'slope' => $w('edge_slope'), 'curve' => $w('edge_curve')]),
             Field::toggle('line', $w('edge_line'))->when('edge', 'ridge', 'slope', 'curve'),
             Field::choice('space', $w('space'), ['' => $w('space_normal'), 'tight' => $w('space_tight'), 'roomy' => $w('space_roomy')]),
             Field::choice('width', $w('width'), ['' => $w('width_normal'), 'narrow' => $w('width_narrow'), 'wide' => $w('width_wide')]),
-            Field::choice('enter', $w('enter'), ['' => $w('enter_none'), 'fade' => $w('enter_fade'), 'rise' => $w('enter_rise')]),
+            Field::choice('enter', $w('enter'), ['' => $w('enter_none'), 'fade' => $w('enter_fade'), 'rise' => $w('enter_rise'), 'lines' => $w('enter_lines')]),
         ];
     }
 
@@ -42,15 +45,46 @@ final class Design
         if (! is_array($v)) {
             return null;
         }
-        $d = array_filter(Field::cleanAll(self::fields(), $v), fn (mixed $x): bool => $x !== '' && $x !== null && $x !== false);
+        $d = array_filter(Field::cleanAll(self::fields(), $v) + ['tune' => Tune::clean($v['tune'] ?? null)], fn (mixed $x): bool => $x !== '' && $x !== null && $x !== false);
         if (! isset($d['bg'])) {
-            unset($d['picture'], $d['one'], $d['two'], $d['pattern'], $d['shade'], $d['words']);
+            unset($d['picture'], $d['one'], $d['two'], $d['three'], $d['glow'], $d['rings'], $d['pattern'], $d['shade'], $d['words']);
         }
         if (! isset($d['edge'])) {
             unset($d['line']);
         }
 
         return $d === [] ? null : $d;
+    }
+
+    /**
+     * What a block's words stand on: its own background, or the page's. Null over a picture, a gradient, a glow or a pattern, where
+     * nobody can say.
+     *
+     * @param  array<string, mixed>  $b
+     * @param  array<string, mixed>|null  $look
+     * @return array{light: string|null, dark: string|null}
+     */
+    public static function grounds(array $b, ?array $look): array
+    {
+        $bg = $b['design']['bg'] ?? null;
+        $one = $bg === 'color' ? ($b['design']['one'] ?? null) : null;
+
+        return match (true) {
+            $one !== null => ['light' => $one, 'dark' => $one],
+            $bg !== null || in_array($b['tone'] ?? 'page', ['accent', 'dark'], true) => ['light' => null, 'dark' => null],
+            default => Look::grounds($look),
+        };
+    }
+
+    /**
+     * The fine tuning of a page's blocks, as CSS. One that's hidden has none.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     * @param  array<string, mixed>|null  $look
+     */
+    public static function css(array $blocks, ?array $look): string
+    {
+        return implode('', array_map(fn (array $b): string => empty($b['hidden']) ? Tune::css($b['design']['tune'] ?? null, $b['id'], self::grounds($b, $look)) : '', $blocks));
     }
 
     /** @param array<string, mixed> $d */
@@ -71,10 +105,11 @@ final class Design
             return '';
         }
         [$one, $two] = [$d['one'] ?? '#1a1147', $d['two'] ?? 'var(--fw-accent)'];
-        $shade = $d['bg'] === 'color' ? '' : '<span class="pb-shade" style="opacity:'.round(($d['shade'] ?? 0) / 100, 2).'"></span>';
+        $shade = in_array($d['bg'], ['color', 'glow'], true) ? '' : '<span class="pb-shade" style="opacity:'.round(($d['shade'] ?? 0) / 100, 2).'"></span>';
         $inner = match ($d['bg']) {
             'picture' => (string) $pictures->img($d['picture'] ?? null, '100vw', $first),
             'gradient' => '<span style="background:linear-gradient(150deg,'.$one.','.$two.')"></span>',
+            'glow' => '<span class="pb-lit'.(isset($d['glow']) ? ' is-top' : '').(isset($d['rings']) ? ' has-rings' : '').'" style="--g0:'.($d['one'] ?? '#070d1f').';--g1:'.$two.';--g2:'.($d['three'] ?? '#8b5cf6').'"></span>',
             'pattern' => '<span class="pb-pat-'.($d['pattern'] ?? 'stars').'" style="background-color:'.$one.';--pb-mark:'.$two.'"></span>',
             default => '<span style="background:'.$one.'"></span>',
         };

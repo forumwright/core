@@ -1,0 +1,2 @@
+{{-- The house, one drawing for every place that talks about the door: closed (shut), before the opening day (soon), open. --}}
+<span class="fwg-art is-{{ $kind }}" aria-hidden="true">{!! \Forumwright\View\House::door(['shut' => 'members', 'soon' => 'soon', 'open' => 'opening'][$kind], app(\Forumwright\Settings\Theme::class)->palette()['light']['accent'], $kind === 'open' ? '' : __($kind === 'soon' ? 'forumwright::door.sign_soon' : 'forumwright::auth.members_only')) !!}</span>

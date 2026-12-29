@@ -44,7 +44,7 @@
     @endif
     <label for="{{ $fid }}" class="sr-only">{{ __('forumwright::groups.edit') }}</label>
     @include('forumwright::partials.editor-open')
-    <textarea id="{{ $fid }}" @include('forumwright::partials.editor-attrs') data-fw-editor-open name="body" rows="5" maxlength="{{ \Forumwright\Groups\Posting::room($subject) }}" @if (! ($subject instanceof \Forumwright\Models\Post && $post->images->isNotEmpty())) required @endif class="fw-input">{{ old('body', $subject->body) }}</textarea>
+    <textarea id="{{ $fid }}" @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-embeds') data-fw-editor-open name="body" rows="5" maxlength="{{ \Forumwright\Groups\Posting::room($subject) }}" @if (! ($subject instanceof \Forumwright\Models\Post && $post->images->isNotEmpty())) required @endif class="fw-input">{{ old('body', $subject->body) }}</textarea>
     @include('forumwright::partials.editor-close', ['for' => $fid])
     @error('body')<p class="fw-error" role="alert">{{ $message }}</p>@enderror
     @unless ($isReply)@include('forumwright::posts.partials.edit-pictures')@endunless

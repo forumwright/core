@@ -9,10 +9,21 @@
         <{{ $h }} class="fw-nt-part" data-earlier="{{ __('forumwright::notifications.earlier') }}">{{ __('forumwright::notifications.'.$part) }}</{{ $h }}>
         <ul>
             @foreach ($byNew[$part] as $i)
-                @php [$color, $path, $alone] = \Forumwright\Notifications\Badge::of($i['sign']); $rowId = $i['row']->id; @endphp
+                @php
+                    $rowId = $i['row']->id;
+                    $look = $i['look'] ?? null; // an extension's
+                    [$color, $path, $alone] = $look === null ? \Forumwright\Notifications\Badge::of($i['sign']) : [$look['color'], '', $i['actor'] === null];
+                @endphp
                 <li class="fw-nt-row{{ $i['unread'] ? ' is-new' : '' }}" data-id="{{ $rowId }}">
                     <a href="{{ $i['url'] }}">
-                        @if ($alone)
+                        @if ($look !== null && $alone)
+                            @if ($look['picture'])<img src="{{ $look['picture'] }}" alt="" width="44" height="44" loading="lazy" class="fw-nt-sign fw-nt-pic">@else<span class="fw-nt-sign" style="background: {{ $color }}">{{ \Forumwright\View\Icons::orPlain($look['icon'], 22) }}</span>@endif
+                        @elseif ($look !== null)
+                            <span class="fw-nt-who">
+                                @include('forumwright::partials.avatar', ['user' => $i['actor'], 'size' => 44])
+                                @if ($look['picture'])<img src="{{ $look['picture'] }}" alt="" width="24" height="24" loading="lazy" class="fw-nt-kind fw-nt-pic">@else<span class="fw-nt-kind" style="background: {{ $color }}">{{ \Forumwright\View\Icons::orPlain($look['icon'], 13) }}</span>@endif
+                            </span>
+                        @elseif ($alone)
                             <span class="fw-nt-sign" style="background: {{ $color }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{!! $path !!}</svg></span>
                         @else
                             <span class="fw-nt-who">

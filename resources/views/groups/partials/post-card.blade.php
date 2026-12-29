@@ -34,12 +34,11 @@
         </p>
         @if ($post->isThread())
             <h2 class="mt-1.5 text-[19px] font-bold leading-snug"><a href="{{ $post->url() }}" class="text-fw-text no-underline transition-colors hover:text-fw-accent">{{ $post->title }}</a></h2>
-            @if ($post->body !== '')<p class="mt-1 line-clamp-2 leading-relaxed text-fw-muted">{{ \Illuminate\Support\Str::limit(\Forumwright\Content\RichText::plain($post->body), 240) }}</p>@endif
+            @if ($post->body !== '')<p class="mt-1 line-clamp-2 leading-relaxed text-fw-muted">{{ \Illuminate\Support\Str::limit(\Forumwright\Content\RichText::plain($post->body), 240) }}</p>@if ($post->images->isEmpty()){{ app(\Forumwright\Embeds\Embeds::class)->first($post->body, $post) }}@endif @endif
         @elseif ($post->body !== '')
             @php $plainBody = \Forumwright\Content\RichText::plain($post->body); @endphp
             @if (mb_strlen($plainBody) <= 600)
-                <div class="fw-prose mt-1.5 leading-relaxed text-fw-text">{{ \Forumwright\Content\RichText::render($post->body) }}</div>
-                @include('forumwright::links.card', ['body' => $post->body])
+                <div class="fw-prose mt-1.5 leading-relaxed text-fw-text">{{ $post->images->isEmpty() ? app(\Forumwright\Embeds\Embeds::class)->body($post->body, feed: true, by: $post) : \Forumwright\Content\RichText::render($post->body) }}</div>
             @else
                 <p class="mt-1.5 leading-relaxed text-fw-text">{{ \Illuminate\Support\Str::limit($plainBody, 600) }} <a href="{{ $post->url() }}" class="font-semibold">{{ __('forumwright::groups.read_more') }}</a></p>
             @endif

@@ -11,6 +11,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use PDOException;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -103,7 +104,7 @@ final class ExtensionManager
     {
         $ext = $this->all()[$id] ?? throw new \InvalidArgumentException("No extension named {$id}.");
         if (($why = $this->incompatibility($ext)) !== null) {
-            throw new \RuntimeException($why);
+            throw new RuntimeException($why);
         }
         $ids = array_values(array_unique([...$this->enabledIds(), $id]));
         $this->settings->set(self::ENABLED_KEY, $ids);
@@ -165,8 +166,10 @@ final class ExtensionManager
                 $all = array_filter($all, fn (Extension $x) => $x->source !== 'installed');
             }
         }
+        // Everybody's classes first: one that offers something to others is asked for with class_exists() in their extend.php, whoever
+        // was turned on first.
+        $ready = [];
         foreach ($ids as $id) {
-            $this->starting = $id;
             $ext = $all[$id] ?? null;
             if ($ext === null) {
                 continue; // enabled, then removed from disk: nothing to run
@@ -176,8 +179,12 @@ final class ExtensionManager
 
                 continue;
             }
+            $this->autoload($ext);
+            $ready[$id] = $ext;
+        }
+        foreach ($ready as $id => $ext) {
+            $this->starting = $id;
             $this->isolated($ext, function () use ($ext) {
-                $this->autoload($ext);
                 foreach ($ext->extenders() as $extender) {
                     $extender->register($this->app, $ext);
                 }
@@ -328,7 +335,7 @@ final class ExtensionManager
         }
         try {
             if (! Semver::satisfies(Forumwright::version(), $ext->requires)) {
-                return "Needs Forumwright {$ext->requires}; this site runs ".Forumwright::version().'.';
+                return 'Needs '.Needs::words('Forumwright', $ext->requires, Forumwright::version()).'; this site runs '.Forumwright::version().'.';
             }
         } catch (\UnexpectedValueException) {
             return ($ext->source === 'folder' ? '"requires.forumwright" in extension.json' : '"forumwright/core" in composer.json')." is not a valid version constraint: {$ext->requires}";
@@ -347,12 +354,19 @@ final class ExtensionManager
         }
     }
 
+    /** Is that reason a sentence for the owner? Errors have the name of their kind in front, or end without a full stop. */
+    public static function plain(?string $reason): bool
+    {
+        return preg_match('/^(?!\S+: )[^\n]+[.!?。]$/uD', (string) $reason) === 1;
+    }
+
     private function isolated(Extension $ext, \Closure $run): void
     {
         try {
             $run();
         } catch (Throwable $e) {
-            $this->fail($ext, get_class($e).': '.$e->getMessage(), $e);
+            // A plain RuntimeException is how an extension says in its own words what it needs: "The calendar needs …". The owner reads that.
+            $this->fail($ext, ($e::class === RuntimeException::class && $e->getMessage() !== '' ? '' : $e::class.': ').$e->getMessage(), $e);
         }
     }
 

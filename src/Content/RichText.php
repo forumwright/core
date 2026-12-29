@@ -2,6 +2,7 @@
 
 namespace Forumwright\Content;
 
+use Forumwright\Embeds\Embeds;
 use Forumwright\Support\Pro;
 use Illuminate\Support\HtmlString;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
@@ -85,7 +86,7 @@ final class RichText
         }
         $html = self::looksLikeHtml($input) ? self::normalise($input) : self::fromPlainText($input);
         $html = self::checklists(self::markers(self::sanitizer()->sanitize($html), $highlights));
-        $html = self::markOutsideLinks($html);
+        $html = self::markOutsideLinks(self::choices($html));
         $html = self::ownPicturesOnly($html);
 
         // An editor that was emptied sends <p></p>: nothing to keep (a picture on its own is something).
@@ -256,7 +257,7 @@ final class RichText
      */
     public static function elsewhere(string $html): string
     {
-        $html = (string) preg_replace('~</?mark\b[^>]*>~', '', $html);
+        $html = (string) preg_replace(['~</?mark\b[^>]*>~', '~(<a\b[^>]*) data-show="[a-z]+"~'], ['', '$1'], $html);
         $html = (string) preg_replace_callback('~<li data-type="taskItem" data-checked="(true|false)">(<p>)?~', fn (array $m): string => '<li>'.($m[2] ?? '').($m[1] === 'true' ? '☑ ' : '☐ '), $html);
 
         return str_replace('<ul data-type="taskList">', '<ul>', $html);
@@ -336,6 +337,17 @@ final class RichText
         return $out;
     }
 
+    /** A link keeps its address, and how the writer wants it shown: one of the choices, or nothing (Embeds). */
+    private static function choices(string $html): string
+    {
+        return ! str_contains($html, 'data-show') ? $html : (string) preg_replace_callback('~<a\b([^>]*)>~', function (array $m): string {
+            preg_match('~ href="([^"]*)"~', $m[1], $href);
+            $show = preg_match('~ data-show="('.implode('|', Embeds::CHOICES).')"~', $m[1], $s) ? ' data-show="'.$s[1].'"' : '';
+
+            return isset($href[1]) ? '<a href="'.$href[1].'"'.$show.'>' : '<a>';
+        }, $html);
+    }
+
     public static function markOutsideLinks(string $html): string
     {
         $host = parse_url((string) config('app.url'), PHP_URL_HOST);
@@ -354,7 +366,7 @@ final class RichText
             return self::$sanitizer;
         }
 
-        return self::$sanitizer = self::cleaner(self::allowed());
+        return self::$sanitizer = self::cleaner(self::allowed()->allowElement('a', ['href', 'data-show']));
     }
 
     /** What cleans HTML by an allow-list, with a quick enough parser on every PHP. */

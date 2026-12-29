@@ -13,14 +13,27 @@ final class Link
     public static function clean(mixed $value): string
     {
         $v = is_string($value) ? trim($value) : '';
-        if (isset(self::PLACES[$v]) || preg_match('/^page:\d{1,18}$/', $v) || preg_match('/^#[\w-]{1,60}$/', $v)) {
+        if (isset(self::PLACES[$v]) || preg_match('/^page:\d{1,18}$/', $v)) {
             return $v;
+        }
+        if (str_starts_with($v, '#')) { // from a browser's address bar, other alphabets come as %E5%85%B3
+            $v = rawurldecode($v);
+
+            return preg_match('/^#[\p{L}\p{M}\p{N}_-]{1,60}$/u', $v) ? $v : '';
         }
         if (strlen($v) > 500 || preg_match('/[\x00-\x20\x7f\\\\]/', $v)) {
             return '';
         }
 
         return preg_match('~^(?:/(?!/)|https?://[^/]|mailto:[^/]|tel:[+\d])~i', $v) ? $v : '';
+    }
+
+    /** The address of a part of a page: letters of every alphabet, numbers and dashes. The editor's field does the same. */
+    public static function part(mixed $value): string
+    {
+        $v = is_string($value) ? mb_strtolower(\Normalizer::normalize($value) ?: '') : '';
+
+        return trim(mb_substr(trim(preg_replace('/[^\p{L}\p{M}\p{N}]+/u', '-', $v) ?? '', '-'), 0, 40), '-');
     }
 
     public static function href(string $value): string

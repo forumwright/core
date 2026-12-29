@@ -7,7 +7,7 @@
 @endphp
 
 @section('content')
-    @if ($user->awaiting_approval_at !== null)<p class="fw-status mb-4" role="note">{{ __('forumwright::members.'.($user->is(auth()->user()) ? 'waits_you' : 'waits_team'), ['name' => $user->display_name]) }}</p>@endif
+    @if ($user->isWaiting())<p class="fw-status mb-4" role="note">{{ __('forumwright::members.'.($user->is(auth()->user()) ? 'waits_you' : 'waits_team'), ['name' => $user->display_name]) }}</p>@endif
     <article class="fw-card !rounded-[20px] shadow-[0_10px_30px_rgba(15,26,46,.10)]">
         <div aria-hidden="true" class="relative h-44 overflow-hidden rounded-t-[20px] sm:h-72" style="background: radial-gradient(circle at 18% 30%, color-mix(in oklab, {{ $cover }} 40%, #ffb86b) 0, transparent 40%), radial-gradient(circle at 82% 22%, color-mix(in oklab, {{ $cover }} 45%, #7aa2ff) 0, transparent 42%), radial-gradient(circle at 60% 95%, color-mix(in oklab, {{ $cover }} 50%, #e85d75) 0, transparent 40%), linear-gradient(120deg, {{ $cover }}, color-mix(in oklab, {{ $cover }} 70%, #000))">
             @if ($user->banner_path)<img src="{{ $user->bannerUrl() }}" alt="" class="absolute inset-0 h-full w-full object-cover" style="object-position: 50% {{ $user->banner_focus }}%" fetchpriority="high">@endif
@@ -116,7 +116,7 @@
             </div>
         </div>
 
-        <nav data-fw-scroll-hint aria-label="{{ __('forumwright::members.profile_sections') }}" class="flex gap-1 overflow-x-auto border-t border-fw-line px-4 text-[15px] font-semibold">
+        <nav aria-label="{{ __('forumwright::members.profile_sections') }}" class="fw-tabs fw-tabs-line flex gap-x-1 border-t border-fw-line px-4 text-[15px] font-semibold">
             <a href="{{ route('forumwright.profile', $user->handle) }}" aria-current="page" class="whitespace-nowrap px-3 py-3.5 text-fw-text no-underline shadow-[inset_0_-3px_0_var(--fw-accent)]">{{ __('forumwright::members.tab_about') }}</a>
             @foreach ($labelTabs as $tab)
                 <a href="{{ route('forumwright.profile.connections', [$user->handle, $tab['label']->key]) }}" class="whitespace-nowrap px-3 py-3.5 text-fw-muted no-underline hover:text-fw-text">{{ $tab['label']->plural }} <span>{{ number_format($tab['n']) }}</span></a>

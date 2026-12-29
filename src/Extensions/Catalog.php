@@ -258,7 +258,7 @@ final class Catalog
             $needs = $version['require'][$what] ?? null;
             try {
                 if (is_string($needs) && ! Semver::satisfies($have, $needs)) {
-                    return "Needs {$say} ".(preg_match('/^[\^~>=v ]*(\d[\d.]*)$/', $needs, $m) ? $m[1] : $needs);
+                    return 'Needs '.Needs::words($say, $needs, $have);
                 }
             } catch (\UnexpectedValueException) {
                 return "It doesn’t say clearly which {$say} it needs";

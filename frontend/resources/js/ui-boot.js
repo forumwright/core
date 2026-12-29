@@ -69,12 +69,36 @@ document.addEventListener('toggle', (e) => {
     const r = panel.getBoundingClientRect();
     const below = window.innerHeight - r.bottom;
     if (below < 8 && d.getBoundingClientRect().top - r.height > 8) d.classList.add('fw-menu-up');
-    const overflow = r.left < 8 ? 8 - r.left : (r.right > window.innerWidth - 8 ? window.innerWidth - 8 - r.right : 0);
+    const room = document.documentElement.clientWidth - 8; // not innerWidth: on Android it grows along with what sticks out
+    const overflow = r.left < 8 ? 8 - r.left : Math.min(0, room - r.right);
     if (overflow) panel.style.setProperty('--fw-menu-shift', `${overflow}px`);
+}, true);
+// The header's own ([data-fw-shuts]) shut on a press beside them. Here and not in Alpine, which a site with strict rules about
+// scripts (Content-Security-Policy) keeps from reading its orders out of the page.
+document.addEventListener('click', (e) => document.querySelectorAll('details[data-fw-shuts][open]').forEach((d) => { if (!e.composedPath().includes(d)) d.open = false; }));
+// VoiceOver on the iPhone keeps the order from before something opened and reads on behind it: a menu, an answer that folds
+// out. So on a touch screen the focus goes into what somebody opens there. The box takes it, not its first line, which may be
+// a field that brings up the keyboard.
+const land = (box) => {
+    if (!box || box.contains(document.activeElement) || !window.matchMedia('(pointer: coarse)').matches) return;
+    if (!box.hasAttribute('tabindex')) { // one of its own stays: a part that scrolls, an extension's
+        box.tabIndex = -1;
+        box.addEventListener('blur', () => box.removeAttribute('tabindex'), { once: true });
+    }
+    box.focus({ preventScroll: true });
+};
+let pressed = null; // only what was pressed: some are open from the start, or opened by a script
+document.addEventListener('click', ({ target }) => {
+    pressed = target.closest?.('summary')?.parentElement;
+    const button = target.closest?.('[aria-haspopup=menu]'); // a list that Alpine shows beside its button
+    if (button) setTimeout(() => button.getAttribute('aria-expanded') === 'true' && button.nextElementSibling?.getAttribute('role') === 'menu' && land(button.nextElementSibling), 50);
+}, true);
+document.addEventListener('toggle', ({ target: d }) => {
+    if (d === pressed && d.open) land([...d.children].find((c) => c.tagName !== 'SUMMARY' && c.getClientRects().length));
 }, true);
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-    const open = [...document.querySelectorAll('details[open]')].filter(panelOf).pop();
+    const open = [...document.querySelectorAll('details[open]')].filter((d) => panelOf(d) || d.matches('[data-fw-shuts]')).pop();
     if (!open) return;
     open.removeAttribute('open');
     open.querySelector('summary')?.focus();

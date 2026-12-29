@@ -25,7 +25,7 @@ final class MentionController extends Controller
             ->merge(DB::table('user_blocks')->where('blocked_id', $viewer->id)->pluck('blocker_id'))->all();
         $people = User::query()->active()->fromHere()->arrived()->where('users.id', '<>', $viewer->id)
             ->when($blocked !== [], fn ($w) => $w->whereNotIn('users.id', $blocked))
-            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('handle', 'like', $q.'%')->orWhere('display_name', 'like', $q.'%')))
+            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->whereLike('handle', $q.'%')->orWhereLike('display_name', $q.'%')))
             ->leftJoin('follows', fn ($j) => $j->on('follows.followee_id', '=', 'users.id')->where('follows.follower_id', $viewer->id))
             ->orderByRaw('case when '.DB::getQueryGrammar()->wrap('follows.follower_id').' is null then 1 else 0 end')
             ->orderByDesc('users.followers_count')->orderBy('users.handle')

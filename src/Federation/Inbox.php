@@ -3,6 +3,7 @@
 namespace Forumwright\Federation;
 
 use Forumwright\Content\RichText;
+use Forumwright\Door\Door;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Groups\GroupAccess;
@@ -96,6 +97,14 @@ final class Inbox
         return (string) json_encode(['type' => 'Update', 'actor' => $activity['actor'] ?? null, 'object' => ['type' => 'Note', 'id' => $activity['object']['id'] ?? null]]);
     }
 
+    /** What still counts while the community is closed: what they take back or change of theirs, and what the Bluesky bridge says. Nothing new comes in. */
+    public static function whileClosed(string $body): bool
+    {
+        $activity = json_decode($body, true);
+
+        return is_array($activity) && (in_array($activity['type'] ?? null, ['Delete', 'Undo', 'Update'], true) || ($activity['actor'] ?? null) === Bluesky::BRIDGE);
+    }
+
     /** Addressed to everyone, listed (to) or not (cc). No address, or one we can't read, is private. */
     private static function public(mixed ...$things): bool
     {
@@ -133,6 +142,9 @@ final class Inbox
         $activity = json_decode($body, true);
         if (! self::wants($activity)) {
             return; // queued before the door asked
+        }
+        if (app(Door::class)->closed() && ! self::whileClosed($body)) {
+            return; // it closed while this waited its turn
         }
         $signedBy = $this->verifier->verify($method, $target, $headers, $body, $receivedAt, $digest);
         if ($signedBy === null || ! $this->fed->allows($signedBy)) {

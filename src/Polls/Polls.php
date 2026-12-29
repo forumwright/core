@@ -7,6 +7,7 @@ use Forumwright\Models\Poll;
 use Forumwright\Models\PollOption;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
+use Forumwright\Support\InTurn;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -69,7 +70,8 @@ final class Polls
             throw ValidationException::withMessages(['poll' => trans_choice('forumwright::polls.too_many', $poll->max_choices, ['count' => $poll->max_choices])]);
         }
         DB::transaction(function () use ($user, $poll, $valid) {
-            $before = DB::table('poll_votes')->where('poll_id', $poll->id)->where('user_id', $user->id)->lockForUpdate()->pluck('option_id')->all();
+            InTurn::hold('polls', $poll->id);
+            $before = DB::table('poll_votes')->where('poll_id', $poll->id)->where('user_id', $user->id)->pluck('option_id')->all();
             $gone = array_diff($before, $valid);
             $new = array_diff($valid, $before);
             if ($gone !== []) {
@@ -89,7 +91,7 @@ final class Polls
             } elseif ($before !== [] && $valid === []) {
                 DB::table('polls')->where('id', $poll->id)->update(['voters_count' => DB::raw("CASE WHEN {$col} > 0 THEN {$col} - 1 ELSE 0 END")]);
             }
-        });
+        }, InTurn::TRIES);
     }
 
     /** The starter or a moderator closes it now. */

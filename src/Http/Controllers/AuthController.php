@@ -2,6 +2,8 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Door\Door;
+use Forumwright\Groups\Invites;
 use Forumwright\Mail\Delivery;
 use Forumwright\Mail\Owed;
 use Forumwright\Models\User;
@@ -46,7 +48,14 @@ final class AuthController extends Controller
             event(new Verified($user));
         }
 
-        return redirect()->route('forumwright.profile', $user->handle)->with('status', __('forumwright::auth.verified'));
+        $group = $user->awaiting_approval_at === null ? app(Invites::class)->waitingFor($user) : null; // what they came for
+        if ($group !== null) {
+            return redirect()->to($group->url())->with('status', __('forumwright::auth.verified'));
+        }
+        // A closed community may still have to say yes: then back to where they came from, the course they want to buy, say.
+        $own = route('forumwright.profile', $user->handle);
+
+        return (app(Door::class)->closed() ? redirect()->intended($own) : redirect()->to($own))->with('status', __('forumwright::auth.verified'));
     }
 
     public function resend(Request $request): RedirectResponse

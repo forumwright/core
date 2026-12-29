@@ -14,7 +14,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Dossier: the professional side of a profile (headline, current role, a timeline of work and education drawn to
@@ -65,6 +64,29 @@ final class Dossiers
         return collect(self::OPEN_TO)->mapWithKeys(fn ($k) => [$k => __("forumwright::dossier.open_{$k}")])->all();
     }
 
+    /**
+     * A long list of skills in two: the first ten, and the rest for whoever wants to see them all. A few more than ten stay
+     * together: nobody needs a button for two.
+     *
+     * @param  array<string, Collection<int, DossierSkill>>  $groups
+     * @return array{array<string, Collection<int, DossierSkill>>, array<string, Collection<int, DossierSkill>>}
+     */
+    public static function folded(array $groups, int $open = 10): array
+    {
+        if (array_sum(array_map(count(...), $groups)) <= $open + 3) {
+            return [$groups, []];
+        }
+        $first = $rest = [];
+        foreach ($groups as $name => $skills) {
+            [$now, $later] = [$skills->take($open), $skills->slice(max(0, $open))];
+            $open = max(0, $open - $now->count());
+            $now->isEmpty() ?: $first[$name] = $now;
+            $later->isEmpty() ?: $rest[$name] = $later;
+        }
+
+        return [$first, $rest];
+    }
+
     /** @return list<array{category: string, skills: list<string>}> the admin's skill catalogue */
     public function catalogue(): array
     {
@@ -96,6 +118,38 @@ final class Dossiers
         }
 
         return ($actor->is($owner) && $actor->can('profile.edit')) || $actor->can('moderate.members');
+    }
+
+    /** Reading in a resume and making one: only for one's own profile, and only for who may change it. */
+    public function canUseResumes(?User $user): bool
+    {
+        return $this->enabled() && $user instanceof User && $user->can('profile.edit') && $user->can('resume.use');
+    }
+
+    /** Off: the site's owner turned reading resumes off. What was read in before stays. */
+    public function canReadResumes(?User $user): bool
+    {
+        return $this->canUseResumes($user) && (bool) $this->settings->get('resume.read', true);
+    }
+
+    public function canMakeResumes(?User $user): bool
+    {
+        return $this->canUseResumes($user) && (bool) $this->settings->get('resume.make', true);
+    }
+
+    /** The paper a resume starts with, until its member picks one. */
+    public function resumePaper(): string
+    {
+        $paper = $this->settings->get('resume.paper');
+
+        return in_array($paper, ResumeChoices::PAPERS, true) ? $paper : ResumeChoices::PAPERS[0];
+    }
+
+    /** @param array<array-key, mixed> $said what the member chose for their resume */
+    public function saveResume(User $owner, array $said): void
+    {
+        abort_unless($this->canMakeResumes($owner), 403);
+        Dossier::query()->updateOrCreate(['user_id' => $owner->id], ['resume' => ResumeChoices::clean($said)]);
     }
 
     public function sees(string $visibility, User $owner, ?User $viewer): bool
@@ -198,7 +252,7 @@ final class Dossiers
             return null;
         }
         $now = Carbon::now()->startOfMonth();
-        $list = $items->sortByDesc(fn (DossierEntry $e) => [$e->ends_on === null ? 1 : 0, ($e->ends_on ?? $now)->getTimestamp(), $e->starts_on?->getTimestamp() ?? 0])->values();
+        $list = self::newestFirst($items);
         if ($dated->isEmpty()) {
             return ['years' => [], 'breaks' => [], 'bars' => [], 'lanes' => 0, 'list' => $list];
         }
@@ -229,6 +283,18 @@ final class Dossiers
         }
 
         return ['years' => $scale['years'], 'breaks' => $scale['breaks'], 'bars' => $bars, 'lanes' => count($lanes), 'list' => $list];
+    }
+
+    /**
+     * What they still do, then what ended last. What has no dates at all comes at the end.
+     *
+     * @param  Collection<int, DossierEntry>  $items
+     * @return Collection<int, DossierEntry>
+     */
+    public static function newestFirst(Collection $items): Collection
+    {
+        return $items->sortByDesc(fn (DossierEntry $e) => $e->starts_on === null && $e->ends_on === null ? [0, 0, 0]
+            : [$e->ends_on === null ? 2 : 1, $e->ends_on?->getTimestamp() ?? 0, $e->starts_on?->getTimestamp() ?? 0])->values();
     }
 
     /** The chart is drawn at least this wide (34rem): what fits is worked out for that. */
@@ -316,10 +382,25 @@ final class Dossiers
         return ['at' => $at, 'years' => $years, 'breaks' => $breaks];
     }
 
-    /** How long an entry lasted, in years and months ("3 yrs 2 mos"). */
+    /** An entry's dates in words: "Mar 2022 – Present", "2013 – 2015", "Until 2013", or nothing when none are known. */
+    public static function dates(DossierEntry $e): string
+    {
+        $say = fn (Carbon $date, bool $yearOnly) => $date->isoFormat($yearOnly ? 'YYYY' : 'MMM YYYY');
+        $from = $e->starts_on === null ? null : $say($e->starts_on, $e->starts_year_only);
+        $to = $e->ends_on === null ? null : $say($e->ends_on, $e->ends_year_only);
+
+        return match (true) {
+            $e->kind === 'certificate' => (string) $from,
+            $from === null => $to === null ? '' : ($e->kind === 'education' ? $to : __('forumwright::dossier.until', ['date' => $to])),
+            $from === $to => $from,
+            default => $from.' – '.($to ?? __('forumwright::dossier.present')),
+        };
+    }
+
+    /** How long an entry lasted, in years and months ("3 yrs 2 mos"). Not where only a year is known: that would be made up. */
     public static function duration(DossierEntry $e): string
     {
-        if ($e->starts_on === null) {
+        if ($e->starts_on === null || $e->starts_year_only || $e->ends_year_only) {
             return '';
         }
         $months = max(1, (int) $e->starts_on->copy()->startOfMonth()->diffInMonths(($e->ends_on ?? Carbon::now())->copy()->startOfMonth()) + 1);
@@ -335,15 +416,7 @@ final class Dossiers
      */
     public function storeImage(User $owner, UploadedFile $file): string
     {
-        $raw = (string) file_get_contents($file->getRealPath());
-        $info = function_exists('imagecreatefromstring') ? @getimagesizefromstring($raw) : false;
-        if ($info === false || ! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true) || $info[0] * $info[1] > 40_000_000) {
-            throw ValidationException::withMessages(['picture' => __('forumwright::members.avatar_invalid')]);
-        }
-        $src = @imagecreatefromstring($raw);
-        if ($src === false) {
-            throw ValidationException::withMessages(['picture' => __('forumwright::members.avatar_invalid')]);
-        }
+        $src = Pictures::read($file->getRealPath(), 'picture');
         $w = imagesx($src);
         $h = imagesy($src);
         $scale = min(1, 1200 / max(1, $w));

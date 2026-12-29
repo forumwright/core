@@ -8,7 +8,7 @@
 <div class="fw-nt {{ $page ? 'fw-nt-page' : 'fw-nt-drop' }}" data-fw-notes data-unread="{{ $unread }}" data-total="{{ $total }}"
      data-gone="{{ __('forumwright::notifications.deleted') }}" data-undo="{{ __('forumwright::notifications.undo') }}" data-failed="{{ __('forumwright::notifications.failed') }}"
      data-ask-one="{{ trans_choice('forumwright::notifications.delete_all_ask', 1, ['count' => '{n}']) }}" data-ask-other="{{ trans_choice('forumwright::notifications.delete_all_ask', 2, ['count' => '{n}']) }}">
-    <form id="fw-nt-form" method="post" action="{{ route('forumwright.notifications.read') }}">@csrf<input type="hidden" name="at" value="{{ now()->getTimestamp() }}"></form>
+    <form id="fw-nt-form" method="post" action="{{ route('forumwright.notifications.read') }}">@if (empty($abroad))@csrf @endif<input type="hidden" name="at" value="{{ now()->getTimestamp() }}"></form>
     <div class="fw-nt-head">
         <{{ $h }} class="fw-nt-title">{{ __('forumwright::notifications.title') }}</{{ $h }}>
         <span class="fw-nt-chip" data-new @if ($unread === 0) hidden @endif aria-label="{{ __('forumwright::notifications.new_count', ['count' => $unread]) }}" data-text="{{ __('forumwright::notifications.new_count', ['count' => '{n}']) }}" role="img"><span class="fw-nt-short" aria-hidden="true">{{ $unread }}</span><span class="fw-nt-long" aria-hidden="true">{{ __('forumwright::notifications.new_count', ['count' => $unread]) }}</span></span>

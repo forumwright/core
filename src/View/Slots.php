@@ -3,25 +3,29 @@
 namespace Forumwright\View;
 
 use Closure;
+use Forumwright\Door\Door;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\Factory;
+use Illuminate\Database\RecordsNotFoundException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\HtmlString;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 /**
  * Named places in core's views where extensions add markup ("profile.after", "layout.head" …).
- * Each item renders on its own: one that throws is skipped and logged, and the page still renders.
+ * Each item renders on its own: one that throws is skipped and logged, and the page still renders. With APP_DEBUG on, a note says so there.
  */
 final class Slots
 {
     /** Every place there is. A test keeps this list and the views together. */
     public const NAMES = [
-        'article.after', 'article.tools', 'course.access', 'course.builder.tabs', 'course.buy', 'course.finished',
+        'article.after', 'article.tools', 'chat.actions', 'course.access', 'course.band', 'course.builder.tabs', 'course.buy', 'course.finished',
         'course.stats', 'courses.after', 'discussion.card.badges', 'group.locked', 'group.manage', 'home.after_intro',
         'knowledge.home.after', 'layout.footer', 'layout.head', 'layout.header.end', 'layout.header.start', 'layout.menu',
         'legal.privacy.after', 'lesson.aside', 'lesson.bar', 'lesson.outline.top', 'profile.after', 'profile.certificates',
-        'profile.tabs', 'profile.under_head', 'search.box', 'search.top', 'settings.erase.goes', 'settings.erase.stays',
+        'profile.tabs', 'profile.under_head', 'resume.read', 'search.box', 'search.top', 'settings.erase.goes', 'settings.erase.stays',
         'settings.notifications.top', 'settings.tabs', 'thread.tools', 'thread.top', 'words.menu',
     ];
 
@@ -43,11 +47,15 @@ final class Slots
         return ($this->items[$slot] ?? []) !== [];
     }
 
-    /** @param array<string, mixed> $data */
-    public function render(string $slot, array $data = []): Htmlable
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  bool  $whole  it's what the page is about, a group's tab say: its "not found" is the page's. A part beside other things can't say that for all of them.
+     */
+    public function render(string $slot, array $data = [], bool $whole = false): Htmlable
     {
         $items = $this->items[$slot] ?? [];
-        if ($items === []) {
+        // What extensions add is from inside. Only where something is bought, strangers need it: on a page the owner opened for that.
+        if ($items === [] || ($slot !== 'course.buy' && app(Door::class)->outside())) {
             return new HtmlString('');
         }
         usort($items, static fn (array $a, array $b) => $b['priority'] <=> $a['priority']);
@@ -61,11 +69,21 @@ final class Slots
                 $html .= $out instanceof Htmlable ? $out->toHtml() : e((string) $out);
             } catch (Throwable $e) {
                 $this->opened($page);
+                if ($whole && self::isAnswer($e)) {
+                    throw $e;
+                }
                 $this->log->error("Slot {$slot} item from {$item['owner']} failed: ".$e->getMessage(), ['exception' => $e]);
+                $html .= Broken::note($slot, $item['owner'], $e);
             }
         }
 
         return new HtmlString($html);
+    }
+
+    /** abort(404), findOrFail() and a redirect are an answer, not a fault. abort(500) is one. */
+    private static function isAnswer(Throwable $e): bool
+    {
+        return $e instanceof RecordsNotFoundException || $e instanceof HttpResponseException || ($e instanceof HttpExceptionInterface && $e->getStatusCode() < 500);
     }
 
     /**

@@ -34,7 +34,7 @@
             </section>
         @else
             <div class="mt-5 flex flex-wrap items-center gap-2">
-                <nav aria-label="{{ __('forumwright::search.title') }}" class="-mx-4 flex min-w-0 flex-[1_1_auto] gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+                <nav aria-label="{{ __('forumwright::search.title') }}" class="fw-tabs fw-tabs-pills flex min-w-0 flex-[1_1_auto] gap-1.5 pb-1">
                     @foreach (Search::TYPES as $t)
                         <a href="{{ $link(['type' => $t === 'all' ? null : $t, 'page' => null]) }}" @if ($type === $t) aria-current="page" @endif
                            class="inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold no-underline {{ $type === $t ? 'bg-fw-text text-fw-surface' : 'bg-fw-surface text-fw-muted shadow-sm hover:text-fw-text' }}">{{ __('forumwright::search.tab_'.$t) }}</a>

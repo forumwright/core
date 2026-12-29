@@ -53,7 +53,7 @@
                 <label id="kb-body-label" for="kb-body" class="sr-only">{{ __('forumwright::knowledge.text') }}</label>
                 <div wire:ignore class="fw-kb-editor mt-3">
                     @include('forumwright::partials.editor-open')
-                    <textarea id="kb-body" @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-article-attrs') data-toolbar="#kb-tools" data-toolbar-tip="{{ __('forumwright::knowledge.slash_tip') }}" data-fw-editor-open wire:model="body" rows="14" class="fw-input"></textarea>
+                    <textarea id="kb-body" @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-embeds', ['page' => true]) @include('forumwright::partials.editor-article-attrs') data-toolbar="#kb-tools" data-toolbar-tip="{{ __('forumwright::knowledge.slash_tip') }}" data-fw-editor-open wire:model="body" rows="14" class="fw-input"></textarea>
                     @include('forumwright::partials.editor-close', ['for' => 'kb-body'])
                 </div>
             </section>

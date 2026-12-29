@@ -277,7 +277,7 @@ final class Installer
                         'color' => '#2b59c3', 'position' => 0, 'created_at' => now(), 'updated_at' => now()]);
                     $conn->table('settings')->updateOrInsert(['key' => ImportedAreas::FIRST_TAG], ['value' => json_encode($first)]);
                 }
-                $settings = ['site.name' => $site['name'], self::MARK => self::mark()] + (($site['time_zone'] ?? null) === null ? [] : [Zones::SITE => $site['time_zone']]) + ($mail === null ? [] : [MailSetup::KEY => $mail, 'mail.tested_at' => now()->toIso8601String()]);
+                $settings = ['site.name' => $site['name'], self::MARK => self::mark()] + (($site['time_zone'] ?? null) === null ? [] : [Zones::SITE => $site['time_zone']]) + ($mail === null ? [] : [MailSetup::KEY => MailSetup::unnamed($mail, $site['name']), 'mail.tested_at' => now()->toIso8601String()]);
                 foreach ($settings as $key => $value) {
                     $conn->table('settings')->updateOrInsert(['key' => $key], ['value' => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
                 }

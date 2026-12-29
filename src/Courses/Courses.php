@@ -18,6 +18,7 @@ use Forumwright\Models\User;
 use Forumwright\Notifications\Notifier;
 use Forumwright\Notifications\TellMember;
 use Forumwright\Settings\Settings;
+use Forumwright\Support\InTurn;
 use Forumwright\Support\Pro;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\ConnectionInterface;
@@ -265,13 +266,21 @@ final class Courses
         }
     }
 
+    /** Whoever starts or loses it goes one after the other. The group first, as everywhere. */
+    private function hold(Course $course): void
+    {
+        InTurn::hold('groups', $course->group_id);
+        InTurn::hold('courses', $course->id);
+    }
+
     /**
      * Start the course (or come back to it after it ended). $source: open, group, purchase, import or owner.
      */
     public function enroll(User $user, Course $course, string $source): CourseEnrollment
     {
         return $this->db->transaction(function () use ($user, $course, $source) {
-            $e = CourseEnrollment::query()->where('course_id', $course->id)->where('user_id', $user->id)->lockForUpdate()->first();
+            $this->hold($course);
+            $e = $this->enrollment($user, $course);
             $new = $e === null || $e->ended_at !== null;
             if ($e === null) {
                 $e = CourseEnrollment::query()->create(['course_id' => $course->id, 'user_id' => $user->id, 'source' => $source, 'enrolled_at' => now()]);
@@ -299,19 +308,20 @@ final class Courses
             $this->groups->flush();
 
             return $e;
-        });
+        }, InTurn::TRIES);
     }
 
     /** Access stops: a refund or dispute ($reason), or the owner took it away. Their progress and questions stay. */
     public function end(User $user, Course $course, ?User $by = null, string $reason = 'owner'): void
     {
         $this->db->transaction(function () use ($user, $course, $by, $reason) {
-            $e = CourseEnrollment::query()->where('course_id', $course->id)->where('user_id', $user->id)->lockForUpdate()->first();
+            $this->hold($course);
+            $e = $this->enrollment($user, $course);
             if ($e === null || $e->ended_at !== null) {
                 return;
             }
             $e->forceFill(['ended_at' => now(), 'ended_reason' => $reason])->save();
-            $course->forceFill(['students_count' => max(0, $course->students_count - 1)])->save();
+            $course->forceFill(['students_count' => max(0, (int) Course::query()->whereKey($course->id)->value('students_count') - 1)])->save();
             if ($course->group_id) {
                 $rows = fn (string $state): int => GroupMember::query()->where('group_id', $course->group_id)->where('user_id', $user->id)->where('role', GroupMember::MEMBER)->where('state', $state)->delete();
                 $rows('pending'); // never counted
@@ -326,7 +336,7 @@ final class Courses
             } elseif (in_array($reason, ['refund', 'dispute'], true)) {
                 TellMember::dispatch($user->id, 'course', $course->id.($reason === 'refund' ? ':refunded' : ':disputed'))->afterCommit();
             }
-        });
+        }, InTurn::TRIES);
     }
 
     /**
@@ -356,7 +366,9 @@ final class Courses
             $open = $editor || match ($m->unlock) {
                 CourseModule::DATE => $opensAt === null || $opensAt->isPast(),
                 CourseModule::DAYS => $enrollment !== null && $opensAt !== null && $opensAt->isPast(),
-                CourseModule::AFTER => $previousDone,
+                // They've been through it, or have begun it: a lesson added before it doesn't shut it again. A free preview is no beginning.
+                CourseModule::AFTER => $previousDone || $enrollment?->completed_at !== null
+                    || $m->lessons->contains(fn (CourseLesson $l) => ! $l->preview && isset($done[$l->id])),
                 default => true,
             };
             $state[$m->id] = ['open' => $open, 'opens_at' => $open ? null : $opensAt, 'after' => ! $open && $m->unlock === CourseModule::AFTER ? $previousTitle : null];
@@ -407,23 +419,41 @@ final class Courses
         if ($done && ! $this->canOpen($user, $course, $lesson, $this->outline($user, $course, $e, $this->canEdit($user, $course)), true)) {
             throw new AuthorizationException;
         }
+        $was = CourseProgress::query()->where('lesson_id', $lesson->id)->where('user_id', $user->id)->first()?->completed_at;
         CourseProgress::query()->updateOrCreate(
             ['lesson_id' => $lesson->id, 'user_id' => $user->id],
-            ['course_id' => $course->id, 'completed_at' => $done ? now() : null],
+            ['course_id' => $course->id, 'completed_at' => $done ? ($was ?? now()) : null], // ticked again, it keeps its first day
         );
         $o = $this->outline($user, $course, $e);
-        $this->finishedUrl = null;
-        if ($e !== null) {
-            $finished = $o['required'] > 0 && $o['completed'] >= $o['required'];
-            $first = $finished && $e->completed_at === null;
-            $e->forceFill(['completed_at' => $finished ? ($e->completed_at ?? now()) : null])->save();
-            if ($first) {
-                event($event = new CourseFinished($user, $course, $e, $zone));
-                $this->finishedUrl = $event->url;
-            }
+        // Finished stays finished, whatever is added to the course later. Only they themselves take it back, by unticking a
+        // lesson it was finished with; not while something newer is still open, or ticking it again wouldn't bring it back.
+        if (! $done && $was !== null && $e?->completed_at !== null && $was->lte($e->completed_at)
+            && $lesson->required && $lesson->isPublished() && $o['required'] <= $o['completed'] + 1) {
+            $e->forceFill(['completed_at' => null])->save();
         }
+        $this->finish($user, $course, $e, $o, $zone);
 
         return $o['percent'];
+    }
+
+    /**
+     * Finished, if everything required is done: once, also with two pages open. Asked when a lesson is ticked, and when they open
+     * the course: what was missing may have been taken away since, and then there's nothing left to tick.
+     *
+     * @param  array{required: int, completed: int}  $outline
+     */
+    public function finish(User $user, Course $course, ?CourseEnrollment $e, array $outline, ?string $zone = null): void
+    {
+        $this->finishedUrl = null;
+        if ($e === null || $e->completed_at !== null || $outline['required'] === 0 || $outline['completed'] < $outline['required']) {
+            return;
+        }
+        $first = CourseEnrollment::query()->whereKey($e->id)->whereNull('completed_at')->update(['completed_at' => now()]) === 1;
+        $e->refresh();
+        if ($first) {
+            event($event = new CourseFinished($user, $course, $e, $zone));
+            $this->finishedUrl = $event->url;
+        }
     }
 
     /** Video watched this far (seconds): at 90% of an uploaded video the lesson counts as done. */

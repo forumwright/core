@@ -31,6 +31,10 @@
                             $showName = $w['conversation']?->is_group && ! $mine && (! $prev || $prev->user_id !== $m->user_id);
                         @endphp
                         @if ($newDay)<li class="my-1 self-center text-[11px] font-semibold text-fw-muted">{{ $at?->isToday() ? __('forumwright::messages.today') : $at?->isoFormat('ll') }}</li>@endif
+                        @if ($drawn = app(\Forumwright\Messaging\MessageKinds::class)->view($m))
+                            <li wire:key="dm-{{ $m->id }}" class="self-stretch">@include($drawn, ['m' => $m, 'me' => $me, 'can' => $w['state'] === 'active'])</li>
+                            @continue
+                        @endif
                         <li wire:key="dm-{{ $m->id }}" x-data="{ tools: false }" class="group flex max-w-[82%] flex-col {{ $mine ? 'items-end self-end' : 'items-start self-start' }}">
                             @if ($showName)<span class="mx-2 mb-0.5 text-[11px] font-bold text-fw-accent">{{ $m->author?->display_name ?? __('forumwright::members.deleted_member') }}</span>@endif
                             <div x-on:click="if (! $event.target.closest('a')) tools = ! tools" class="relative rounded-2xl px-3 py-2 {{ $m->deleted_at ? 'border border-dashed border-fw-line italic text-fw-muted' : ($mine ? 'rounded-ee-md bg-fw-accent text-fw-on-accent' : 'rounded-es-md bg-fw-surface text-fw-text ring-1 ring-fw-line') }}" title="{{ $at?->isoFormat('LT') }}">
@@ -49,6 +53,7 @@
                                     <span class="absolute -bottom-3 {{ $mine ? 'start-1' : 'end-1' }} flex gap-0.5 rounded-full bg-fw-surface px-1.5 py-px text-[11px] text-fw-text shadow ring-1 ring-fw-line">@foreach ($counts as $emoji => $n){{ $emoji }}@if ($n > 1)<span class="text-fw-muted">{{ $n }}</span>@endif @endforeach</span>
                                 @endif
                             </div>
+                            @if ($w['state'] === 'active' && ($rowCard = app(\Forumwright\Embeds\Embeds::class)->message($m))->toHtml() !== '')<div class="fw-msg-card {{ $counts->isNotEmpty() ? 'mt-3' : '' }}">{{ $rowCard }}</div>@endif
                             @if ($w['state'] === 'active' && ! $m->deleted_at)
                                 <span x-bind:class="tools ? 'flex' : 'hidden'" class="mt-0.5 flex-wrap items-center gap-0.5 text-xs text-fw-muted {{ $phone ? '' : 'group-hover:flex group-focus-within:flex' }} {{ $counts->isNotEmpty() ? 'mt-3.5' : '' }}">
                                     @foreach ($reactions as $emoji)
@@ -81,7 +86,7 @@
                         <div class="flex items-center gap-1.5">
                             <label class="grid {{ $phone ? 'size-11' : 'size-9' }} shrink-0 cursor-pointer place-items-center rounded-xl bg-fw-accent-soft text-fw-accent hover:brightness-95" title="{{ __('forumwright::messages.add_picture') }}">
                                 <span class="sr-only">{{ __('forumwright::messages.add_picture') }}</span>
-                                <input type="file" accept="image/*" wire:model="pictures.{{ $k }}" class="sr-only">
+                                <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" wire:model="pictures.{{ $k }}" data-fw-smaller="8192" class="sr-only">
                                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-6-6-9 8"/></svg>
                             </label>
                             <label for="dock-in-{{ $phone ? 'p' : 'd' }}-{{ $k }}" class="sr-only">{{ __('forumwright::chat.message_to', ['name' => $name]) }}</label>

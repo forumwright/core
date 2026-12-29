@@ -3,6 +3,8 @@
 namespace Forumwright\Mail;
 
 use Closure;
+use Forumwright\Door\Door;
+use Forumwright\Groups\GroupNews;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -77,9 +79,11 @@ final class Delivery
         };
 
         $to = array_map(fn (Address $a) => Str::lower($a->getAddress()), $message->getTo());
+        $waits = app(Door::class)->waiting() && ! $this->aboutThem($event->data); // before the opening day: nothing about what the team tries out
         $stopped = $to === [] ? [] : $this->db->table('users')->whereIn('email', $to)
             ->where(fn ($q) => $q->whereNotNull('fed_remote_actor_id') // someone from another network: nobody reads that address
-                ->orWhere(fn ($q) => $kind === 'account' ? $q->where('email_problem', 'gone') : $q->whereNotNull('email_problem')))->pluck('email')->all();
+                ->orWhere(fn ($q) => $kind === 'account' ? $q->where('email_problem', 'gone') : $q->whereNotNull('email_problem'))
+                ->when($waits, fn ($q) => $q->orWhere(fn ($q) => $q->whereNull('early_in_at')->whereNotIn('id', $this->db->table('role_user')->join('roles', 'roles.id', '=', 'role_user.role_id')->where('grants_all', true)->select('user_id')))))->pluck('email')->all();
         if ($stopped === []) {
             return null;
         }
@@ -203,6 +207,12 @@ final class Delivery
         }
 
         return $this->notNows === $before;
+    }
+
+    /** Whether the last email didn't leave: during a page that's only noted, never thrown. */
+    public function justFailed(): bool
+    {
+        return $this->lastFailed;
     }
 
     public function resting(): bool
@@ -373,9 +383,27 @@ final class Delivery
     }
 
     /** @param array<string, mixed> $data */
+    private function aboutThem(array $data): bool
+    {
+        $class = self::classOf($data);
+
+        if ($class === MemberNews::class && ($data['kind'] ?? '') === GroupNews::KIND) {
+            return false; // who came into a group and who runs it: the community's life, in the same letter as their money
+        }
+
+        return is_a($class, AboutYou::class, true) || in_array($class, [VerifyEmail::class, ResetPassword::class], true);
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function classOf(array $data): string
+    {
+        return (string) ($data['__laravel_mailable'] ?? $data['__laravel_notification'] ?? '');
+    }
+
+    /** @param array<string, mixed> $data */
     private function kindOf(array $data): string
     {
-        $class = (string) ($data['__laravel_mailable'] ?? $data['__laravel_notification'] ?? '');
+        $class = self::classOf($data);
 
         return in_array($class, [VerifyEmail::class, ResetPassword::class, ImportInvite::class, ExportReady::class, ConfirmNewEmail::class, EmailChanged::class], true) ? 'account' : 'other';
     }

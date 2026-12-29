@@ -115,6 +115,7 @@ final class Names
                 }
             } catch (Throwable $e) {
                 $this->log->error("What {$from['owner']} puts beside names failed: ".$e->getMessage(), ['exception' => $e]);
+                $this->known[$ids[0]] .= Broken::note('beside names', $from['owner'], $e); // once, not beside everybody
             }
             $asked = $this->queries;
             $this->queries = null;

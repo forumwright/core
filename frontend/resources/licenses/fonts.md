@@ -4,7 +4,10 @@ The files are as [Bunny Fonts](https://fonts.bunny.net) hands them out, one for 
 - **Bricolage Grotesque**: Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
 - **Fraunces**: Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
 - **Gabarito**: Copyright 2023 The Gabarito Project Authors (https://github.com/naipefoundry/gabarito)
+- **Geist**: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font), as its makers hand it out: one file with every weight. It has the Latin alphabet (Vietnamese, too) and Cyrillic; Greek, Hebrew, Arabic and all others are drawn in the font of the device
 - **IBM Plex Sans**: Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+- **IBM Plex Sans Arabic**: Copyright © 2017 IBM Corp. with Reserved Font Name "Plex". Cut down to its letters, it draws resumes only, under another name
+- **IBM Plex Sans Hebrew**: Copyright © 2017 IBM Corp. with Reserved Font Name "Plex". The same
 - **Instrument Sans**: Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 - **Inter**: Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
 - **Lora**: Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora".

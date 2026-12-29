@@ -6,4 +6,5 @@
             <x-filament::button type="submit">Save</x-filament::button>
         </div>
     </form>
+    <livewire:forumwright.admin.share-picture />
 </x-filament-panels::page>

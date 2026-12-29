@@ -2,6 +2,7 @@
 
 namespace Forumwright\Import;
 
+use Forumwright\Door\Door;
 use Forumwright\Mail\Delivery;
 use Forumwright\Mail\ImportInvite;
 use Forumwright\Mail\Owed;
@@ -44,9 +45,12 @@ final class SendImportInvites implements ShouldQueue
 
     public function handle(Delivery $delivery, Owed $owed): void
     {
+        if (app(Door::class)->waiting()) {
+            return; // they'd find it closed: they're told on the day it opens
+        }
         $broker = Password::broker();
         if (! $broker instanceof PasswordBroker) {
-            return; // a custom broker without tokens: the "Forgot password" page still works for them
+            return; // a custom broker without tokens: the "Forgot your password?" page still works for them
         }
         $started = now();
         $refused = [];

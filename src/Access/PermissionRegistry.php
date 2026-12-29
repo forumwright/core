@@ -22,7 +22,7 @@ final class PermissionRegistry
         $this->add('forum.view', 'See groups and threads', 'Private groups still ask for their own membership.', 'Taking part', true);
         $this->add('post.create', 'Start threads and reply', 'Includes reacting and voting.', 'Taking part', true);
         $this->add('post.links', 'Post links', 'Links from new accounts are the most common spam.', 'Taking part', true);
-        $this->add('upload.create', 'Upload pictures and files', 'Size limits are under Site settings.', 'Taking part', true);
+        $this->add('upload.create', 'Upload pictures and files', 'How large a picture may be is fixed: at most 12 MB in a post, 8 MB in a private message.', 'Taking part', true);
         $this->add('message.send', 'Send private messages', 'Members can still turn messages off for themselves.', 'Taking part');
         $this->add('member.follow', 'Follow members', 'Following shows someone’s posts in your home feed.', 'Taking part');
         $this->add('member.connect', 'Connect with members', 'Ask someone to be a friend, colleague or another label from Admin → Connections; they accept or decline.', 'Taking part');
@@ -32,6 +32,7 @@ final class PermissionRegistry
         $this->add('post.edit_own', 'Edit and delete their own posts', 'Edits after 24 hours show an “edited” note.', 'Their own content', true);
         $this->add('post.report', 'Report posts to moderators', 'Profiles and private messages can always be reported.', 'Their own content', true);
         $this->add('profile.edit', 'Change their own profile', 'Name, picture, bio and links.', 'Their own content');
+        $this->add('resume.use', 'Use a resume', 'Read one into their professional profile, and make one from it. Only for those who may change their own profile.', 'Their own content');
         $this->add('moderate.posts', 'Approve, hide and move posts', 'Every action is logged with who did it and why.', 'Looking after others', true);
         $this->add('moderate.members', 'Approve, warn and suspend members', 'Never anyone at or above their own place in the role list.', 'Looking after others');
         $this->add('pages.manage', 'Build pages', 'The home page, and any other page with Forumwright Pro: write, publish and take down.', 'Running the site');

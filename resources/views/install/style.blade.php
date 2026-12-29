@@ -23,6 +23,7 @@
         .fix { display: block; color: var(--muted); font-size: 13px; }
         label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
         input, select { width: 100%; font: inherit; color: var(--text); background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+        select { height: 48px; } /* Safari makes it shorter than the fields beside it, and ignores a min-height */
         input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
         .row { display: grid; grid-template-columns: 1fr 120px; gap: 12px; }
         .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }

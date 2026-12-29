@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Door\Door;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Knowledge\Articles;
@@ -41,6 +42,11 @@ class SeoController
      */
     public function sitemap(Request $request, TagAccess $tagAccess, GroupAccess $groupAccess, Articles $articles): Response
     {
+        if (($door = app(Door::class))->closed()) {
+            $open = $door->waiting() ? [] : [route('forumwright.home'), ...app(Pages::class)->open()->where('kind', 'page')->where('open_when_closed', true)->where('noindex', false)->orderBy('id')->get(['id', 'kind', 'slug'])->map(fn (Page $p): string => $p->url())->all()];
+
+            return $this->xml('urlset', implode('', array_map(fn (string $url): string => '<url><loc>'.htmlspecialchars($url, ENT_XML1)."</loc></url>\n", $open)));
+        }
         $parts = (int) ceil(((int) Post::query()->max('id')) / self::PART);
         $part = $request->query('part') === null ? null : $request->integer('part');
         abort_if($part !== null && ($part < 0 || $part > $parts), 404);

@@ -72,7 +72,7 @@ final class AccessChecker extends Page
             $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
             $like = mb_strtolower($escaped).'%';
             $results = User::query()->fromHere()->whereNull('anonymized_at')
-                ->where(fn ($q) => $q->where('handle', 'like', $like)->orWhere('email', 'like', $like)->orWhere('display_name', 'like', $escaped.'%'))
+                ->where(fn ($q) => $q->whereLike('handle', $like)->orWhereLike('email', $like)->orWhereLike('display_name', $escaped.'%'))
                 ->orderBy('handle')->limit(8)->get(['id', 'handle', 'display_name', 'avatar_path']);
         }
         $member = $this->memberId ? User::query()->find($this->memberId) : null;

@@ -3,6 +3,7 @@
 namespace Forumwright\Helper;
 
 use Forumwright\Content\RichText;
+use Forumwright\Door\Door;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Models\HelperLook;
 use Forumwright\Models\Post;
@@ -82,10 +83,23 @@ final class Situation
         return implode("\n", array_map($this->thread->text(...), $this->mine));
     }
 
-    /** Whoever everyone in the discussion can open pages like: a guest. What a guest can't open, it stays out of. */
-    public function reader(): null
+    /**
+     * The title, the first post and everything this member wrote here, as it may be sent: a word they used once counts in the
+     * whole discussion. Not what they quoted, and not the notes in brackets we put in place of something. The words that stand
+     * for names ("Staff", "a member") stay in.
+     */
+    public function asked(): string
     {
-        return null;
+        $theirs = $this->thread->replies->where('user_id', $this->author->id ?? 0)->pluck('id')->all();
+        $texts = array_filter(array_map($this->thread->text(...), [0, ...$theirs]), fn (string $t): bool => $t !== Thread::NOT_IN);
+
+        return (string) preg_replace('/^> .*$|\[(?:picture|email address|key|password|a quote that was left out)\]/m', '', implode("\n", [$this->thread->title, ...$texts]));
+    }
+
+    /** Whoever everyone in the discussion can open pages like: a guest, or any member where the community is closed. What they can't open, it stays out of. */
+    public function reader(): ?User
+    {
+        return app(Door::class)->everyone();
     }
 
     /** Why it stays out of this one, or null when it may go on. */
@@ -96,7 +110,7 @@ final class Situation
 
         return match (true) {
             $said === null, $post->hidden_at !== null, $post->locked_at !== null, $post->solved_reply_id !== null => 'closed',
-            ! $this->setup->answersIn($post->main_tag_id), ! $this->access->canRead($this->reader(), $post) => 'place',
+            app(Door::class)->waiting(), ! $this->setup->answersIn($post->main_tag_id), ! $this->access->canRead($this->reader(), $post) => 'place',
             $this->author === null, $this->author->anonymized_at !== null, $this->author->isSuspended(), $this->setup->is($this->author) => 'closed',
             $this->outside($said, $this->author), $this->outside($post, $post->author) => 'outside',
             ! Thread::takesPart($this->author, $said, $this->setup), ! Thread::takesPart($post->author, $post, $this->setup) => 'optout',

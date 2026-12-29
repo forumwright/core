@@ -87,7 +87,7 @@
             $aside = trim((string) app(\Forumwright\View\Slots::class)->render('lesson.aside', ['lesson' => $lesson, 'subjects' => $shown, 'viewer' => $viewer]));
         @endphp
         <div class="flex flex-wrap items-start gap-7">
-            <div class="fw-prose min-w-0 flex-[999_1_26rem] text-base leading-[1.7] text-fw-text" @auth data-fw-words="lesson-{{ $lesson->id }}" @endauth>{{ \Forumwright\Content\RichText::render((string) $lesson->body) }}</div>
+            <div class="fw-prose min-w-0 flex-[999_1_26rem] text-base leading-[1.7] text-fw-text" @auth data-fw-words="lesson-{{ $lesson->id }}" @endauth>{{ app(\Forumwright\Embeds\Embeds::class)->page(\Forumwright\Content\RichText::render((string) $lesson->body), true) }}</div>
             @if ($files->isNotEmpty() || $aside !== '')
             <div class="flex min-w-0 flex-[1_1_15rem] flex-col gap-6 lg:max-w-[18rem]">
             {!! $aside !!}
@@ -132,7 +132,8 @@
             @endif
         </nav>
 
-        {{-- Questions on this lesson: a thread like any other (mentions, best answers, reports, notifications). --}}
+        {{-- Questions on this lesson: a thread like any other (mentions, best answers, reports, notifications). Not for strangers of a closed community. --}}
+        @unless (app(\Forumwright\Door\Door::class)->outside())
         <section id="questions" aria-labelledby="questions-title" class="flex scroll-mt-24 flex-col gap-4">
             <div class="flex flex-wrap items-center gap-2.5">
                 <h2 id="questions-title" class="text-xl font-extrabold text-fw-text">{{ __('forumwright::courses.questions') }}</h2>
@@ -149,7 +150,7 @@
                     <label for="ask-body" class="sr-only">{{ __('forumwright::courses.ask') }}</label>
                     @include('forumwright::partials.quoted')
                     @include('forumwright::partials.editor-open')
-                    <textarea id="ask-body" @include('forumwright::partials.editor-attrs') name="body" rows="3" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" required placeholder="{{ __('forumwright::courses.ask') }}" class="fw-input">{{ old('body') }}</textarea>
+                    <textarea id="ask-body" @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-embeds') name="body" rows="3" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" required placeholder="{{ __('forumwright::courses.ask') }}" class="fw-input">{{ old('body') }}</textarea>
                     @include('forumwright::partials.editor-close', ['for' => 'ask-body'])
                     @error('body')<p class="fw-error" role="alert">{{ $message }}</p>@enderror
                     <div class="mt-2.5 flex justify-end"><button class="fw-btn fw-btn-primary">{{ __('forumwright::courses.ask_button') }}</button></div>
@@ -158,6 +159,7 @@
                 <p class="fw-card p-4 text-fw-muted">{{ __('forumwright::courses.questions_enrolled_only') }}</p>
             @endif
         </section>
+        @endunless
     </div>
 </div>
 @include('forumwright::partials.words-menu', ['subjects' => $shown])

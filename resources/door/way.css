@@ -1,4 +1,4 @@
-body{background:var(--fw-surface)}
+html,body{background:var(--fw-surface)}
 .fw-way{display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);min-height:100vh;min-height:100dvh;background:var(--fw-surface)}
 .fw-way-form{display:flex;flex-direction:column;min-width:0;padding:22px 40px 14px}.fw-way-top{min-height:44px}.fw-way-top a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--fw-muted);font-weight:600;font-size:15px;text-decoration:none}[dir=rtl] .fw-way-top svg{transform:scaleX(-1)}
 .fw-way-in{width:100%;max-width:388px;margin:auto;padding-block:14px}.fw-way-in h1{font-size:34px;line-height:1.14;font-weight:700;letter-spacing:-.022em;color:var(--fw-text);text-wrap:balance}.fw-way-sub{margin-top:8px;color:var(--fw-muted);font-size:17px;text-wrap:pretty;overflow-wrap:anywhere}.fw-way-sub b{color:var(--fw-text)}

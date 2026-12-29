@@ -198,9 +198,19 @@ final class MailTest
         $now = Zones::reader(now()) ?? now();
         $sent = 'Sent '.$now->toDayDateTimeString().' ('.Zones::city($now->getTimezone()->getName()).').';
 
-        return (new Email)->from(new Address($setup['from_address'], $setup['from_name']))->to($to)
+        return (new Email)->from(new Address($setup['from_address'], $setup['from_name'] ?: $site))->to($to)
             ->subject('It works: email from '.$site)
             ->text($say."\n\n".$sent)
-            ->html('<div style="font:16px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:28px 20px;color:#1c2330"><div style="height:6px;width:64px;border-radius:6px;background:#0a7a5e"></div><h1 style="font-size:24px;margin:18px 0 8px">It works</h1><p style="margin:0">'.e($say).'</p><p style="margin:18px 0 0;font-size:13px;color:#5a6474">'.e($sent).'</p></div>');
+            ->html($this->page($say, $sent));
+    }
+
+    /** As every email looks. While the site is being installed there's no name, color or logo yet: then it's a plain one. */
+    private function page(string $say, string $sent): string
+    {
+        try {
+            return view('forumwright::mail.frame', ['frame' => Frame::people()->heading('It works')->preview($say)->text($say)->small($sent)])->render();
+        } catch (Throwable) {
+            return '<div style="font:16px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:28px 20px;color:#1c2330"><div style="height:6px;width:64px;border-radius:6px;background:#0a7a5e"></div><h1 style="font-size:24px;margin:18px 0 8px">It works</h1><p style="margin:0">'.e($say).'</p><p style="margin:18px 0 0;font-size:13px;color:#5a6474">'.e($sent).'</p></div>';
+        }
     }
 }

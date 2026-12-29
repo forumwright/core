@@ -6,6 +6,7 @@ use Forumwright\Access\AccessResolver;
 use Forumwright\Federation\SentNotes;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\Groups;
+use Forumwright\Groups\Invites;
 use Forumwright\Livewire\TakesUploads;
 use Forumwright\Members\Banners;
 use Forumwright\Models\Group;
@@ -158,6 +159,7 @@ final class GroupManage extends Component
             'elsewhere' => $this->visibility === 'private' && $group->visibility === Group::PUBLIC ? app(SentNotes::class)->count($group) : 0,
             'viewer' => $this->me(),
             'canManage' => $access->canManage($this->me(), $group),
+            'mayInvite' => app(Invites::class)->mayLink($this->me(), $group),
             'canFeature' => app(AccessResolver::class)->can($this->me(), 'settings.manage'),
             'featured' => (int) app(Settings::class)->get('groups.featured', 0) === $group->id,
             'pending' => GroupMember::query()->where('group_id', $group->id)->where('state', 'pending')->with('user:id,handle,display_name,avatar_path')->orderBy('id')->limit(50)->get(),

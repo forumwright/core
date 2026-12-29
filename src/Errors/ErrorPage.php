@@ -110,13 +110,13 @@ final class ErrorPage
         $home = self::button(self::t('home'), url('/'));
         $signIn = Route::has('login') ? route('login') : url('/');
         $title = self::t("{$code}_title", self::t('4xx_title'));
-        $help = self::t("{$code}_help", self::t('4xx_help'));
+        $help = $code !== 403 ? self::t("{$code}_help", self::t('4xx_help')) : ($me === null ? self::t('403_guest') : self::t('403_help', null, ['name' => $me->display_name]));
         $refresh = null;
         $more = '';
         $state = null;
 
         if (! $inside && $code !== 419 && $code !== 429) { // closed, and they aren't let in: the way to sign in, and not a word more
-            $more = self::acts(self::button(__('forumwright::auth.sign_in'), $signIn, 'main'));
+            $more = self::acts($code === 403 && $me !== null ? self::button(self::t('home'), url('/'), 'main') : self::button(__('forumwright::auth.sign_in'), $signIn, 'main'));
 
             return self::page($code, $title, $code === 404 ? self::t('404_closed') : $help, $more, [...Face::read(), 'head' => '', 'scheme' => $theme->forcedScheme(), 'refresh' => null]);
         }
@@ -131,7 +131,6 @@ final class ErrorPage
                     $more = self::acts(self::button(self::t('dashboard'), url('/admin'), 'main'), $home);
                     break;
                 }
-                $help = $me === null ? self::t('403_guest') : self::t('403_help', null, ['name' => $me->display_name]);
                 $said = $e::class === HttpException::class && $e->getPrevious() === null ? trim($e->getMessage()) : '';
                 $help = $said !== '' ? $said : $help; // ours: abort(403, __('…')) says more than we could
                 $more = self::acts($me === null ? self::button(__('forumwright::auth.sign_in'), $signIn, 'main') : self::button(self::t('back'), self::back($request), 'main'), $home);
@@ -290,10 +289,11 @@ final class ErrorPage
     /** The menu as a stranger would see it: the forum's own places, without asking who's reading, and nothing extensions add. */
     private static function header(string $name, Theme $theme, ?string $logo, ?User $me): string
     {
-        $links = '';
+        $links = $phone = '';
         try {
-            foreach (HeaderNav::forStrangers() as [$label, $url]) {
+            foreach (HeaderNav::forStrangers() as [$label, $url, $icon]) {
                 $links .= '<a href="'.self::e($url).'">'.self::e($label).'</a>';
+                $phone .= '<a href="'.self::e($url).'">'.Icons::orPlain($icon).'<span>'.self::e($label).'</span></a>';
             }
         } catch (Throwable) {
             // its routes aren't there: the page goes on without a menu
@@ -301,8 +301,11 @@ final class ErrorPage
         $brand = $theme->hasOwnLogo() ? '<img class="lt" src="'.self::e($theme->logo()).'" alt="'.self::e($name).'"><img class="dk" src="'.self::e($theme->logo(true)).'" alt="'.self::e($name).'">' : self::mark($name, $logo).'<bdi>'.self::e($name).'</bdi>';
         $face = $me === null ? '' : '<a class="me" href="'.self::e(route('forumwright.profile', $me->handle)).'" title="'.self::e($me->display_name).'">'.($me->avatarUrl() !== null ? '<img src="'.self::e($me->avatarUrl()).'" alt="'.self::e($me->display_name).'">' : '<span class="mk">'.self::e(self::letter($me->display_name)).'</span>').'</a>';
 
+        // As in ui-boot.js, which isn't here: on a touch screen the first line takes the focus, or VoiceOver reads on behind the menu.
+        $first = "this.open&&matchMedia('(pointer:coarse)').matches&&this.querySelector('a').focus({preventScroll:true})";
+
         return '<header><a class="sn" href="'.self::e(url('/')).'">'.$brand.'</a>'.($links === '' ? '' : '<nav aria-label="'.self::e(self::t('menu')).'">'.$links.'</nav>').$face
-            .($links === '' ? '' : '<details class="mn"><summary aria-label="'.self::e(self::t('menu')).'">'.Icons::svg('list', 22).'</summary><div>'.$links.'</div></details>').'</header>';
+            .($links === '' ? '' : '<details class="mn" ontoggle="'.self::e($first).'"><summary aria-label="'.self::e(self::t('menu')).'">'.Icons::svg('list', 22).'</summary><div>'.$phone.'</div></details>').'</header>';
     }
 
     // ---- 500 and up ---------------------------------------------------------------------------------------------------------

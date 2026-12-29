@@ -22,7 +22,12 @@ final class ArticleSearch implements ArticleSource
 
     public function places(?User $viewer): array
     {
-        return array_values($this->articles->open($viewer)->keys()->map(fn (int $id): string => 'k'.$id)->all());
+        return array_values($this->articles->open($viewer)->keys()->map(self::place(...))->all());
+    }
+
+    public function last(string $q): array
+    {
+        return array_map(self::place(...), $this->articles->last($q));
     }
 
     public function readable(array $ids, ?User $viewer): array
@@ -30,8 +35,9 @@ final class ArticleSearch implements ArticleSource
         return $ids === [] ? [] : self::ids($this->articles->readable($viewer)->whereIn('id', $ids));
     }
 
-    public function search(array $terms, ?User $viewer, int $limit): array
+    public function search(array $terms, ?User $viewer, int $limit, array $last = []): array
     {
+        $last = self::sections($last);
         $terms = array_values(array_diff($terms, AnyWord::SMALL)) ?: $terms;
         $long = array_values(array_filter($terms, fn (string $t): bool => mb_strlen($t) > 2)); // MariaDB's index starts at three letters
         $found = [];
@@ -42,8 +48,8 @@ final class ArticleSearch implements ArticleSource
             foreach (array_diff($terms, $long) as $short) {
                 $query->where(fn (Builder $q) => $this->has($q, 'words', $short));
             }
-            $found = self::ids($this->titleFirst($query, $long)->orderByDesc('changed_at')->orderBy('id')->limit(self::RANKED));
-            $found = count($found) < 2 ? $found : self::ids($this->titleFirst(KbArticle::query()->whereIn('id', $found), $long)->orderByRaw($score.' desc', $scoreBind)->orderBy('id')->limit($limit));
+            $found = self::ids($this->titleFirst($this->lastOnes($query, $last), $long)->orderByDesc('changed_at')->orderBy('id')->limit(self::RANKED));
+            $found = count($found) < 2 ? $found : self::ids($this->titleFirst($this->lastOnes(KbArticle::query()->whereIn('id', $found), $last), $long)->orderByRaw($score.' desc', $scoreBind)->orderBy('id')->limit($limit));
         }
         if ($found !== []) {
             return $found;
@@ -54,13 +60,14 @@ final class ArticleSearch implements ArticleSource
             $query->where(fn (Builder $q) => $this->has($this->has($q, 'title', $term), 'summary', $term));
         }
 
-        return self::ids($this->titleFirst($query, $terms)->orderBy('title')->orderBy('id')->limit($limit));
+        return self::ids($this->titleFirst($this->lastOnes($query, $last), $terms)->orderBy('title')->orderBy('id')->limit($limit));
     }
 
-    public function searchAny(array $terms, ?User $viewer, int $limit): array
+    public function searchAny(array $terms, ?User $viewer, int $limit, array $without = []): array
     {
-        $rows = function (?string $term) use ($viewer): QueryBuilder {
-            $query = $this->articles->readable($viewer)->toBase()->select('id');
+        $without = self::sections($without);
+        $rows = function (?string $term) use ($viewer, $without): QueryBuilder {
+            $query = $this->articles->readable($viewer)->when($without !== [], fn (Builder $q) => $q->whereNotIn('section_id', $without))->toBase()->select('id');
             if ($term !== null && mb_strlen($term) < 3) { // MariaDB's index starts at three letters
                 $pgsql = DB::getDriverName() === 'pgsql';
                 SqliteWords::teach();
@@ -95,6 +102,30 @@ final class ArticleSearch implements ArticleSource
     private function live(): Builder
     {
         return KbArticle::query()->whereNotNull('published_at')->whereNull('withheld_at');
+    }
+
+    private static function place(int $section): string
+    {
+        return 'k'.$section;
+    }
+
+    /**
+     * @param  list<string>  $places
+     * @return list<int>
+     */
+    private static function sections(array $places): array
+    {
+        return array_map(fn (string $place): int => (int) substr($place, 1), $places);
+    }
+
+    /**
+     * @param  Builder<KbArticle>  $query
+     * @param  list<int>  $last
+     * @return Builder<KbArticle> what's in these sections after everything else
+     */
+    private function lastOnes(Builder $query, array $last): Builder
+    {
+        return $last === [] ? $query : $query->orderByRaw('case when '.DB::getQueryGrammar()->wrap('section_id').' in ('.implode(', ', $last).') then 1 else 0 end');
     }
 
     /**

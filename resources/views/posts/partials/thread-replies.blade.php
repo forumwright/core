@@ -64,15 +64,16 @@
 
 @if ($canPost && ! $post->locked_at && ! $hidden)
     @include('forumwright::networks.ask')
+    @php $mine = old('do') !== 'edit'; @endphp {{-- a change that wasn't saved has a form of its own above, with its words and what's wrong --}}
     <form method="POST" data-fw-posts data-fw-reply-box="0" action="{{ $post->replyUrl() }}" class="rounded-[18px] bg-fw-surface p-3.5 shadow-[0_2px_10px_rgba(15,26,46,.06)]">
         @csrf
 @include('forumwright::partials.bot-trap')
         <label for="reply-body" class="sr-only">{{ __('forumwright::groups.write_reply') }}</label>
         @include('forumwright::partials.quoted')
         @include('forumwright::partials.editor-open')
-        <textarea id="reply-body" @if (app(\Forumwright\Members\FirstLooks::class)->open(auth()->user(), \Forumwright\Members\FirstLooks::EDITOR)) data-look-first @endif @include('forumwright::partials.editor-attrs') @if (old('body')) data-fw-editor-open @endif name="body" rows="4" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" required placeholder="{{ __('forumwright::groups.write_reply') }}" class="fw-input">{{ old('body') }}</textarea>
+        <textarea id="reply-body" @if (app(\Forumwright\Members\FirstLooks::class)->open(auth()->user(), \Forumwright\Members\FirstLooks::EDITOR)) data-look-first @endif @include('forumwright::partials.editor-attrs') @include('forumwright::partials.editor-embeds') @if ($mine && old('body')) data-fw-editor-open @endif name="body" rows="4" maxlength="{{ \Forumwright\Groups\Posting::MAX_BODY }}" required placeholder="{{ __('forumwright::groups.write_reply') }}" class="fw-input">{{ $mine ? old('body') : '' }}</textarea>
         @include('forumwright::partials.editor-close', ['for' => 'reply-body'])
-        @error('body')<p class="fw-error" role="alert">{{ $message }}</p>@enderror
+        @if ($mine) @error('body')<p class="fw-error" role="alert">{{ $message }}</p>@enderror @endif
         @if ($goes !== [])<div class="mt-3">@include('forumwright::networks.goes')</div>@endif
         <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
             <span class="fw-keys-hint text-xs text-fw-muted">{{ __('forumwright::ui.editor_hint') }}</span>

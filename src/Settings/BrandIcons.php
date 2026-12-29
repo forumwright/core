@@ -19,15 +19,17 @@ final class BrandIcons
     {
         $raw = (string) file_get_contents($sourcePath);
         $info = @getimagesizefromstring($raw);
-        $src = $info !== false && in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP], true) && $info[0] * $info[1] <= 40_000_000 ? @imagecreatefromstring($raw) : false;
-        if ($src === false || min($info[0], $info[1]) < 192) {
+        if ($info === false || ! in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP], true) || min($info[0], $info[1]) < 192) {
             throw ValidationException::withMessages(['icon' => __('forumwright::admin.icon_invalid')]);
         }
+        $src = Pictures::open($raw, 'icon');
         $side = min(imagesx($src), imagesy($src));
-        $square = imagecreatetruecolor($side, $side);
+        $px = min($side, 1024); // twice the largest icon, and never as much memory as the picture itself
+        $square = imagecreatetruecolor($px, $px);
         imagealphablending($square, false);
         imagesavealpha($square, true);
-        imagecopy($square, $src, 0, 0, intdiv(imagesx($src) - $side, 2), intdiv(imagesy($src) - $side, 2), $side, $side);
+        imagecopyresampled($square, $src, 0, 0, intdiv(imagesx($src) - $side, 2), intdiv(imagesy($src) - $side, 2), $px, $px, $side, $side);
+        unset($src);
 
         $dir = 'branding/icons/'.Str::lower(Str::random(12));
         try {

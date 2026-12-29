@@ -31,16 +31,24 @@ final class SafeFetcher
     /**
      * @param  string  $accept  'html', 'image', 'activity' (an ActivityPub document) or 'json'
      * @param  (callable(string): array<string, string>)|null  $sign  extra headers for each hop (a fresh HTTP signature)
+     * @param  float|null  $until  somebody's waiting: nothing is waited for beyond this moment (microtime), except looking up a name: PHP has no limit for that
      * @return array{url: string, type: string, body: string}|null null when it can't or mustn't be fetched
      */
-    public function get(string $url, string $accept, int $maxBytes, ?callable $sign = null): ?array
+    public function get(string $url, string $accept, int $maxBytes, ?callable $sign = null, ?float $until = null): ?array
     {
         for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
+            if ($until !== null && $until - microtime(true) < .2) {
+                return null;
+            }
             $target = self::check($url);
             if ($target === null) {
                 return null;
             }
             [$host, $port, $ip] = $target;
+            $left = $until === null ? 6 : min(6, $until - microtime(true));
+            if ($left < .1) {
+                return null;
+            }
             // Received bytes go to a temporary sink; past the limit the download stops (a page's head, all we
             // read, comes first). The headers are kept as soon as they arrive, so a cut-off page still has them.
             $sink = fopen('php://temp', 'w+');
@@ -73,7 +81,7 @@ final class SafeFetcher
                         'json' => 'application/feed+json, application/json',
                         default => 'text/html,application/xhtml+xml;q=0.9',
                     },
-                ])->connectTimeout(3)->timeout(6)->get($url);
+                ])->connectTimeout(min(3, $left))->timeout($left)->get($url);
                 $status = $response->status();
                 $location = $response->header('Location');
                 $type = $response->header('Content-Type');
@@ -127,11 +135,12 @@ final class SafeFetcher
      * What Guzzle needs to call this address and nothing else: connected to the address that was checked, no redirect
      * followed, no proxy. Null when it mustn't be called.
      *
+     * @param  list<string>|null  $known  where its host is, for a request that has no time to look it up: checked all the same
      * @return array{allow_redirects: false, proxy: '', curl: array<int, list<string>>}|null
      */
-    public static function options(string $url): ?array
+    public static function options(string $url, ?array $known = null): ?array
     {
-        $target = self::check($url);
+        $target = self::check($url, $known);
         if ($target === null) {
             return null;
         }
@@ -141,8 +150,11 @@ final class SafeFetcher
         return ['allow_redirects' => false, 'proxy' => '', 'curl' => [CURLOPT_CONNECT_TO => ['::'.(str_contains($ip, ':') ? '['.$ip.']' : $ip).':'.$port]]];
     }
 
-    /** @return array{0: string, 1: int, 2: string}|null host, port and the checked public address to connect to */
-    public static function check(string $url): ?array
+    /**
+     * @param  list<string>|null  $known  see options()
+     * @return array{0: string, 1: int, 2: string}|null host, port and the checked public address to connect to
+     */
+    public static function check(string $url, ?array $known = null): ?array
     {
         $parts = parse_url($url);
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
@@ -159,7 +171,7 @@ final class SafeFetcher
             return null;
         }
         $literal = trim($host, '[]');
-        $ips = filter_var($literal, FILTER_VALIDATE_IP) !== false ? [$literal] : self::lookup($host);
+        $ips = filter_var($literal, FILTER_VALIDATE_IP) !== false ? [$literal] : ($known ?? self::lookup($host));
         if ($ips === []) {
             return null;
         }
@@ -224,7 +236,7 @@ final class SafeFetcher
     }
 
     /** @return list<string> */
-    private static function lookup(string $host): array
+    public static function lookup(string $host): array
     {
         if (self::$resolver !== null) {
             return (self::$resolver)($host);

@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Support\Str;
 
 /** To the old address: it was changed. The new one is mostly hidden: whoever reads the old mailbox now may not be the member. */
-final class EmailChanged extends Mailable
+final class EmailChanged extends Mailable implements AboutYou
 {
     use Queueable;
 
@@ -23,10 +23,12 @@ final class EmailChanged extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'forumwright::mail.email-changed', with: [
-            'name' => NewMessageNotice::plain($this->recipient->display_name), 'site' => NewMessageNotice::plain(ConfirmNewEmail::site()),
-            'new' => ConfirmNewEmail::address(self::hidden($this->recipient->email)),
-        ]);
+        $site = ConfirmNewEmail::site();
+
+        return Frame::account()->heading((string) __('forumwright::members.email_changed_title'))
+            ->preview((string) __('forumwright::mail.not_you_look'))
+            ->text((string) __('forumwright::members.email_changed_body', ['name' => $this->recipient->display_name, 'new' => self::hidden($this->recipient->email), 'site' => $site]))
+            ->note((string) __('forumwright::mail.not_you'), (string) __('forumwright::mail.changed_not_you', ['site' => $site]))->content();
     }
 
     public static function hidden(string $email): string

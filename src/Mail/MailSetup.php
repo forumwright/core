@@ -56,6 +56,7 @@ final class MailSetup
         $saved = $this->settings->get(self::KEY);
 
         $setup = is_array($saved) ? $this->shape($saved) : $this->fromEnv();
+        $setup['from_name'] = $setup['from_name'] ?: SiteName::now();
         $selector = $this->settings->get('mail.selector');
 
         return is_string($selector) && $selector !== '' ? ['selector' => $selector] + $setup : $setup;
@@ -98,13 +99,42 @@ final class MailSetup
         if ($setup['from_address'] !== $this->current()['from_address']) {
             $this->settings->forget('mail.selector'); // another domain, another key
         }
-        $this->settings->set(self::KEY, ['selector' => ''] + $setup);
+        $this->settings->set(self::KEY, ['selector' => ''] + self::unnamed($setup, SiteName::now()));
         $this->settings->forget('mail.failing');
         $this->settings->forget(Delivery::REST);
         $this->settings->forget(Delivery::AWAY);
         $this->settings->forget('mail.tested_at');
         $this->settings->forget('mail.inbox');
         app('mail.manager')->forgetMailers();
+    }
+
+    /**
+     * The form suggests the site's name for the sender. Whoever leaves it there didn't choose one: it's kept as none, and goes
+     * along when the site gets another name.
+     *
+     * @param  array<string, mixed>  $setup
+     * @return array<string, mixed>
+     */
+    public static function unnamed(array $setup, string $site): array
+    {
+        return trim((string) ($setup['from_name'] ?? '')) === $site ? ['from_name' => ''] + $setup : $setup;
+    }
+
+    /** Just before the site gets another name: what was saved with this one, before unnamed() was there, goes along too. */
+    public function beforeRename(): void
+    {
+        $saved = $this->settings->get(self::KEY);
+        if (is_array($saved) && ($new = self::unnamed($saved, SiteName::now())) !== $saved) {
+            $this->settings->set(self::KEY, $new);
+        }
+    }
+
+    /** The sender's name in .env (MAIL_FROM_NAME), or the site's when it only repeats what the site was installed as. */
+    public function envSender(): string
+    {
+        $name = trim((string) config('mail.from.name'));
+
+        return in_array($name, ['', SiteName::given(), 'Laravel', 'Example'], true) ? SiteName::now() : $name;
     }
 
     /** Back to what .env says. */
@@ -205,7 +235,7 @@ final class MailSetup
     {
         $name = (string) config('mail.default');
         $c = (array) config('mail.mailers.'.$name);
-        $from = ['from_address' => (string) config('mail.from.address'), 'from_name' => (string) config('mail.from.name')];
+        $from = ['from_address' => (string) config('mail.from.address'), 'from_name' => $this->envSender()];
         if ($name === 'mailwright') {
             return $this->shape(['service' => 'mailwright', 'host' => (string) ($c['endpoint'] ?? ''), 'secret' => (string) ($c['key'] ?? '')] + $from);
         }

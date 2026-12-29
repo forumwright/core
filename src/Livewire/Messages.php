@@ -2,6 +2,7 @@
 
 namespace Forumwright\Livewire;
 
+use Forumwright\Embeds\Embeds;
 use Forumwright\Members\Blocks;
 use Forumwright\Members\Handle;
 use Forumwright\Messaging\Messenger;
@@ -245,6 +246,7 @@ final class Messages extends Component
             }
         }
         app(Blocks::class)->block($this->me(), $other);
+        $this->dispatch('fw-blocked');
         $messenger->leave($this->me(), $conversation);
         $this->conversationId = null;
         session()->flash('fw-toast', __('forumwright::messages.blocked', ['name' => $other->display_name]));
@@ -285,6 +287,7 @@ final class Messages extends Component
                     $messenger->markRead($me, $current);
                     $typing = $messenger->typingNames($current, $others);
                     $seen = $messenger->seenBy($me, $current, $others);
+                    app(Embeds::class)->primeMessages($thread);
                 }
                 $replying = $this->replyTo ? $thread->firstWhere('id', $this->replyTo) : null;
             }
@@ -297,7 +300,7 @@ final class Messages extends Component
             $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
             $found = self::findable()
                 ->where('id', '!=', $me->id)->whereNotIn('id', $this->to)
-                ->where(fn ($q) => $q->where('handle', 'like', mb_strtolower($like))->orWhere('display_name', 'like', $like))
+                ->where(fn ($q) => $q->whereLike('handle', mb_strtolower($like))->orWhereLike('display_name', $like))
                 ->orderBy('handle')->limit(6)->get(['id', 'handle', 'display_name', 'avatar_path', 'fed_remote_actor_id', 'messages_from', 'anonymized_at', 'suspended_at', 'email_verified_at']);
             $found = $found->map(fn (User $u) => ['user' => $u, 'why' => $messenger->whyNot($me, $u)]);
         }

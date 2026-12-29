@@ -324,16 +324,16 @@ final class Builder
                 : "{$m[1]} needs {$m[2]}, which has a known security problem, and there’s no repaired version it can use. Ask its maker for an update.";
         }
         if (preg_match('~(\S+/\S+) \S+ requires forumwright/core (\S.*?) ->~', $output, $m)) {
-            return $m[1].' needs Forumwright '.trim($m[2]).', and this site runs '.Forumwright::version().'.';
+            return $m[1].' needs '.Needs::words('Forumwright', $m[2], Forumwright::version()).', and this site runs '.Forumwright::version().'.';
         }
         if (preg_match('~(\S+/\S+) \S+ requires php (\S.*?) ->~', $output, $m)) {
-            return $m[1].' needs PHP '.trim($m[2]).', and this server has '.PHP_VERSION.'.';
+            return $m[1].' needs '.Needs::words('PHP', $m[2], PHP_VERSION).', and this server has '.PHP_VERSION.'.';
         }
         if (preg_match('~(\S+/\S+) \S+ requires (ext-\S+) ~', $output, $m)) {
             return $m[1].' needs the PHP extension '.substr($m[2], 4).', which this server doesn’t have.';
         }
         if (preg_match('~(\S+/\S+) \S+ requires (\S+/\S+) (\S.*?) ->~', $output, $m)) {
-            return $m[1].' needs '.$m[2].' '.trim($m[3]).', which doesn’t fit with what Forumwright or your other extensions use.';
+            return $m[1].' needs '.Needs::words($m[2], $m[3]).', which doesn’t fit with what Forumwright or your other extensions use.';
         }
         if (preg_match('~requires (\S+/\S+).*could not be found~', $output, $m)) {
             return 'There’s no extension called '.rtrim($m[1], ',').'.';

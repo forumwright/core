@@ -2,7 +2,8 @@
 
 namespace Forumwright\Mail\Inbound;
 
-use Forumwright\Mail\NewMessageNotice;
+use Forumwright\Mail\AboutTheCommunity;
+use Forumwright\Mail\Frame;
 use Forumwright\Mail\WaitsForHost;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
@@ -15,7 +16,7 @@ use Illuminate\Mail\Mailables\Headers;
 use Illuminate\Support\Str;
 
 /** "We couldn't post your reply", why, and what they wrote, so nothing is lost. Only ever to the member's own address. */
-final class NotPosted extends Mailable
+final class NotPosted extends Mailable implements AboutTheCommunity
 {
     use Queueable, WaitsForHost;
 
@@ -34,9 +35,12 @@ final class NotPosted extends Mailable
 
     public function content(): Content
     {
-        return new Content(markdown: 'forumwright::mail.not-posted', with: [
-            'reason' => NewMessageNotice::plain($this->why), 'title' => $this->post?->title === null ? null : NewMessageNotice::plain($this->post->title),
-            'url' => $this->post?->url() ?? url('/'), 'typed' => NewMessageNotice::plain(Str::limit(ReplyText::typed($this->wrote, (string) __('forumwright::inbound.marker')), 2000)),
-        ]);
+        $typed = Str::limit(ReplyText::typed($this->wrote, (string) __('forumwright::inbound.marker')), 2000);
+        $frame = Frame::check()->heading((string) __('forumwright::inbound.not_posted_title'))->preview($this->why)->why((string) __('forumwright::mail.why_wrote'))->text($this->why);
+        if ($typed !== '') {
+            $frame->small((string) __('forumwright::inbound.not_posted_wrote'))->quote($typed);
+        }
+
+        return $frame->button((string) __('forumwright::inbound.not_posted_open'), $this->post?->url() ?? url('/'))->content();
     }
 }

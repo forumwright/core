@@ -26,9 +26,9 @@ final class ManageMembers extends ManageRecords
         return [
             Action::make('release_handle')->label('Free up a @handle')->color('gray')
                 ->visible(fn () => self::isOwner())->authorize(fn () => self::isOwner())
-                ->modalHeading('Free up an erased member’s @handle')
-                ->modalDescription('When someone erases their account, nobody else can take their @handle, so old mentions never point at a stranger. If they came back and want it again, free it here. Then anyone can take it.')
-                ->schema([TextInput::make('handle')->label('Handle')->prefix('@')->required()->maxLength(40)->autocomplete(false)])
+                ->modalHeading('Free up a @handle or a group’s address')
+                ->modalDescription('When someone erases their account, nobody else can take their @handle, so old mentions never point at a stranger. The same goes for the address of a deleted group: for /groups/street, type street. If someone needs one again, free it here. Then anyone can take it.')
+                ->schema([TextInput::make('handle')->label('Handle or group address')->prefix('@')->required()->maxLength(60)->autocomplete(false)])
                 ->modalSubmitActionLabel('Free it up')
                 ->action(function (array $data): void {
                     $me = auth()->user();
@@ -36,7 +36,7 @@ final class ManageMembers extends ManageRecords
                     $handle = Handle::normalize((string) $data['handle']);
                     RetiredHandles::release($me, $handle)
                         ? Notification::make()->title("@{$handle} can be used again.")->success()->send()
-                        : Notification::make()->title("@{$handle} isn’t held.")->body('No erased member had it, or it was already freed up.')->warning()->send();
+                        : Notification::make()->title("@{$handle} isn’t held.")->body('No erased member or deleted group had it, or it was already freed up.')->warning()->send();
                 }),
         ];
     }

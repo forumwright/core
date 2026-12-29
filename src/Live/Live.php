@@ -2,6 +2,7 @@
 
 namespace Forumwright\Live;
 
+use Forumwright\Door\Door;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Models\Group;
@@ -10,6 +11,7 @@ use Forumwright\Models\User;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\Broadcast;
+use Throwable;
 
 /**
  * Live pushes, where the host runs a WebSocket server (Reverb). Without one this does nothing and pages simply ask
@@ -36,6 +38,19 @@ final class Live
         $this->send(array_map(fn (int $id) => new PrivateChannel('fw.user.'.$id), array_values(array_unique($ids))));
     }
 
+    /** Their open pages ask at once whether someone is calling. Never throws: without it the page asks a little later. */
+    public function call(int ...$ids): void
+    {
+        if (! self::enabled() || $ids === []) {
+            return;
+        }
+        try {
+            broadcast(new CallNudge(array_map(fn (int $id) => new PrivateChannel('fw.user.'.$id), array_values(array_unique($ids)))));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
     /** A new reply: whoever has the thread open. */
     public function replied(Post $post): void
     {
@@ -45,9 +60,10 @@ final class Live
     /** A new post: whoever has its list open. */
     public function posted(Post $post): void
     {
-        $channels = [new Channel('fw.list.feed')];
+        $list = fn (string $name): Channel => app(Door::class)->closed() ? new PrivateChannel($name) : new Channel($name); // that something was written is nobody's business outside
+        $channels = [$list('fw.list.feed')];
         if ($post->group_id === null) {
-            $channels[] = new Channel('fw.list.discussions');
+            $channels[] = $list('fw.list.discussions');
         } elseif (($group = Group::query()->find($post->group_id)) !== null) {
             $channels[] = $this->groups->canView(null, $group) ? new Channel('fw.list.group.'.$group->id) : new PrivateChannel('fw.list.group.'.$group->id);
         }
@@ -58,6 +74,9 @@ final class Live
     public static function channels(): void
     {
         Broadcast::channel('fw.user.{id}', fn (User $user, int $id) => self::mayJoinUser($user, $id));
+        foreach (['fw.list.feed', 'fw.list.discussions'] as $list) {
+            Broadcast::channel($list, fn (User $user): bool => app(Door::class)->lets($user));
+        }
         Broadcast::channel('fw.post.{id}', fn (User $user, int $id) => self::mayJoinPost($user, $id));
         Broadcast::channel('fw.list.group.{id}', fn (User $user, int $id) => self::mayJoinGroup($user, $id));
     }

@@ -2,6 +2,274 @@
 
 What changed for people who run or use a Forumwright community. Newest first.
 
+## 0.1.1-beta.610
+
+### Changed
+
+- **Tabs that don't fit go to a second row.** Nobody has to scroll sideways anymore to find one, in the settings, on profiles, in groups, in the search and in the course builder.
+- **On a tablet held upright, the top bar fits the window** for signed-in members, too.
+- **When a device already has your passkey,** the page tells you that all is well and leads back to your list. That's often so on a Mac when you made the passkey on your iPhone: devices with the same Apple or Google account can share one.
+
+### Fixed
+
+- **After you restore a backup, the pages of your extensions are right at once,** in Docker too. Until now the page of an extension that wasn't in the backup could show an error, and one that was on again could be missing, until the next restart.
+
+### Security
+
+- **Livewire is updated because of a serious fault.** It could let someone run their own code on a server. On a Forumwright site, as far as we know, only people who can create or teach a course, or open the admin, could have reached it. Please install this version soon.
+- **Five more libraries are updated** after security notices: the ones that read Markdown, check email addresses and clean what people write, and two small ones that come along with others. We checked each fault and found no way to use it against a Forumwright site.
+
+## 0.1.1-beta.600
+
+### Changed
+
+- **All emails have a new design, with your logo at the top.** A band in color shows at a glance what it's about: news from people, your account, your money, or something that needs a look. Below it are who wrote, their words and one button. If you added your logo before this version, open your admin once: its picture for emails is made by itself.
+- **Emails show people's pictures,** where visitors can see them on your site too. Everybody else has their first letter.
+
+## 0.1.1-beta.596
+
+### Changed
+
+- **A professional profile holds up to 100 skills,** not 40. Visitors see the first ten, the rest is a tap away. When you bring your resume, the page says how much room there is and picks only what fits.
+- **What Pro has** is up to date in the admin of a community without it: calls, certificates, the page builder and highlights are in the list.
+
+### Fixed
+
+- **When many people answer, vote or follow at the same moment, everybody gets through.** Until now, on MySQL and MariaDB, some got an error, and what they wrote wasn't saved. It was the same for new discussions, likes, group chats and starting a course.
+- **Whoever has finished a course stays finished,** also when a lesson is added later. If the last lesson somebody still had open is taken away, they're finished, too. A module they've begun stays open, and a lesson that's ticked twice keeps its first day.
+- **The jobs in your resume keep their own companies.** Some got the one from the job above them, and names of groups were taken for skills.
+- **An extension you tried from a folder can be installed from the list** without turning it off first.
+- **What a new member adds to a post later** goes through the same check as a new post.
+- **When a change can’t be saved,** its words and the message stay in its own form. They also stood in the field for a new reply.
+- **A recovery code you use to add a passkey or an app** is used up now, like when you sign in with one.
+- **Turning an extension off** no longer gives somebody on one of its pages an error for a moment.
+- **A profile opens at its top on a phone.** On small screens the page had already moved down a little.
+- **Bluesky:** when we'll look for your account again on the same or the next day, your settings say "today" or "tomorrow" with the time, by your own clock.
+
+## 0.1.1-beta.578
+
+### New
+
+- **A new block: Jump to.** A row of links to the parts of a page, or anywhere else. It can sit on the edge of the block above. Every part can have an address of its own (yoursite.com/page#about-us), and every button can lead to one. A link to a part somebody can't see isn't shown to them.
+- **More for cards and questions on your pages.** Cards: up to four in a row, without an icon if you like, with a small line above the title, one of them marked, and a checklist under them. Questions: all closed at first, answers slide open, and a layout with a big moving question mark.
+- **A new kind of opening, and a glow** (Pro). “Big opening” can show a picture in a browser window with a phone in front of it. “Glow” is a new background for every block.
+- **A new block: In a search** (Pro). It shows newcomers how a discussion here looks in a search engine, beside your words.
+- **A new block: How writing works** (Pro). Your editor shows itself on a page, with its shortcuts beside it: the same short demo new members see, so it’s always right.
+- **Screens can stand on a dark stage** (Pro), with rings and lights in your colors, and words that change with the switch. In every layout a second picture can lie over the first, as a phone or a card, and three phones can stand side by side.
+- **Cards on your pages can have a picture** instead of an icon, and a small mark beside the title, like “New”. In words, `==New==` makes the same mark in gold.
+- **Pictures of their own for dark mode and for phones.** Every picture on a built page can bring them, under “Other versions”. Visitors get the one that fits, and only that one is downloaded. The one for phones has a part of its own that always shows.
+- **Bold words and links in lists of points** on built pages: write `**bold**` or `[words](address)`.
+- **Five more icons for cards**: a lock, a shield with a tick, a card, a plug and an arrow back.
+- **Built pages say for search engines exactly what you typed**: the title without your community’s name behind it, the description without being cut. If you typed a title for search engines, your community’s name no longer stands behind it. Add it yourself if you want it. A picture chosen for shared links can have its own description, and its size goes with it.
+- **Blocks that come in line by line** (Pro). A new choice under “Comes in”: words rise one after another, pictures tip up, cards follow each other. People who ask their device for less motion see everything at once. A page can also show how far somebody has read, as a thin line at the top of the window.
+- **Pictures on your pages load faster.** New uploads are also kept as AVIF, usually 10 to 40% smaller, if your server can make it. If it can't, they stay as they were. You don't have to do anything.
+- **Members can bring their resume.** “Read my resume” on an empty professional profile, or under Settings → Professional: a PDF, a Word file or LinkedIn’s archive. Jobs, schools, skills, languages and certificates come up for a look first; nothing is on the profile before “Add to my profile”. The browser reads the file, so it never reaches your server.
+- **And make a new one.** “Make a resume” turns a professional profile into a PDF, in US Letter or A4. Members pick what’s on it and in which order, and can leave single jobs out. The design is called Plain, and it’s free.
+- **A phone number and an address go on the PDF only.** They never come to your server. The device remembers them if the member ticks the box, until they sign out.
+- **Letters for many languages:** Latin, Greek, Cyrillic, Arabic and Hebrew. A resume in Arabic or Hebrew runs from right to left. Chinese, Japanese and Korean aren’t in yet; the page says which letters are missing.
+- **Pro: three more designs,** Gallery, Studio and Grid, in six colors or your site’s own.
+- **Pro: course certificates on a resume,** with their seal and a code. A phone that scans it opens the page where anyone can check the certificate. Downloading a resume with one fixes the name on that certificate; the page says so first.
+- **Pro: when a resume is hard to read, an AI can try.** Off until you switch it on, and it needs the company, key and limit of your AI helper. Members see the exact words before they go, and agree each time.
+- **Where it’s set:** Admin → Professional profiles → Resumes. Who may: Roles and permissions, “Use a resume”. After the update, everybody who could edit their own profile can.
+- **Passkeys: sign in with your fingerprint, face or screen lock.** Off until the owner turns them on: Admin → Who gets in → Offer passkeys. Then members add one under Settings → Email and password → Two-factor and passkeys, if they like. No password and no code, on the site and in the admin; or use one after your password instead of a code. Your first passkey turns two-factor on, so your password alone no longer signs you in: save the recovery codes you get. Passkeys need https and belong to your community's address.
+- **Switched off again, nobody can make a new passkey, and whoever has one still signs in with it.** Nobody is locked out by that switch.
+- **Help for someone who lost their phone and their codes.** As the owner, open them under Members and choose Reset two-factor sign-in. Their old password stops working too, and they get an email with a link for a new one, so a stolen password isn't enough to talk you into it. **Locked out yourself?** Put a file named `reset-two-factor.txt` with your email address in it into the site's `storage` folder, then sign in with your password. It works once.
+- **The admin's sign-in page has a link for a forgotten password,** and shows an owner who lost phone and codes the way back in.
+- **For owners:** thinking of another domain? Admin → Backups says how many members have only passkeys. `php artisan forumwright:reset-authenticator` still works, and removes passkeys too. If you may move within your own name, such as from forum.example.com to example.com, put `FW_PASSKEYS=example.com` in `.env` before anybody adds one: then they work on both. `FW_PASSKEYS=off` is the emergency brake: it stops every passkey at once, and whoever has nothing else then needs their password and a recovery code.
+- **For extension authors: two new places.** `course.band` stands in a course’s band for people who haven’t joined, and with Pro `pro::certificate.beside` stands beside a certificate on its holder’s own page.
+- **For extension authors: with `APP_DEBUG` on, a part of your extension that fails says so on the page,** with its place, the reason and the line. On a live site it's still left out, and the log has it.
+- **For extension authors: a group's tab can answer "not found".** `abort(404)`, `findOrFail()`, `abort(403)` and a redirect in it are the page's answer now.
+
+### Changed
+
+- **Professional profiles take what resumes say:** a job with only a year, or without dates, and skills without a level. Those show no bar.
+- **For extension authors:** a design for resumes can come from an extension (`Profiles\ResumeDesigns`), and there’s a new place in the views, `resume.read`.
+- **A library we use for dates was updated.**
+
+### Fixed
+
+- **A new community isn't asked about copies of posts on Mastodon** when nothing was ever sent there.
+- **"Your email is confirmed" is said once** in a community that's closed to visitors.
+- **The installer says in plain words when the two passwords aren't the same.**
+- **One file is "1 file",** and a course with one lesson says "1 of 1 lesson".
+- **Profile pictures stand where initials do.** The ring around a big one was slightly egg-shaped, and the green dot hung a little below the picture.
+- **"Earlier versions" in the page editor is as high as what's in it,** not as high as the screen.
+- **The menus at the top also shut on a site with strict rules about scripts** (a Content-Security-Policy without `unsafe-eval`). Pages without other moving parts load one script less.
+- **A member's page in the admin** no longer stops responding after some buttons, such as Sign out everywhere.
+- **On SQLite, people who save something at the same moment take turns.** One of them could get an error until now.
+- **A phone's photo works as a profile picture or cover on small hosts, too.** Taken upright, it needed more memory than many have, and the page answered with an error.
+- **Photos taken upright stand upright in messages and on professional profiles.**
+- **Large photos upload faster:** the browser makes them smaller first, everywhere, not only in posts. One that's still too large for your site says so.
+- **A course's cover no longer says where the photo was taken.** Covers you already have are cleaned after the update.
+- **Whoever has finished a course reads "Look at it again" instead of "Continue".** On phones, the instructor's picture stands beside the name.
+- **For extension authors: with Pro, the address a listener gives `CourseFinished` counts for a course without a certificate, too.** Pro put nothing in its place.
+
+## 0.1.1-beta.521
+
+### Fixed
+
+- **In Safari 26, windows that opened empty show what's in them:** the bell's list and the menu builder's link search on a computer, and the page editor's windows on a phone.
+- **A course's progress ring begins at the top in Safari, too.**
+- **Under a card, everything stands on one line again:** the upvote, the reactions, the faces of who replied and the words beside them. Reactions are level with their numbers under posts and replies, too.
+- **On a new site from Composer, emails are in the log file until you set up an email service,** as the setup says. Until now they were written nowhere.
+
+## 0.1.1-beta.517
+
+### Changed
+
+- **Forumwright is in beta.** Things still change often, and your posts are kept. Updates come as before, with one click, Docker or Composer.
+- **For extension authors: `^0.1.1` asks for the beta or newer.** An extension with `^0.1` keeps running on both.
+- Where an extension needs another Forumwright or PHP, it says so in words: "Needs Forumwright 0.1.1 or newer" instead of "^0.1.1".
+
+### Fixed
+
+- **In the menu on phones, the button to join stands on one line.**
+- **The address of a deleted group can be freed, however long it is.** Under Members, “Free up a @handle” took no more than 40 characters. It also says now that it’s for groups too.
+- **The invitation dialog says when the email comes:** with the daily one, unless they chose otherwise.
+- **On Android, the line above the house on the sign-in page can be read.** In Chrome, a strip or a piece of the page could lie over it.
+- **“Are you in Chicago right now?” stays out of the way while you write.** It no longer lies over the reply box, a chat or the round chat button of a phone, and comes back afterward.
+- **Moderators can decide on a reported invitation.** Both buttons answered “The selected type is invalid”. The list of reports in the admin shows its words, too.
+- **A group’s link opened before your account may join keeps its promise.** Whoever still waits for a yes, or has to confirm their address, finds the invitation afterward.
+- **People who signed up with a group’s link and haven’t come yet don’t count toward the 100 open invitations.** Nobody could take those back.
+- **A group’s link that’s used up says so,** instead of a day on which it ends.
+- **After you open your community, only those who were members that day get the “We’re open” email.**
+- Links from emails and answers to scripts say the same whether something exists or not.
+- **In a closed community, somebody who was suspended or turned away reads that at the door,** not that they’re early or almost there.
+- **“This page isn’t open to you” names you only when you’re signed in.**
+- **Right after you close your community, the page no longer says “It’s open”.**
+- After you rename your site, its emails carry the new name at the top, at the bottom and as the sender. A sender’s name you chose yourself stays. If you renamed it before this update and the sender still has the old name, change it once under Admin → Email.
+- **Two-factor sign-in that somebody sets up on the admin's own page is in “Who did what”,** as it already was when they did it in their settings.
+- **Roles and permissions say what's true about large pictures.** “Upload pictures and files” sent you to Site settings for the limits, and there are none.
+- **On SQLite, older lines of “Who did what” are sorted now.** The page said “a few minutes” for good, and what staff wrote about members who were erased before stayed in those lines.
+- **On SQLite, people with a _ in their name are found.** Whoever looked for jonas_s found nobody: when mentioning someone, starting a message, and in the admin. Erasing the account of such a member now also clears their name and address from older lines of “Who did what” and from failed jobs. If you erased one on SQLite before this version, some of that may still be there.
+- **A link from an extension has the extension’s icon in the menu,** as the menu builder shows it.
+- **Calls: a relay that failed its test isn’t used until a test gets through.** Members who hide their IP address hear at once why a call can’t work, instead of waiting half a minute, and never get a direct call instead. If you send every call through the relay, no call goes until then. The page says so.
+- **The settings for push notifications name your community** instead of Forumwright.
+- **Keeping a held or reported post is no longer logged with a reason nobody chose,** such as Spam. What the reporter wrote stays on the report.
+- **A message such as “Saved.” no longer goes missing** after a quick click.
+
+## 0.1.0-alpha.493
+
+### New
+
+- **Ask people something before you let them in.** Admin → Who gets in → Questions, for the owner only. Up to five questions on the sign-up form: a long or a short answer, pick one, pick several, or a box to tick with a link. You see the form beside it while you write. One question stands below the password, more get a step of their own. Off until you write the first one.
+- **Only your team reads the answers:** in Moderation, before you say yes, and on the member's admin page. They delete themselves a year after your yes and 30 days after a no, and you can delete them sooner. Members find their own under Settings → Your data and in their download, and erasing an account takes them along. Your privacy page says so by itself.
+- **Not asked:** people you brought over, whoever comes to buy something, and whoever comes with an invitation to a group. If you say yes to each new member, you still do, and you read why there are no answers.
+- **Delete a group.** On Manage, as its owner or as the site's staff: you see how many members, posts and replies go with it and how many people pay, then type its name. It's gone for everyone at once, on other networks too, and nobody else gets its address. Subscriptions end by themselves. While a course opens through the group, it says which one and waits. The same while something for sale gives people the group, or somebody still pays for it (Pro).
+
+### Changed
+
+- **An extension that says what it needs is heard.** Its own sentence, such as “The calendar needs a newer Forumwright”, now stands openly on the Extensions page and after an installation that failed, instead of behind “See the error” or with a note that it’s for the developer. Real errors stay folded away as before.
+
+### Fixed
+
+- **The page of a course that opens through a group works on sites without Pro.** So does deleting such a course, and deleting a group.
+- **The door of a closed community has one color down to the edge of the screen on iPhones.**
+- **The list for a link in the sign-up questions and the lists in the installer are as tall as the fields beside them.** Safari made them much shorter, on the iPhone and on the Mac.
+- **After a yes or a no to a new member, Moderation says what happened to them,** and so does its Decided tab. Approving several under Members says how many are in.
+- **Somebody you turned away no longer stands in Moderation as waiting,** nor in any count. If you lift the suspension, they wait for your yes again.
+- **Deleting a lesson or a module asks with “Delete”.** The button said “Delete this course”, though only the lesson or the module went.
+- **Opening your community from the server puts “New members” back to what it was,** as the button in the admin does.
+- **“Also open to strangers” stays unfolded while you tick.**
+- **The home page of a closed community no longer shows visitors buttons** that only lead to the door.
+- **A yes to a new member stands in the log once,** without a reason nobody chose.
+- **Deleting a member’s answers in the admin no longer ends in a page error.**
+- **Safari picks up the repair for going back to old pages,** also where it had stopped looking for updates.
+
+## 0.1.0-alpha.479
+
+### New
+
+- **Invite people into your groups.** By name: pick them, add a few words, and they get a notification and an email. Or by link, for people without an account too: you choose until when it works and for how many. Nobody's in without saying yes themselves, and nobody is told when someone says no. Whoever you invite is in without asking first, also in a private group. Under Manage you see who's invited, take invitations back, and let every member invite if you like.
+- **Arrange the footer yourself:** under Admin → Appearance → Menu there's Header and Footer now. Columns of links, a line at the bottom for your imprint or terms, and the same drafts and earlier versions as the menu. Without one of your own, nothing changes.
+- **For extension authors: a tab in every group,** with `Extend\Group`. It stands right after Posts, with a number beside it if you like, and your view has the whole width below the group’s head. Somebody who may not see a private group doesn’t learn that it exists.
+- **Notifications from extensions.** An extension can tell members something of its own: in the bell, by email and as a push (Pro). Every kind has its own row under Settings → Notifications, so members can turn it off. Blocks, mutes and the limits for emails hold for these too. Something urgent, like a reminder, may come right away even with a daily or weekly email, and its row says so.
+- **For extension authors:** `Extend\Notification`, `Tell` and `Lines`. You say what it's about, and make the words when somebody looks. Up to 500 members at once, for the bell only.
+- **An imprint in a closed community:** open the page to strangers under Admin → Who gets in, put it into your footer's line, and it's linked at the front door.
+
+### Changed
+
+- **When an extension says itself why it can’t start,** you read just its sentence under Admin → Extensions, without a technical word in front.
+- **Notification emails have a link to change what you get,** beside the one that stops them all.
+
+### Fixed
+
+- **Going back after signing out doesn't show your pages anymore.**
+- **In Safari, going back could show a page from days ago without its colors and layout.** Now you get today's.
+- **New members get an email when you let them in.** The sign-up form promised one, and none ever went out. It goes to everybody you say yes to, and to whoever gets in by buying something. If they hadn't confirmed their address yet, it comes as soon as they do.
+- **“Delete all” and “Mark all as read” only touch what the list shows.** Notifications you turned off for the site and only get by email went with them, without a word.
+- **Saving your notification settings keeps what you chose for an extension that's off at that moment.**
+- **A renamed tag, group or section keeps its link in the menu.** Renamed while your community was closed, it stayed hidden from visitors after you opened it.
+- **Fields for a day, a time or a month fit on an iPhone.** They ran over the edge of their card, in the course builder, in professional profiles, in the admin and in extensions, and were a little taller than the others.
+- **`<` and `>` arrive in emails as they were typed.** A `<3` in a title, a name or a message read `&lt;3`.
+- **No stray backslashes in emails** when the name of a community has a dot, a dash or the like: in the subject of two of them, on two buttons and at the top of one.
+- **Names are found however you type them, on PostgreSQL too.** Small letters found nobody whose name begins with a capital: when mentioning someone, starting a message, and in the search for people and groups, a course's students and the access checker.
+- **A call asks again for a picture that doesn't come.** If the other one's camera is on and nothing has arrived for five seconds, it asks once more by itself.
+- **For extension authors: an extension can use what another one offers, whoever was turned on first.** In a folder under extensions/, `class_exists()` in extend.php only found the classes of those turned on before it.
+- **For extension authors: `chat.actions` says nobody in a conversation of several people on the messages page, too.** `$other` was the first of the others there.
+
+## 0.1.0-alpha.460
+
+### Before you update
+
+- **Do you show your community inside another website, in a frame?** From now on browsers refuse that, or a stranger could put your sign-in page into a page of theirs. For your own website, add a line to `.env`: `FW_FRAMED_BY=https://example.com`, several with a comma. Signing in inside a frame works only when both sites share a domain.
+
+### New
+
+- **Voice and video calls** (Pro). Call someone from your chat with them. It rings on their open pages, and on phones and computers where they turned notifications on. Mute, camera, screen sharing on computers, and the chat beside the call; keep browsing while you talk. Settings → Calls says who can call you: the people you're connected with, unless you choose otherwise. People and chats you muted don't ring. Sound and picture go straight between the two of you, not through this site. Some strict networks block that, so owners can add a relay in Admin → Calls, and with one, members can hide their IP address on calls. Before a relay is removed, the owner sees how many members that affects. Calls need a site on https. Pages that can't be part of a call (a checkout, another site, the admin area) open in a tab of their own, and signing out asks first.
+- **For extension authors: every admin page begins with a band.** `use HasHero;` gives any page its own, also one with a view of its own. A page that brings none gets a plain one, with the extension's icon, color, name and description. `forumwright:check-look` fails for such a page and says what to write, and the gallery at /toolkit has a whole settings page to copy.
+- **Close your community to visitors.** Admin → Who gets in, for the owner only. “Only for members” is for good: members go on as always, and everybody else has to sign in. “Until I open it” is for getting ready: only you and the people you name get in. Before anything happens, you read what changes, and you can look at your site as a visitor.
+- **What visitors of a closed community still see:** a page with your name and tagline (before an opening day, a line of your own), the way to sign in or join, and your privacy page. What they don't see: discussions, groups, courses, articles, members, pictures or your menu. A link to any of them gets the same answer as one that never existed, so the answer gives nothing away. Search engines and link previews get no more than that either, but search results can take weeks to forget your old pages.
+- **Open single pages to strangers all the same.** Your terms or your home page: tick them one by one. When you close it for good, a course you sell, too: there they see what it's about, what it costs and the free lessons, but not who takes it.
+- **You say yes to each new member.** That's ticked when you close it for good. Without it, anyone with an email address could make an account and walk in. Somebody who buys a course, or something that comes with a group or a role, gets in without waiting (Pro).
+- **You decide about copies on other networks.** Leave your posts on Mastodon, Bluesky, Discord and Telegram, or have them deleted. You have ten minutes to change your mind; after that they're gone for good, even if you open again. Most Mastodon servers delete when they're asked, but nobody can make them. While you're closed, nothing new goes out.
+- **An opening day.** One press opens your community, for everybody or only for your members, and sends the emails you've read before. People you brought over from your old community get a link to set their password; it works for two weeks. If your email provider only takes so many an hour, the rest goes out later.
+- **Locked out?** On the server, `php artisan forumwright:door open` opens it. Restoring an older backup doesn't open a closed community.
+- **For extensions:** their pages are closed along with yours, without doing anything. One that has to stay reachable says so and why (`Extend\Routes::openWhenClosed`), and the owner reads it.
+- **A section of your knowledge base can come last in search.** For articles most people don’t need, such as guides for developers. In Admin → Knowledge base, edit the section and switch on “Comes last in search”. People still find its articles, below the others, and they stay out of “Just updated” and the AI helper’s answers. Give the section a few words, such as “build an extension”: whoever uses one of them gets its articles like any other. You can also pick a tag, such as one for developers, where the AI helper always uses them.
+
+### Changed
+
+- **The code from your app goes by itself.** When you sign in, it's checked as soon as the sixth digit is there, typed or filled in by your phone. On an iPhone it took two taps so far.
+- **Browsers protect your community better, on every host.** Nobody can put your pages into a frame of theirs, other sites no longer learn which page a visitor came from, files are only taken for what they are, and nothing on your pages can ask for a visitor's location. Camera and microphone stay possible, for your own pages only.
+- **Site settings are in groups:** your community, joining, the app, links in posts, and what stands around the site. Reactions, Professional profiles and Highlights have their settings in cards too, like the other pages.
+- **The email to people you brought over says to try their old password first.** Until now it said that passwords can't move, but from some platforms they do.
+
+### Fixed
+
+- **VoiceOver goes into what you open.** On an iPhone it read on behind the account menu, the “…” menus and answers that fold out, the first time they opened on a page. It also reads the names of those buttons now.
+- **The pictures of the reactions aren't cut off in the admin anymore.**
+- **An extension can add an address without the usual sign-in and form protection again,** for a service that calls it. It ended in an error.
+- **The “…” menu of a chat on a phone stays open.** It closed by itself within four seconds, whenever the chat looked for new messages, so muting or blocking someone took luck.
+- **The sign-in pages have one color down to the edge of the screen on Android.** There was a strip at the bottom.
+
+## 0.1.0-alpha.442
+
+### New
+
+- **Fine tuning for your pages** (Pro). Exact sizes, spacing, fonts and colors, also separately for dark mode, for a whole page or one block. It’s one closed group in the editor, and what you leave empty stays as it is. A color nobody could read is corrected, and the editor tells you to what.
+- **Three small things for every page:** a line above a heading, plain ticks in lists, and links in the line under a heading: write `[words](address)`.
+- **A new block for your pages: Screens** (Pro). Words beside or above up to four pictures, with buttons to switch between them. Each picture can stand in a browser window or a phone.
+- **See who did what.** A new page in the admin lists what your team changed or decided, newest first: members, roles, posts, tags, groups, articles, extensions, and settings such as email, calls, the menu and who gets in. Pick an area, who did it, whom it's about or a day. Nobody reads there about a tag or group they can't open, and what a setting was changed to isn't shown. A member's own page in the admin leads to everything about them. What was done under Payments shows to the owner only.
+- **Links to your community show its name.** On Discord, WhatsApp, Facebook and the like, a shared link now has a picture with your icon, name, tagline and address on your color, in any language. You don't have to do anything: it's made the next time you open the admin, and again when you change one of them. Admin → Appearance shows it. A picture you uploaded there stays.
+- **Links open up where they stand.** An address on a line of its own becomes a card with the page's title, words and picture, right there in the post. A link inside a sentence stays a link, and its page opens below the paragraph. Up to five in a post, and lists of discussions show the first one small. Until now there was one card, at the end.
+- **Links to your own places open up, too.** A discussion shows its numbers and people, a solved one its answer; a group, a course with your own progress, an article, a member or a page you built show themselves. They're drawn anew each time and only for people who may open them: for everybody else it stays a plain link. Extensions can add their own (`Extend\Embed`).
+- **A page can bring its own numbers.** Up to six of them become a ring on its card, with a short list beside it, and they're looked at again while people read the post. Links to YouTube videos have a card now, too.
+- **See the card while you write.** Paste a link and its card is there within seconds. Large, small, just a link, or taken out: one press each, also later when you edit. Every card says which site it leads to.
+- **Cards in messages, lessons and articles, too.** A private message shows one small card below it, on the messages page and in the chat window, and an address that looks meant for one person (a password reset, an invitation) is never opened. In lessons and articles a page opens where its address stands alone on a line, also inside a step. Emails about a discussion name the page and where it leads.
+- **You decide about cards.** Admin → Site has a switch for all of them, one for new members (off: their links stay links), and a list of sites that never get one. A moderator can add a site right from a post's menu. Links in old and imported posts get their cards as people read them, a few a minute.
+- **Two-factor sign-in has its own page in your settings.** Settings → Email and password → Two-factor sign-in: turn it on, move to a new phone, make new recovery codes or turn it off. The old phone keeps working until the new one has shown a right code. Moving and turning it off sign out your other devices, and an email tells you what changed. If you can open the admin, it has to stay on.
+- **Your last recovery code no longer locks you out.** After signing in with it, your password is enough for 15 minutes to set up a new phone or make new codes.
+- **Arrange your own menu.** Admin → Appearance → Menu: drag links into the order you like, put them into groups, give them names and icons, and add pages, tags, groups, courses or any address. A group opens as a list or as a wide panel. You see your real header while you do it, as a visitor, a member or a moderator sees it, and nobody else sees a change until you put it live. The last 20 menus can come back.
+
+### Fixed
+
+- **Dates about payments follow the right clock too** (Pro). Buyers and members read their own day, on their pages and in emails; the admin has the community’s. Near midnight they could be a day off. A day somebody promised, or the last day of a code, stays that day everywhere.
+- **The last day to change your mind counts to its end** (Pro). A buyer who read “until September 13” could find the button gone that same evening. Now it stays until that day is over, wherever they are.
+- **Admin → Highlights looks like the other pages now** (Pro). The band at its top was missing. It says whether highlights are on, and roughly how many there are in all, but only once at least ten members have made some. Who highlights, or what, is never shown.
+- **VoiceOver goes into the Menu on phones.** The first time it opened on a page, VoiceOver read on behind it. On error pages, too.
+- **The picture that opens the account menu says whose account it is,** for screen readers.
+
 ## 0.1.0-alpha.423
 
 ### Changed

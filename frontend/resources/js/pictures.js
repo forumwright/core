@@ -1,6 +1,8 @@
 // A post's own pictures in a row (partials/picture.blade.php): move them by dragging, by touch (hold one first) or with
 // the arrows, take one off, add some. In the edit form nothing is final before Save: the order is in the hidden fields,
 // what goes keeps its place with an Undo, and new files wait in the file field. In a composer ("live") Livewire is told.
+import smaller from './smaller.js';
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const tiles = (list) => [...list.children];
 const staying = (list) => tiles(list).filter((t) => !('gone' in t.dataset));
@@ -178,23 +180,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('touchmove', (e) => { if (held?.up) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', (e) => { if (held?.touch) e.preventDefault(); }); // Android's own, for a held picture
 
-// New pictures in the edit form. A phone's photo is made smaller here first: the server keeps 2000 px anyway, and four
-// big ones in one go are more than many hosts take.
-async function smaller(file, room) {
-    if (file.type === 'image/gif' || file.size < Math.min(room, 1024 * 1024)) return file;
-    const bitmap = await createImageBitmap(file);
-    const by = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
-    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(bitmap.width * by), height: Math.round(bitmap.height * by) });
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const type = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp'; // webp keeps what's see-through; Safari makes a PNG of it
-    let blob = null;
-    for (const quality of [.92, .8, .6]) {
-        blob = await new Promise((done) => { canvas.toBlob(done, type, quality); });
-        if (!blob || blob.size < room) break;
-    }
-    return blob && blob.size < file.size ? new File([blob], file.name, { type: blob.type }) : file;
-}
+// New pictures in the edit form.
 const opens = (src) => new Promise((yes) => { const i = new Image(); i.onload = () => yes(true); i.onerror = () => yes(false); i.src = src; });
 
 let busy = Promise.resolve();

@@ -36,7 +36,9 @@
                     $c = $row['conversation']; $rowPeople = $row['others']; $last = $row['last']; $rowFirst = $rowPeople->first();
                     $active = $current?->id === $c->id;
                     $preview = $last === null ? '' : ($last->deleted_at ? __('forumwright::messages.deleted') : ($last->body !== '' ? $last->body : __('forumwright::messages.picture')));
-                    $prefix = $last && $last->user_id === $me->id ? __('forumwright::messages.you').': ' : '';
+                    $drawn = app(\Forumwright\Messaging\MessageKinds::class)->line($last, $me);
+                    $prefix = $drawn === null && $last && $last->user_id === $me->id ? __('forumwright::messages.you').': ' : '';
+                    $preview = $drawn ?? $preview;
                 @endphp
                 <li wire:key="conv-{{ $c->id }}">
                     <button type="button" wire:click="open({{ $c->id }})" class="flex w-full min-w-0 items-center gap-3 rounded-2xl p-2.5 text-start {{ $active ? 'bg-fw-accent-soft' : 'hover:bg-fw-bg' }}">
@@ -102,20 +104,22 @@
             <div class="flex-1"></div>
         @elseif ($current)
             @php $first = $others->first()?->user; $isGroup = $current->is_group; $people = $others->map(fn ($p) => $p->user)->filter(); @endphp
-            <div class="flex items-center gap-3 border-b border-fw-line px-3 py-3">
+            <div class="flex items-center gap-1.5 border-b border-fw-line px-3 py-3 sm:gap-3">
                 <button type="button" wire:click="back" class="fw-btn fw-btn-quiet !min-h-11 !px-3 lg:hidden" aria-label="{{ __('forumwright::messages.back') }}">&larr;</button>
                 @if (! $isGroup && $first)
                     @include('forumwright::partials.avatar', ['user' => $first, 'size' => 42])
                 @endif
                 <div class="min-w-0 flex-1">
-                    <h2 class="truncate text-base font-bold text-fw-text">{{ $nameOf($current, $people) }}</h2>
+                    <h2 class="line-clamp-2 break-words text-base leading-tight font-bold text-fw-text">{{ $nameOf($current, $people) }}</h2>
                     <p class="truncate text-sm text-fw-muted">
                         @if ($isGroup){{ trans_choice('forumwright::messages.people', $people->count() + 1, ['count' => $people->count() + 1]) }}@elseif ($first)<bdi dir="ltr">{{ '@'.$first->handle }}</bdi>@endif
                     </p>
                 </div>
+                <x-forumwright::slot name="chat.actions" :conversation="$current" :other="$isGroup ? null : $first" :me="$me" :state="$state" place="messages" />
                 @if ($state === 'active')
-                    <details class="relative sm:hidden" x-data x-on:click.outside="$el.removeAttribute('open')">
-                        <summary class="fw-btn fw-btn-quiet !min-h-11 !px-3 list-none" aria-label="{{ __('forumwright::messages.more') }}">···</summary>
+                    {{-- wire:ignore.self: the chat asks for news every four seconds, and an open menu stays open. --}}
+                    <details wire:ignore.self class="relative sm:hidden" x-data x-on:click.outside="$el.removeAttribute('open')">
+                        <summary class="fw-btn fw-btn-quiet !min-h-11 !px-3 list-none" aria-label="{{ __('forumwright::messages.more') }}"><x-fw::icon name="more" :size="20" class="inline-block align-middle" /></summary>
                         <div class="fw-card absolute end-0 z-30 mt-1 flex w-48 flex-col p-1 shadow-xl">
                             <button type="button" wire:click="toggleMute" class="rounded-lg px-3 py-2.5 text-start font-semibold text-fw-text hover:bg-fw-bg">{{ $muted ? __('forumwright::messages.unmute') : __('forumwright::messages.mute') }}</button>
                             @if ($isGroup)
@@ -164,6 +168,10 @@
                     @if ($newDay)
                         <li class="my-1 self-center rounded-full bg-fw-bg px-3 py-1 text-xs font-semibold text-fw-muted">{{ $at?->isToday() ? __('forumwright::messages.today') : $at?->isoFormat('LL') }}</li>
                     @endif
+                    @if ($drawn = app(\Forumwright\Messaging\MessageKinds::class)->view($m))
+                        <li wire:key="m-{{ $m->id }}" class="w-full max-w-xl self-center">@include($drawn, ['m' => $m, 'me' => $me, 'can' => $state === 'active'])</li>
+                        @continue
+                    @endif
                     <li wire:key="m-{{ $m->id }}" x-data="{ open: false }" class="group flex max-w-[85%] flex-col sm:max-w-[70%] {{ $mine ? 'items-end self-end' : 'items-start self-start' }}">
                         @if ($showName)<span class="mx-3 mb-0.5 text-xs font-bold text-fw-accent">{{ $m->author?->display_name ?? __('forumwright::members.deleted_member') }}</span>@endif
                         <div x-on:click="if (! $event.target.closest('a')) open = ! open" class="rounded-[18px] px-3.5 py-2.5 leading-relaxed {{ $m->deleted_at ? 'border border-dashed border-fw-line italic text-fw-muted' : ($mine ? 'rounded-ee-md bg-fw-accent text-fw-on-accent' : 'rounded-es-md bg-fw-bg text-fw-text') }}">
@@ -184,6 +192,7 @@
                                 @if ($m->body !== '')<span class="whitespace-pre-line break-words [&_a]:underline {{ $mine ? '[&_a]:text-fw-on-accent' : '' }}">{{ \Forumwright\Messaging\MessageFormatter::toHtml($m->body) }}</span>@endif
                             @endif
                         </div>
+                        @if ($state === 'active' && ($rowCard = app(\Forumwright\Embeds\Embeds::class)->message($m))->toHtml() !== '')<div class="fw-msg-card">{{ $rowCard }}</div>@endif
                         <div class="mx-2 mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fw-muted">
                             @foreach ($counts as $emoji => $n)
                                 <button type="button" wire:click="react({{ $m->id }}, @js($emoji))" @disabled($state !== 'active') class="rounded-full border px-2 py-0.5 text-fw-text {{ in_array($emoji, $minePicked, true) ? 'border-fw-accent bg-fw-accent-soft' : 'border-fw-line bg-fw-surface' }}" aria-label="{{ __('forumwright::messages.reaction', ['emoji' => $emoji, 'count' => $n]) }}">{{ $emoji }} {{ $n }}</button>
@@ -258,7 +267,7 @@
                             <label class="grid size-10 cursor-pointer place-items-center rounded-xl text-fw-muted hover:bg-fw-bg hover:text-fw-text" title="{{ __('forumwright::messages.add_picture') }}">
                                 <span class="sr-only">{{ __('forumwright::messages.add_picture') }}</span>
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a5 5 0 0 1-7-7L14 5.5a3.3 3.3 0 0 1 4.7 4.7L10.2 18.7a1.7 1.7 0 0 1-2.4-2.4L15.5 8.6"/></svg>
-                                <input type="file" wire:model="picture" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only">
+                                <input type="file" wire:model="picture" data-fw-smaller="8192" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only">
                             </label>
                             <span wire:loading wire:target="picture" class="text-xs text-fw-muted">{{ __('forumwright::ui.uploading') }}</span>
                             <span class="ms-auto hidden text-xs text-fw-muted sm:inline">{{ __('forumwright::messages.enter_hint') }}</span>

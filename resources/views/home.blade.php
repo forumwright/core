@@ -74,7 +74,7 @@
                     <span class="ms-auto hidden px-2 text-sm text-fw-muted sm:inline">{{ $sort === 'friends' ? __('forumwright::connections.feed_help') : __('forumwright::groups.sort_'.$sort.'_help') }}</span>
                 </div>
                 @include('forumwright::partials.live-list', ['list' => 'feed', 'on' => in_array($sort, ['hot', 'new'], true)])
-                @php app(\Forumwright\Links\LinkPreviews::class)->prime(collect($posts->items())->pluck('body')) @endphp
+                @php app(\Forumwright\Embeds\Embeds::class)->prime(collect($posts->items())->pluck('body')) @endphp
                 @forelse ($posts as $post)
                     @if ($post->isDiscussion())
                         @include('forumwright::discussions.partials.card', ['post' => $post, 'voted' => isset($voted[$post->id]), 'repliedBy' => $repliers[$post->id] ?? null, 'liveCount' => $live['counts'][$post->id] ?? null, 'liveRate' => $live['perMinute'][$post->id] ?? 0])

@@ -3,7 +3,6 @@
     use Forumwright\Profiles\Dossiers;
     $d = $dossier;
     $tl = $d['timeline'];
-    $fmt = fn ($date) => $date?->isoFormat('MMM YYYY');
     $icon = [
         'role' => '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>',
         'work' => '<path d="M4 8h16v11H4zM9 8V5h6v3"/>',
@@ -29,13 +28,21 @@
 
 @if ($d['empty'] && $earned === '')
     @if ($canEditDossier)
+        @php $reads = $isSelf && app(Dossiers::class)->canReadResumes($user); @endphp
         <section class="mt-5 fw-card flex flex-wrap items-center gap-4 p-5 sm:p-6" aria-labelledby="dossier-title">
             <span class="grid size-12 shrink-0 place-items-center rounded-2xl bg-fw-accent-soft text-fw-accent">{!! $svg('role', 24) !!}</span>
             <div class="min-w-0 flex-[1_1_18rem]">
                 <h2 id="dossier-title" class="text-lg font-bold text-fw-text">{{ __('forumwright::dossier.title') }}</h2>
-                <p class="mt-0.5 text-fw-muted">{{ __('forumwright::dossier.empty_self') }}</p>
+                <p class="mt-0.5 text-fw-muted">{{ __($reads ? 'forumwright::resume.empty_self' : 'forumwright::dossier.empty_self') }}</p>
             </div>
-            <a href="{{ route('forumwright.settings.dossier', $isSelf ? [] : ['member' => $user->handle]) }}" class="fw-btn fw-btn-primary">{{ __('forumwright::dossier.empty_self_cta') }}</a>
+            @if ($reads)
+                <div class="flex flex-wrap gap-2.5">
+                    <a href="{{ route('forumwright.settings.resume') }}" class="fw-btn fw-btn-primary">@include('forumwright::partials.resume-icon', ['name' => 'up', 'size' => 19]){{ __('forumwright::resume.read_mine') }}</a>
+                    <a href="{{ route('forumwright.settings.dossier') }}" class="fw-btn fw-btn-ghost">{{ __('forumwright::resume.from_scratch') }}</a>
+                </div>
+            @else
+                <a href="{{ route('forumwright.settings.dossier', $isSelf ? [] : ['member' => $user->handle]) }}" class="fw-btn fw-btn-primary">{{ __('forumwright::dossier.empty_self_cta') }}</a>
+            @endif
         </section>
     @endif
 @else
@@ -43,7 +50,10 @@
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
         <h2 id="dossier-title" class="text-sm font-bold uppercase tracking-[.08em] text-fw-muted">{{ __('forumwright::dossier.title') }}</h2>
         @if ($canEditDossier)
-            <a href="{{ route('forumwright.settings.dossier', $isSelf ? [] : ['member' => $user->handle]) }}" class="fw-btn fw-btn-ghost !py-1.5 text-sm">{{ __('forumwright::dossier.edit') }}</a>
+            <div class="flex flex-wrap gap-2">
+                @if ($isSelf && app(Dossiers::class)->canMakeResumes($user))<a href="{{ route('forumwright.settings.resume.make') }}" class="fw-btn fw-btn-primary !py-1.5 text-sm">@include('forumwright::partials.resume-icon', ['name' => 'file', 'size' => 17]){{ __('forumwright::resume.make_title') }}</a>@endif
+                <a href="{{ route('forumwright.settings.dossier', $isSelf ? [] : ['member' => $user->handle]) }}" class="fw-btn fw-btn-ghost !py-1.5 text-sm">{{ __('forumwright::dossier.edit') }}</a>
+            </div>
         @endif
     </div>
 
@@ -115,8 +125,8 @@
                                 <div class="min-w-0">
                                     <p class="font-bold text-fw-text">{{ $e->title }}</p>
                                     @if ($e->org || $e->location)<p class="text-fw-text">{{ $e->org }}@if ($e->org && $e->location) · @endif<span class="text-fw-muted">{{ $e->location }}</span></p>@endif
-                                    @if ($e->starts_on)
-                                        <p class="mt-0.5 text-sm text-fw-muted">{{ $fmt($e->starts_on) }} – {{ $e->ends_on ? $fmt($e->ends_on) : __('forumwright::dossier.present') }} · {{ Dossiers::duration($e) }}</p>
+                                    @if (($when = implode(' · ', array_filter([Dossiers::dates($e), Dossiers::duration($e)]))) !== '')
+                                        <p class="mt-0.5 text-sm text-fw-muted">{{ $when }}</p>
                                     @endif
                                     @if ($e->description)<p class="mt-2 whitespace-pre-line break-words leading-relaxed text-fw-text">{{ $e->description }}</p>@endif
                                 </div>
@@ -141,7 +151,7 @@
                                 @endif
                                 <div class="min-w-0">
                                     <p class="font-bold leading-snug text-fw-text">{{ $c->title }}</p>
-                                    <p class="text-sm text-fw-muted">{{ $c->org }}@if ($c->org && $c->starts_on) · @endif{{ $fmt($c->starts_on) }}</p>
+                                    <p class="text-sm text-fw-muted">{{ $c->org }}@if ($c->org && $c->starts_on) · @endif{{ Dossiers::dates($c) }}</p>
                                     @if ($c->url)<a href="{{ $c->url }}" rel="nofollow ugc noopener" target="_blank" class="text-sm font-semibold">{{ __('forumwright::dossier.verify') }} →</a>@endif
                                 </div>
                             </li>
@@ -158,17 +168,17 @@
             @if ($d['skills'] !== null)
                 <div class="fw-card p-5">
                     <h3 class="text-lg font-bold text-fw-text">{{ __('forumwright::dossier.skills') }}</h3>
-                    @foreach ($d['skills'] as $category => $skills)
-                        <p class="mt-4 text-xs font-bold uppercase tracking-[.08em] text-fw-muted">{{ $category }}</p>
-                        <ul class="mt-2 grid gap-2.5">
-                            @foreach ($skills as $s)
-                                <li>
-                                    <div class="flex items-baseline justify-between gap-2 text-sm"><span class="font-semibold text-fw-text">{{ $s->name }}</span><span class="text-fw-muted">{{ $s->level }}</span></div>
-                                    <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-fw-bg" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $s->level }}" aria-label="{{ $s->name }}"><div class="h-full rounded-full" style="inline-size: {{ $s->level }}%; background: linear-gradient(90deg, var(--fw-accent), #8b5cf6)"></div></div>
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endforeach
+                    @php [$first, $rest] = Dossiers::folded($d['skills']); $all = array_sum(array_map(count(...), $d['skills'])); @endphp
+                    @include('forumwright::profile.skills', ['groups' => $first])
+                    @if ($rest !== [])
+                        <details class="group mt-4">
+                            <summary class="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-fw-accent [&::-webkit-details-marker]:hidden">
+                                <span class="group-open:hidden">{{ __('forumwright::dossier.skills_all', ['count' => $all]) }}</span><span class="hidden group-open:inline">{{ __('forumwright::dossier.skills_fewer') }}</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="group-open:rotate-180"><path d="m6 9 6 6 6-6"/></svg>
+                            </summary>
+                            @include('forumwright::profile.skills', ['groups' => $rest, 'goesOn' => array_key_last($first)])
+                        </details>
+                    @endif
                 </div>
             @endif
 

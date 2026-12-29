@@ -11,6 +11,7 @@ use Forumwright\Models\Reply;
 use Forumwright\Models\User;
 use Forumwright\Search\AnyWord;
 use Forumwright\Search\Search;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The pieces of guides (and of discussions) that fit a question best. It asks no AI: words and a reader go
@@ -31,14 +32,17 @@ final class Finder
 
     public function __construct(private readonly Search $search, private readonly Articles $articles, private readonly PostAccess $access, private readonly Setup $setup) {}
 
-    /** @return list<Passage> best first */
-    public function guides(string $words, ?User $reader, int $most = 6): array
+    /**
+     * @param  list<int>  $without  sections to leave out: whoever asks has to say so, also when there are none
+     * @return list<Passage> best first
+     */
+    public function guides(string $words, ?User $reader, array $without, int $most = 6): array
     {
         $terms = array_map(AnyWord::cut(...), AnyWord::terms($words));
-        $this->search->anyOf($words, $reader, 0, self::CANDIDATES);
+        $this->search->anyOf($words, $reader, 0, self::CANDIDATES, array_map(fn (int $id): string => 'k'.$id, $without));
         $pieces = [];
         // Asked again here, whatever the search said.
-        foreach ($this->articles->readable($reader)->whereIn('id', $this->search->articles ?: [0])->get(['id', 'title', 'summary', 'body']) as $article) {
+        foreach ($this->articles->readable($reader)->whereIn('id', $this->search->articles ?: [0])->when($without !== [], fn (Builder $q) => $q->whereNotIn('section_id', $without))->get(['id', 'title', 'summary', 'body']) as $article) {
             $url = $article->url();
             foreach (self::pieces($article) as $parts) {
                 $pieces[] = new Passage(Passage::ARTICLE, $article->id, $article->title, array_map(fn (array $p): array => ['url' => $url.($p['id'] === null ? '' : '#'.$p['id']), 'heading' => $p['heading'], 'text' => $p['text']], $parts), true);

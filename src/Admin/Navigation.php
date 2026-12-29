@@ -6,7 +6,9 @@ use Filament\Navigation\NavigationItem;
 use Filament\Navigation\NavigationManager;
 use Filament\Pages\Page;
 use Filament\Resources\Resource;
+use Forumwright\Admin\Pages\Appearance;
 use Forumwright\Admin\Pages\Extensions;
+use Forumwright\Admin\Pages\WhoGetsIn;
 use Forumwright\Extensions\ExtensionManager;
 use Forumwright\Extensions\Watch;
 use Throwable;
@@ -108,6 +110,14 @@ final class Navigation extends NavigationManager
                 $label = strip_tags((string) $item->getLabel());
                 $out[$url] = ['label' => $label, 'url' => $url, 'of' => null, 'words' => $label];
             }
+        }
+        // Appearance has tabs that aren't in the side menu: "menu" finds the menu builder.
+        foreach (Appearance::canAccess() ? Appearance::tabStrip(Appearance::class) : [] as $tab) {
+            $out[$tab['url']] ??= ['label' => 'Appearance: '.$tab['label'], 'url' => $tab['url'], 'of' => null, 'words' => $tab['label'].' Appearance'];
+        }
+
+        if (WhoGetsIn::canAccess()) { // the switch stands on a page named after something else
+            $out[WhoGetsIn::getUrl().'#fwg-pk'] = ['label' => 'Who gets in: Passkeys', 'url' => WhoGetsIn::getUrl().'#fwg-pk', 'of' => null, 'words' => 'Passkeys two-factor'];
         }
 
         return array_values($out);

@@ -94,7 +94,7 @@ final class DiscussionController extends Controller
             ->when($sort === 'top', fn (Builder $q) => $q->where('created_at', '>=', now()->subMonth())->orderByDesc('score'))
             ->when($sort !== 'top', fn (Builder $q) => $q->orderByDesc('pinned')->orderByDesc('last_reply_at'))
             ->orderByDesc('id')
-            ->with(['author:id,handle,display_name,avatar_path', 'images', 'tags', 'prefix'])
+            ->with(['author:id,handle,display_name,avatar_path,trust_level', 'images', 'tags', 'prefix'])
             ->paginate(self::PER_PAGE)->withQueryString();
         $posts->getCollection()->each(fn (Post $p) => $p->setRelation('tags', $p->tags->filter(fn (Tag $t) => $visible->has($t->id))->values()));
 
@@ -144,7 +144,7 @@ final class DiscussionController extends Controller
 
     public function show(Request $request, string $post, PostAccess $access, TagAccess $tags): View|RedirectResponse
     {
-        $p = Post::query()->whereNull('group_id')->with(['author:id,handle,display_name,avatar_path,created_at', 'images', 'tags', 'prefix'])
+        $p = Post::query()->whereNull('group_id')->with(['author:id,handle,display_name,avatar_path,trust_level,created_at', 'images', 'tags', 'prefix'])
             ->findOrFail((int) strtok($post, '-'));
         $main = $p->primaryTag();
         $viewer = $request->user() instanceof User ? $request->user() : null;

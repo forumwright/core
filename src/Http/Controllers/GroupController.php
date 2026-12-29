@@ -3,6 +3,9 @@
 namespace Forumwright\Http\Controllers;
 
 use Forumwright\Groups\GroupAccess;
+use Forumwright\Groups\Invites;
+use Forumwright\Groups\JoinGates;
+use Forumwright\Groups\Tabs;
 use Forumwright\Members\Mutes;
 use Forumwright\Models\Course;
 use Forumwright\Models\Group;
@@ -33,7 +36,7 @@ final class GroupController extends Controller
         $query = Group::query()->whereNull('course_id')->orderByDesc('members_count')->orderBy('id');
         if ($term !== '') {
             $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
-            $query->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('category', 'like', $like));
+            $query->where(fn ($q) => $q->whereLike('name', $like)->orWhereLike('category', $like));
         }
         if ($mine) {
             $query->whereIn('id', GroupMember::query()->select('group_id')->where('user_id', $viewer->id)->where('state', 'active'));
@@ -72,19 +75,27 @@ final class GroupController extends Controller
             return redirect()->to(Course::query()->findOrFail($group->course_id)->url()); // none: the course is being deleted
         }
         $viewer = $request->user() instanceof User ? $request->user() : null;
-        $tab = in_array($request->query('tab'), ['posts', 'members', 'about', 'manage'], true) ? (string) $request->query('tab') : 'posts';
         $canView = $access->canView($viewer, $group);
+        $added = $canView ? app(Tabs::class)->for($group, $viewer) : []; // from extensions; somebody outside doesn't learn that they exist
+        $tab = in_array($request->query('tab'), [...Tabs::OWN, ...array_keys($added)], true) ? (string) $request->query('tab') : 'posts';
         $canModerate = $access->canModerate($viewer, $group);
         if ($tab === 'manage' && ! $canModerate) {
             $tab = 'posts';
         }
         $data = [
-            'group' => $group, 'tab' => $tab, 'viewer' => $viewer, 'canView' => $canView, 'open' => $access->canView(null, $group), 'canModerate' => $canModerate,
+            'group' => $group, 'tab' => $tab, 'added' => $added, 'viewer' => $viewer, 'canView' => $canView, 'open' => $access->canView(null, $group), 'canModerate' => $canModerate,
             'canManage' => $access->canManage($viewer, $group), 'membership' => $access->membership($viewer, $group),
             'canPost' => $access->canPost($viewer, $group),
             'moderators' => GroupMember::query()->where('group_id', $group->id)->where('state', 'active')->whereIn('role', [GroupMember::OWNER, GroupMember::MODERATOR])
                 ->with('user:id,handle,display_name,avatar_path')->orderByRaw("case when role = 'owner' then 0 else 1 end")->limit(10)->get(),
         ];
+
+        // Somebody invited them by name: the group's own page is the invitation. Of a private group it's all they see.
+        $invite = $viewer !== null && $data['membership']?->state !== 'active' && $data['membership']?->state !== GroupMember::BLOCKED && $access->mayRead($viewer, $group) ? app(Invites::class)->open($viewer, $group) : null;
+        if ($invite !== null && ! $canView) {
+            return view('forumwright::groups.invitation', ['group' => $group, 'viewer' => $viewer, 'invite' => $invite, 'code' => null, 'signUps' => true, 'pay' => app(JoinGates::class)->label($group)]);
+        }
+        $data += ['invite' => $invite, 'mayInvite' => app(Invites::class)->mayInvite($viewer, $group)];
 
         if ($canView && $tab === 'posts') {
             $sort = in_array($request->query('sort'), ['hot', 'new', 'top'], true) ? (string) $request->query('sort') : 'hot';
@@ -97,7 +108,7 @@ final class GroupController extends Controller
                 ->when($sort === 'top', fn ($q) => $q->orderByDesc('score'))
                 ->when($sort === 'new', fn ($q) => $q->orderByDesc('created_at'))
                 ->orderByDesc('id')
-                ->with(['author:id,handle,display_name,avatar_path', 'images'])
+                ->with(['author:id,handle,display_name,avatar_path,trust_level', 'images'])
                 ->paginate(self::PER_PAGE)->withQueryString();
             // Every card links to its post: give each the group already loaded (no query per card).
             $posts->getCollection()->each(fn (Post $p) => $p->setRelation('group', $group));
@@ -106,7 +117,7 @@ final class GroupController extends Controller
         }
         if ($canView && $tab === 'members') {
             $data['members'] = GroupMember::query()->where('group_id', $group->id)->where('state', 'active')
-                ->with('user:id,handle,display_name,avatar_path,bio')
+                ->with(['user:id,handle,display_name,avatar_path,bio', ...($canModerate ? ['host:id,display_name'] : [])])
                 ->orderByRaw("case role when 'owner' then 0 when 'moderator' then 1 else 2 end")->orderByDesc('id')
                 ->cursorPaginate(40)->withQueryString();
         }

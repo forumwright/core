@@ -16,6 +16,7 @@ use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Admin\Hero;
+use Forumwright\Door\Door;
 use Forumwright\Forum\TagPermissions;
 use Forumwright\Import\ForumImporter;
 use Forumwright\Import\ImportedAreas;
@@ -187,6 +188,11 @@ final class Import extends Page implements HasSchemas
     public function invite(ImportSource $source): void
     {
         $ran = (string) (ForumImporter::status()['source'] ?? '') ?: $source->details()['source'];
+        if (app(Door::class)->waiting()) {
+            Notification::make()->title('Your community isn’t open yet, so nobody is invited now. You decide who gets an email when you open it.')->warning()->send();
+
+            return;
+        }
         $n = ImportInvites::waiting($ran)->count();
         SendImportInvites::dispatch($ran);
         Notification::make()->title($n === 1 ? 'Inviting 1 member: the email goes out in the background.' : 'Inviting '.number_format($n).' members: the emails go out in the background.')->success()->send();

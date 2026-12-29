@@ -4,6 +4,7 @@ namespace Forumwright\Http\Controllers;
 
 use Forumwright\Activity\Numbers;
 use Forumwright\Activity\Pulse;
+use Forumwright\Door\Door;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Forum\Visible;
 use Forumwright\Groups\GroupAccess;
@@ -34,6 +35,9 @@ final class HomeController extends Controller
     /** The front page: the discussions list by default, the feed, or a page someone built (Site settings). */
     public function __invoke(Request $request, Settings $settings, GroupAccess $access, TagAccess $tags, DiscussionController $discussions): View
     {
+        if (app(Door::class)->outside()) { // the shop window of a closed community
+            return app(PageController::class)->home(null) ?? abort(404);
+        }
         $front = self::front($settings);
         $built = $front === 'page' ? app(PageController::class)->home($request->user() instanceof User ? $request->user() : null) : null;
 
@@ -78,7 +82,7 @@ final class HomeController extends Controller
             ->when($sort === 'friends', fn ($q) => $q->whereIn('user_id', $connections->connectedIds($viewer) ?: [0]))
             ->when(in_array($sort, ['new', 'friends'], true), fn ($q) => $q->orderByDesc('created_at'))
             ->orderByDesc('id')
-            ->with(['author:id,handle,display_name,avatar_path', 'images', 'tags', 'prefix'])
+            ->with(['author:id,handle,display_name,avatar_path,trust_level', 'images', 'tags', 'prefix'])
             ->paginate(self::PER_PAGE)->withQueryString();
         $posts->getCollection()->each(function (Post $p) use ($visible, $visibleTags) {
             $p->setRelation('group', $p->group_id === null ? null : $visible[$p->group_id]);

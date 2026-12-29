@@ -4,7 +4,7 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
 
-export function connect({ key, host, port, tls, user, channels, onNudge, onUp, onDown }) {
+export function connect({ key, host, port, tls, user, channels, onNudge, onCall, onUp, onDown }) {
     window.Pusher = Pusher;
     const echo = new Echo({
         broadcaster: 'reverb',
@@ -19,7 +19,8 @@ export function connect({ key, host, port, tls, user, channels, onNudge, onUp, o
     });
     // Spread a crowd's requests over a second and a half, so one post doesn't make every reader ask at once.
     const nudge = () => setTimeout(onNudge, Math.random() * 1500);
-    if (user) echo.private(`fw.user.${user}`).listen('.nudge', nudge);
+    // A call can't wait that long, and rings in a tab in the background too.
+    if (user) echo.private(`fw.user.${user}`).listen('.nudge', nudge).listen('.call', onCall);
     for (const { name, private: isPrivate } of channels) {
         (isPrivate ? echo.private(name) : echo.channel(name)).listen('.nudge', nudge);
     }

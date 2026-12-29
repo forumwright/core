@@ -7,6 +7,7 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Access\AuditLog;
 use Forumwright\Admin\Concerns\ChangesTheSite;
+use Forumwright\Door\Door;
 use Forumwright\Forum\TagAccess;
 use Forumwright\Helper\Account;
 use Forumwright\Helper\Client;
@@ -388,10 +389,10 @@ final class HelperAdmin extends Page
         ]);
     }
 
-    /** @return Collection<int, Tag> the tags a guest can open: the only ones it answers in */
+    /** @return Collection<int, Tag> the tags everybody can open who may come in: the only ones it answers in */
     private function openTags(): Collection
     {
-        return app(TagAccess::class)->visible(null);
+        return app(TagAccess::class)->visible(app(Door::class)->everyone());
     }
 
     /** @return list<array{id: int, name: string, in: string, color: string, on: bool, week: int}> */

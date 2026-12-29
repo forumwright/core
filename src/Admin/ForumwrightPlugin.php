@@ -21,6 +21,7 @@ use Forumwright\Admin\Pages\ProLicense;
 use Forumwright\Admin\Pages\Roles;
 use Forumwright\Admin\Pages\SiteSettings;
 use Forumwright\Admin\Pages\Updates;
+use Forumwright\Admin\Pages\WhoDidWhat;
 use Forumwright\Admin\Resources\Connections\ConnectionsResource;
 use Forumwright\Admin\Resources\Members\MembersResource;
 use Forumwright\Admin\Resources\Prefixes\PrefixesResource;
@@ -33,6 +34,7 @@ use Forumwright\Admin\Widgets\NewestMembers;
 use Forumwright\Admin\Widgets\OnlineNow;
 use Forumwright\Admin\Widgets\ProBanner;
 use Forumwright\Admin\Widgets\SiteOverview;
+use Forumwright\Door\Door;
 use Forumwright\Settings\Theme;
 
 /** Core's admin pages, plus whatever extensions added through Extend\Admin. */
@@ -59,8 +61,8 @@ final class ForumwrightPlugin implements Plugin
         $panel
             ->colors(fn (): array => ['primary' => app(Theme::class)->shades()]) // the site's own accent
             ->resources([MembersResource::class, ReportsResource::class, TagsResource::class, PrefixesResource::class, ConnectionsResource::class, ...$registry->resources])
-            ->pages([Roles::class, AccessChecker::class, SiteSettings::class, Appearance::class, Pages\PagesAdmin::class, Email::class, Pages\NetworksAdmin::class, Federation::class, ProLicense::class, Import::class, Updates::class, Pages\BackupsAdmin::class, DossierSettings::class, CoursesAdmin::class, Pages\KnowledgeAdmin::class, Pages\HelperAdmin::class, Pages\ReactionsAdmin::class, Extensions::class, ...$registry->pages])
-            ->widgets([Widgets\ImportCheck::class, Widgets\GroupsWithoutOwner::class, ProBanner::class, CommunityStats::class, OnlineNow::class, NewestMembers::class, HotDiscussions::class, ForumwrightNews::class, SiteOverview::class, ...$registry->widgets]);
+            ->pages([Roles::class, WhoDidWhat::class, AccessChecker::class, Pages\WhoGetsIn::class, Pages\JoiningQuestions::class, SiteSettings::class, Appearance::class, Pages\MenuAdmin::class, Pages\PagesAdmin::class, Email::class, Pages\NetworksAdmin::class, Federation::class, ProLicense::class, Import::class, Updates::class, Pages\BackupsAdmin::class, DossierSettings::class, CoursesAdmin::class, Pages\KnowledgeAdmin::class, Pages\HelperAdmin::class, Pages\ReactionsAdmin::class, Extensions::class, ...$registry->pages])
+            ->widgets([Widgets\ImportCheck::class, Widgets\GroupsWithoutOwner::class, Widgets\StuckGroups::class, ProBanner::class, CommunityStats::class, OnlineNow::class, NewestMembers::class, HotDiscussions::class, ForumwrightNews::class, SiteOverview::class, ...$registry->widgets]);
     }
 
     public function boot(Panel $panel): void
@@ -76,5 +78,10 @@ final class ForumwrightPlugin implements Plugin
 
             return $of !== null && Extensions::canAccess() ? view('forumwright::admin.extension-way', ['id' => $of, 'here' => $scopes])->render() : '';
         });
+        // Before the opening day nobody forgets that it's closed, in the admin either. The page about it says so itself.
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::CONTENT_START,
+            fn (): string => app(Door::class)->waiting() && auth()->check() && ! request()->routeIs(Pages\WhoGetsIn::getRouteName()) ? view('forumwright::door.band', ['round' => true])->render() : '',
+        );
     }
 }

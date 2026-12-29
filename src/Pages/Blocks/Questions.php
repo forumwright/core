@@ -29,7 +29,7 @@ final class Questions extends Block
 
     public function layouts(): array
     {
-        return ['side' => __('forumwright::pages.layout_heading_beside'), 'two' => __('forumwright::pages.layout_two_columns')];
+        return ['side' => __('forumwright::pages.layout_heading_beside'), 'two' => __('forumwright::pages.layout_two_columns'), 'sign' => __('forumwright::pages.layout_sign')];
     }
 
     public function fields(): array
@@ -38,6 +38,7 @@ final class Questions extends Block
             Field::text('heading', __('forumwright::pages.field_heading')),
             Field::lines('line', __('forumwright::pages.field_line')),
             Field::items('items', __('forumwright::pages.field_questions'), __('forumwright::pages.field_question'), [Field::text('q', __('forumwright::pages.field_question'), 160), Field::rich('a', __('forumwright::pages.field_answer'))], 20, 1),
+            Field::toggle('closed', __('forumwright::pages.field_all_closed')),
         ];
     }
 

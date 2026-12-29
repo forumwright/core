@@ -7,7 +7,7 @@
         @if ($isSelf)<a href="{{ route('forumwright.connections') }}" class="fw-btn fw-btn-ghost">{{ __('forumwright::connections.requests') }}</a>@endif
     </div>
     @if ($tabs->count() > 1)
-        <nav data-fw-scroll-hint aria-label="{{ __('forumwright::connections.connections') }}" class="mb-4 flex gap-2 overflow-x-auto pb-1">
+        <nav aria-label="{{ __('forumwright::connections.connections') }}" class="fw-tabs fw-tabs-pills mb-4 flex gap-2 pb-1">
             <a href="{{ route('forumwright.profile.connections', $user->handle) }}" @if ($picked === null) aria-current="page" @endif class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold no-underline {{ $picked === null ? 'bg-fw-text text-fw-surface' : 'bg-fw-surface text-fw-text ring-1 ring-fw-line' }}">{{ __('forumwright::connections.all') }} {{ number_format($total) }}</a>
             @foreach ($tabs as $tab)
                 <a href="{{ route('forumwright.profile.connections', [$user->handle, $tab['label']->key]) }}" @if ($picked?->id === $tab['label']->id) aria-current="page" @endif class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold no-underline {{ $picked?->id === $tab['label']->id ? 'bg-fw-text text-fw-surface' : 'bg-fw-surface text-fw-text ring-1 ring-fw-line' }}">{{ $tab['label']->plural }} {{ number_format($tab['n']) }}</a>

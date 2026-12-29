@@ -11,7 +11,7 @@
 <section id="activity" class="mt-5 fw-card scroll-mt-20 p-5 sm:p-6" aria-labelledby="activity-title">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h2 id="activity-title" class="text-lg font-bold text-fw-text">{{ __('forumwright::members.activity') }}</h2>
-        <nav data-fw-scroll-hint aria-label="{{ __('forumwright::members.activity_show') }}" class="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 py-1">
+        <nav aria-label="{{ __('forumwright::members.activity_show') }}" class="fw-tabs fw-tabs-pills flex max-w-full gap-1.5 py-1">
             @foreach (\Forumwright\Profiles\Timeline::SHOWS as $s)
                 <a href="{{ route('forumwright.profile', ['handle' => $user->handle] + ($s === 'all' ? [] : ['show' => $s])) }}#activity" @if ($s === $show) aria-current="true" @endif rel="nofollow" class="fw-pill">{{ __('forumwright::members.activity_'.$s) }}</a>
             @endforeach

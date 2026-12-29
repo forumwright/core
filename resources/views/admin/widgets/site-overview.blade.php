@@ -5,11 +5,13 @@
             @foreach ($this->rows() as $r)
                 <div class="fwd-row">
                     <dt>{{ $r['label'] }}</dt>
-                    <dd><span class="fwd-val"><span class="fwd-state fwd-state-{{ $r['state'] }}" aria-hidden="true"></span><span>{{ $r['value'] }}</span></span>@if (! empty($r['hint']))<span class="fwd-hint">{{ $r['hint'] }}</span>@endif@if (! empty($r['code']))<code class="fwd-code">{{ $r['code'] }}</code>@endif</dd>
+                    <dd><span class="fwd-val"><span class="fwd-state fwd-state-{{ $r['state'] }}" aria-hidden="true"></span><span>{{ $r['value'] }}</span></span>@if (! empty($r['hint']))<span class="fwd-hint">{{ $r['hint'] }}</span>@endif
+@if (! empty($r['code']))<code class="fwd-code">{{ $r['code'] }}</code>@endif</dd>
                 </div>
             @endforeach
         </dl>
         @can('settings.manage')
+        <livewire:forumwright.admin.share-picture />
         <div class="fwd-maint">
             <div>
                 <p class="fwd-maint-title">Clear cache</p>

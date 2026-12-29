@@ -2,6 +2,7 @@
 
 namespace Forumwright\Extend;
 
+use Forumwright\Door\Openings;
 use Forumwright\Extensions\Extension;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
@@ -23,6 +24,9 @@ final class Routes extends BaseExtender
     /** @var list<\Closure> */
     private array $closures = [];
 
+    /** @var array<string, array{0: string, 1: bool}> */
+    private array $open = [];
+
     public function __construct(private readonly string $middlewareGroup = 'web') {}
 
     public function file(string $path): self
@@ -39,8 +43,23 @@ final class Routes extends BaseExtender
         return $this;
     }
 
+    /**
+     * Every address of an extension is closed while the community is closed to visitors, and nothing has to be done for
+     * it. One that must be reachable anyway (a payment service calling, a calendar app fetching) says so here, by its
+     * route's name and with the reason, which the owner reads. It then has to protect what it shows by itself.
+     */
+    public function openWhenClosed(string $name, string $why, bool $beforeOpening = false): self
+    {
+        $this->open[$name] = [$why, $beforeOpening];
+
+        return $this;
+    }
+
     public function boot(Application $app, Extension $extension): void
     {
+        foreach ($this->open as $name => [$why, $early]) {
+            $app->make(Openings::class)->add($name, $why, $early, $extension->id);
+        }
         if ($app->routesAreCached()) {
             return;
         }
@@ -50,6 +69,12 @@ final class Routes extends BaseExtender
         foreach ($scratch->getRoutes()->getRoutes() as $route) {
             if (preg_match(self::ASSET, $route->uri())) {
                 throw new \LogicException("Route /{$route->uri()} ends in an asset extension; web servers serve those from disk, so it would never run.");
+            }
+        }
+        $scratch->getRoutes()->refreshNameLookups();
+        foreach (array_keys($this->open) as $name) {
+            if (! $scratch->getRoutes()->hasNamedRoute($name)) {
+                throw new \LogicException("openWhenClosed('{$name}'): this extension has no route of that name.");
             }
         }
         $this->define($app['router'], $extension);
@@ -62,7 +87,7 @@ final class Routes extends BaseExtender
         Route::swap($router);
         try {
             // Its name stays with the route, so the admin can say whose an address is.
-            $router->group(['middleware' => $this->middlewareGroup, 'extension' => $extension->name], function () {
+            $router->group(['middleware' => array_filter([$this->middlewareGroup]), 'extension' => $extension->name], function () {
                 foreach ($this->files as $file) {
                     require $file;
                 }
