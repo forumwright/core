@@ -4,6 +4,7 @@ namespace Forumwright\Messaging;
 
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\AuditLog;
+use Forumwright\Access\NotYet;
 use Forumwright\Embeds\Embeds;
 use Forumwright\Links\LinkPreviews;
 use Forumwright\Live\Live;
@@ -15,6 +16,7 @@ use Forumwright\Models\Message;
 use Forumwright\Models\Participant;
 use Forumwright\Models\Report;
 use Forumwright\Models\User;
+use Forumwright\Moderation\SpamGuard;
 use Forumwright\Support\InTurn;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Connection;
@@ -58,7 +60,7 @@ final class Messenger
     {
         return match (true) {
             $from->is($to) => __('forumwright::messages.not_self'),
-            ! $this->access->can($from, 'message.send') => __('forumwright::messages.not_allowed'),
+            ! $this->access->can($from, 'message.send') => app(NotYet::class)->say($from, 'message.send'),
             $to->anonymized_at !== null || $to->suspended_at !== null || $to->email_verified_at === null || ! $to->isFromHere() => __('forumwright::messages.not_available'),
             $this->blocks->between($from, $to) => __('forumwright::messages.not_available'),
             $to->messages_from === 'nobody' => __('forumwright::messages.closed', ['name' => $to->display_name]),
@@ -88,7 +90,7 @@ final class Messenger
             }
         }
         $this->checkBody($from, $body, $picture);
-        $this->limit($from, 'start', $from->trust_level >= 2 ? 30 : 10);
+        $this->limit($from, 'start', SpamGuard::known($from) ? 30 : 10);
 
         $conversation = count($recipients) === 1 ? $this->existingPair($from, $recipients[0]) : null;
         $conversation ??= $this->db->transaction(function () use ($from, $recipients, $title) {
@@ -118,7 +120,7 @@ final class Messenger
             throw new AuthorizationException(__('forumwright::messages.accept_first'));
         }
         if (! $this->access->can($from, 'message.send')) {
-            throw new AuthorizationException(__('forumwright::messages.not_allowed'));
+            throw new AuthorizationException(app(NotYet::class)->say($from, 'message.send'));
         }
         $others = $this->others($conversation, $from);
         if (! $conversation->is_group) {
@@ -227,8 +229,8 @@ final class Messenger
         $reason = in_array($reason, Report::REASONS, true) ? $reason : 'other';
         $this->limit($reporter, 'report', 20);
 
-        return Report::query()->firstOrCreate(
-            ['reporter_id' => $reporter->id, 'subject_type' => 'message', 'subject_id' => $message->id],
+        return Report::query()->firstOrCreate( // an open one isn't doubled; one that was closed doesn't stop a new one
+            ['reporter_id' => $reporter->id, 'subject_type' => 'message', 'subject_id' => $message->id, 'status' => 'open'],
             ['subject_user_id' => $message->user_id, 'reason' => $reason, 'note' => $note !== null ? mb_substr($note, 0, 1000) : null],
         );
     }
@@ -438,10 +440,10 @@ final class Messenger
             throw ValidationException::withMessages(['body' => __('forumwright::messages.too_long', ['max' => number_format(self::MAX_BODY)])]);
         }
         if (MessageFormatter::hasLink($text) && ! $this->access->can($from, 'post.links')) {
-            throw ValidationException::withMessages(['body' => __('forumwright::messages.no_links')]);
+            throw ValidationException::withMessages(['body' => app(NotYet::class)->say($from, 'post.links')]);
         }
         if ($picture !== null && ! $this->access->can($from, 'upload.create')) {
-            throw ValidationException::withMessages(['picture' => __('forumwright::messages.no_pictures')]);
+            throw ValidationException::withMessages(['picture' => app(NotYet::class)->say($from, 'upload.create')]);
         }
     }
 

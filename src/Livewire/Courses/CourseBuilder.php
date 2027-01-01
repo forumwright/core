@@ -7,6 +7,7 @@ use Forumwright\Content\RichText;
 use Forumwright\Courses\CourseRemoval;
 use Forumwright\Courses\Courses;
 use Forumwright\Courses\Video;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\PostImages;
 use Forumwright\Groups\Posting;
 use Forumwright\Livewire\TakesUploads;
@@ -18,7 +19,6 @@ use Forumwright\Models\CourseModule;
 use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\User;
-use Forumwright\Settings\Settings;
 use Forumwright\Support\SameName;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
@@ -39,7 +39,7 @@ final class CourseBuilder extends Component
 {
     use TakesUploads;
 
-    public const VIDEO_TYPES = 'mp4,webm,mov,m4v';
+    public const VIDEO_TYPES = Video::TYPES;
 
     #[Locked]
     public int $courseId;
@@ -123,6 +123,7 @@ final class CourseBuilder extends Component
     public function mount(string $course, Courses $courses): void
     {
         $c = Course::query()->where('slug', $course)->firstOrFail();
+        abort_unless($courses->canSee($this->me(), $c), 404); // one that isn't out answers like one that never was
         abort_unless($courses->canEdit($this->me(), $c), 403);
         $this->courseId = $c->id;
         $this->fillDetails($c);
@@ -188,7 +189,7 @@ final class CourseBuilder extends Component
     public function saveLesson(Courses $courses): void
     {
         $l = $this->lesson((int) $this->lessonId);
-        $max = $this->videoLimitMb();
+        $max = Video::limitMb();
         $this->validate([
             'lTitle' => ['required', 'string', 'min:2', 'max:160'],
             // A lesson from an old school may be longer than one written here: it stays editable, up to what the cleaner reads.
@@ -414,7 +415,8 @@ final class CourseBuilder extends Component
             'currency' => ['required', 'in:usd,eur,gbp,cad,aud,nzd'],
             'cover' => ['nullable', 'image', 'max:5120'],
         ], ['accessGroupId.required_if' => __('forumwright::courses.group_missing')]);
-        if ($this->accessGroupId && ! $this->groupChoices()->has((int) $this->accessGroupId)) {
+        // One it has already stays, also when whoever saves can't pick it.
+        if ($this->accessGroupId && $this->accessGroupId !== $c->access_group_id && ! $this->groupChoices()->has($this->accessGroupId)) {
             $this->addError('accessGroupId', __('forumwright::courses.pick_group'));
 
             return;
@@ -506,42 +508,25 @@ final class CourseBuilder extends Component
                 ->with('user:id,handle,display_name,avatar_path')->orderByRaw("case when role = 'owner' then 0 else 1 end")->orderBy('id')->limit(50)->get() : collect(),
             'outlook' => $details && $this->deleting ? $removal->outlook($c) : null,
             'course' => $c, 'modules' => $modules, 'lesson' => $lesson, 'files' => $lesson ? $lesson->files()->get() : collect(),
-            'canManage' => $courses->canManage($this->me(), $c), 'canSell' => Courses::canSell(), 'mayCharge' => $courses->mayCharge($this->me()), 'groups' => $this->groupChoices(), 'videoLimit' => $this->videoLimitMb(),
+            'canManage' => $courses->canManage($this->me(), $c), 'canSell' => Courses::canSell(), 'mayCharge' => $courses->mayCharge($this->me()), 'groups' => $this->groupChoices(), 'videoLimit' => Video::limitMb(),
             'embed' => $this->lVideoKind === 'embed' ? Video::embed($this->lVideoUrl) : null,
         ])->title(__('forumwright::courses.builder').' · '.$c->title);
     }
 
     /**
-     * Groups a course can be included with: ones the editor runs (or any, for admins), never a course's own.
+     * Groups a course can be included with: ones the editor runs (or, for admins, any that's there for them), never a course's own.
      *
      * @return Collection<int, string>
      */
     private function groupChoices(): Collection
     {
         $me = $this->me();
-        $q = Group::query()->whereNull('course_id')->orderBy('name');
+        $q = app(GroupAccess::class)->readable($me, Group::query()->whereNull('course_id'))->orderBy('name');
         if (! $me->can('settings.manage')) {
             $q->whereIn('id', GroupMember::query()->select('group_id')->where('user_id', $me->id)->where('state', 'active')->where('role', GroupMember::OWNER));
         }
 
         return $q->limit(200)->pluck('name', 'id');
-    }
-
-    /** The biggest video this server takes: the site's setting, within what PHP accepts. */
-    private function videoLimitMb(): int
-    {
-        $php = min($this->bytes((string) ini_get('upload_max_filesize')), $this->bytes((string) ini_get('post_max_size'))) ?: PHP_INT_MAX;
-
-        return max(1, (int) min((int) app(Settings::class)->get('courses.video_mb', 500), intdiv($php, 1048576)));
-    }
-
-    private function bytes(string $v): int
-    {
-        $n = (int) $v;
-
-        return match (strtolower(substr(trim($v), -1))) {
-            'g' => $n * 1073741824, 'm' => $n * 1048576, 'k' => $n * 1024, default => $n,
-        };
     }
 
     /** @param list<int> $ids */

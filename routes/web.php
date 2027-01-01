@@ -27,6 +27,7 @@ use Forumwright\Http\Controllers\MailInController;
 use Forumwright\Http\Controllers\MailReportController;
 use Forumwright\Http\Controllers\MentionController;
 use Forumwright\Http\Controllers\MenuPictureController;
+use Forumwright\Http\Controllers\MenuWebsiteController;
 use Forumwright\Http\Controllers\MessageAttachmentController;
 use Forumwright\Http\Controllers\ModerationController;
 use Forumwright\Http\Controllers\MuteController;
@@ -49,6 +50,7 @@ use Forumwright\Http\Controllers\TwoFactorController;
 use Forumwright\Http\Controllers\UnsubscribeController;
 use Forumwright\Http\Controllers\VoteController;
 use Forumwright\Http\Controllers\WaitingRepliesController;
+use Forumwright\Http\Controllers\WelcomeController;
 use Forumwright\Http\Middleware\ActivityPubNegotiation;
 use Forumwright\Http\Middleware\FindPage;
 use Forumwright\Http\Middleware\OnSiteAddress;
@@ -196,6 +198,7 @@ Route::middleware('web')->group(function () {
         Route::get('/settings/time-zone', [TimeZoneController::class, 'ask'])->middleware('throttle:60,1,settings-time-zone-ask')->name('forumwright.settings.time-zone');
         Route::post('/settings/time-zone', [TimeZoneController::class, 'store'])->middleware('throttle:20,1,settings-time-zone')->name('forumwright.settings.time-zone.store');
         Route::livewire('/connections', ConnectionRequests::class)->middleware('verified')->name('forumwright.connections');
+        Route::post('/welcome', WelcomeController::class)->middleware(['verified', 'throttle:30,1,welcome'])->name('forumwright.welcome');
         Route::get('/moderation', [ModerationController::class, 'index'])->name('forumwright.moderation');
         Route::post('/moderation/decide', [ModerationController::class, 'decide'])->middleware('throttle:120,1,moderation')->name('forumwright.moderation.decide');
         Route::post('/settings/bluesky', function (Request $request, Bluesky $bluesky, BlueskyStatus $status) {
@@ -326,6 +329,7 @@ Route::middleware('web')->group(function () {
 
     // The menu builder's picture of the header (Admin → Appearance → Menu).
     Route::get('/admin/appearance/menu/picture', MenuPictureController::class)->middleware(['auth', 'can:settings.manage'])->name('forumwright.menu.picture');
+    Route::get('/admin/appearance/menu/website', MenuWebsiteController::class)->middleware(['auth', 'can:settings.manage', 'throttle:30,1,menu-website'])->name('forumwright.menu.website');
 
     // The page builder: the editor, and a draft's signed preview link.
     // Each limit names its own counter: without a name they'd share one per person, and typing would use up Publish.

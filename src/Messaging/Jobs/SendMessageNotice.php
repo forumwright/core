@@ -5,6 +5,7 @@ namespace Forumwright\Messaging\Jobs;
 use Forumwright\Mail\Faces;
 use Forumwright\Mail\NewMessageNotice;
 use Forumwright\Mail\WaitsForHost;
+use Forumwright\Members\Blocks;
 use Forumwright\Models\Message;
 use Forumwright\Models\Participant;
 use Illuminate\Bus\Queueable;
@@ -37,6 +38,10 @@ final class SendMessageNotice implements ShouldQueue
             || ! $user->notify_message_email || $user->email_problem !== null || $user->email_verified_at === null
             || $user->suspended_at !== null || $user->anonymized_at !== null
             || $participant->last_read_message_id >= $message->id) {
+            return;
+        }
+        // A conversation of several is a room: the words stay readable there. But nobody is told about words from somebody they blocked.
+        if ($message->author !== null && app(Blocks::class)->hasBlocked($user, $message->author)) {
             return;
         }
         $claimed = Participant::query()->whereKey($participant->id)

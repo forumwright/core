@@ -8,6 +8,7 @@ use Forumwright\Mail\Owed;
 use Forumwright\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -20,7 +21,19 @@ final class EmailAddress
     /** @return bool whether the link could be sent */
     public function ask(User $user, string $email): bool
     {
-        $email = $this->valid($user, $email);
+        // "Has an account already" is said five times an hour: enough for a mistake, too few to ask it of address after address.
+        $key = 'email-taken:'.$user->id;
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            throw ValidationException::withMessages(['email' => __('forumwright::auth.throttle', ['seconds' => RateLimiter::availableIn($key)])]);
+        }
+        try {
+            $email = $this->valid($user, $email);
+        } catch (ValidationException $e) {
+            if (isset($e->validator->failed()['email']['Unique'])) {
+                RateLimiter::hit($key, 3600);
+            }
+            throw $e;
+        }
         if (! $user->hasVerifiedEmail()) {
             // Nothing to protect yet: the mistyped address goes, and the usual confirmation goes to the right one.
             $this->put($user, $email, confirmed: false);

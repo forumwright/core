@@ -66,14 +66,15 @@ final class Room
     }
 
     /**
-     * What stands beside the row, for a visitor or a member. An owner's logo can be as wide as the header lets it be.
+     * What stands beside the row, for a visitor or a member.
      *
+     * @param  float|null  $logo  how wide the owner's logo is (Theme::logoWidth), or null: then the name stands there
      * @param  int  $added  how many things extensions put there
      * @param  bool  $short  the name may be cut short: it gives way before two or three links do
      */
-    public static function beside(string $name, bool $logo, bool $member, string $signIn, ?string $join, int $added, bool $short = false): float
+    public static function beside(string $name, ?float $logo, bool $member, string $signIn, ?string $join, int $added, bool $short = false): float
     {
-        $brand = $logo ? 224 : 40 + ($short ? 70 : 18 * 1.12 * self::ems($name)); // the name is bigger and bolder
+        $brand = $logo ?? 40 + ($short ? 70 : 18 * 1.12 * self::ems($name)); // the name is bigger and bolder
         $end = $member ? 4 * 44 + 3 * 10 : 44 + 10 + 24 + self::SIZE * 1.05 * self::ems($signIn) + ($join === null ? 0 : 10 + 36 + self::SIZE * 1.05 * self::ems($join));
 
         return min($brand, 260) + $end + 2 * 20 + $added * 54;

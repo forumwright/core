@@ -17,6 +17,8 @@ final class Places
     /** The last three are on the product's website, for a site that has one (FW_SITE_URL). */
     public const ALL = ['home', 'discussions', 'groups', 'courses', 'kb', 'search', 'privacy', 'features', 'roadmap', 'founding'];
 
+    public const ON_WEBSITE = ['features', 'roadmap', 'founding'];
+
     /** What each looks like in a list, until the owner picks another. */
     public const ICONS = ['home' => 'home', 'discussions' => 'chat', 'groups' => 'users', 'courses' => 'cap', 'kb' => 'handbook', 'search' => 'search', 'privacy' => 'lock', 'features' => 'globe', 'roadmap' => 'globe', 'founding' => 'globe'];
 

@@ -3,6 +3,7 @@
 namespace Forumwright\Livewire\Auth;
 
 use Forumwright\Access\NewPassword;
+use Forumwright\Access\ResetSecondStep;
 use Forumwright\Door\Opening;
 use Forumwright\Models\User;
 use Illuminate\Auth\Passwords\PasswordBroker;
@@ -51,7 +52,10 @@ final class ResetPassword extends Component
         ], ['required' => __('forumwright::auth.fill_in'), 'password.min' => __('forumwright::auth.password_short')]);
         $status = Password::broker($this->opening ? Opening::BROKER : null)->reset(
             ['email' => $this->email, 'password' => $this->password, 'token' => $this->token],
-            fn (User $user, string $password) => app(NewPassword::class)->set($user, $password),
+            function (User $user, string $password): void {
+                app(NewPassword::class)->set($user, $password);
+                app(ResetSecondStep::class)->byEmail($user);
+            },
         );
         if ($status !== Password::PASSWORD_RESET) { // it ran out while they were choosing
             $this->late = true;

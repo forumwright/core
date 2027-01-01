@@ -27,6 +27,11 @@ final class PictureText extends Block
         return 'forumwright::pages.blocks.picture-text';
     }
 
+    public function version(): int
+    {
+        return 2; // without a picture there's no empty frame
+    }
+
     public function layouts(): array
     {
         return ['left' => __('forumwright::pages.layout_picture_left'), 'right' => __('forumwright::pages.layout_picture_right'), 'wide' => __('forumwright::pages.layout_picture_wide')];
@@ -39,6 +44,7 @@ final class PictureText extends Block
             Field::lines('line', __('forumwright::pages.field_line')),
             Field::items('points', __('forumwright::pages.field_points'), __('forumwright::pages.field_point'), [Field::text('text', __('forumwright::pages.field_text'), 160)], 8, 0),
             Field::choice('ticks', __('forumwright::pages.field_ticks'), ['' => __('forumwright::pages.ticks_round'), 'plain' => __('forumwright::pages.ticks_plain')]),
+            Field::lines('note', __('forumwright::pages.field_note'), 240),
             Field::button('button', __('forumwright::pages.field_button')),
             Field::picture('picture', __('forumwright::pages.field_picture')),
         ];

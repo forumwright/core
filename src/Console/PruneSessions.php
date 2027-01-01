@@ -2,8 +2,8 @@
 
 namespace Forumwright\Console;
 
+use Forumwright\Access\WayIn;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Sessions hold the sign-in IP address. Laravel only removes expired ones by chance (a "lottery" on some
@@ -21,7 +21,7 @@ final class PruneSessions extends Command
     public function handle(): int
     {
         $minutes = min((int) config('session.lifetime', 120), self::MAX_DAYS * 24 * 60);
-        $removed = DB::table(config('session.table', 'sessions'))
+        $removed = WayIn::sessions()
             ->where('last_activity', '<', now()->subMinutes($minutes)->getTimestamp())
             ->delete();
         $this->info("{$removed} expired sessions removed.");

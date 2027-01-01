@@ -129,6 +129,14 @@ final class TagAccess
         return array_values($out);
     }
 
+    /** @return list<int>|null the tags whose discussions wait for an answer: those with the switch on, and every one inside them. Null while none has it. */
+    public function waiting(): ?array
+    {
+        $on = $this->all()->where('waits_for_answer', true);
+
+        return $on->isEmpty() ? null : array_values($this->all()->filter(fn (Tag $t): bool => $on->has($t->id) || $on->hasAny(array_column($this->up($t), 'id')))->pluck('id')->all());
+    }
+
     public function flush(): void
     {
         $this->tags = null;

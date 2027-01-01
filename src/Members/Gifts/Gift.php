@@ -33,4 +33,10 @@ abstract class Gift
 
     /** Take back what give() gave. Nothing happens when they don't have it. */
     abstract public function takeBack(User $from, string $what, ?User $by): void;
+
+    /**
+     * The number of the purchase it comes with ("You're number 17"), for a kind that shows it. Told after give(), also when they
+     * had it already, and again when another purchase of theirs goes on giving it. Null: they have it without a purchase now.
+     */
+    public function number(User $of, string $what, ?int $number): void {}
 }

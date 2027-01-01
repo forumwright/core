@@ -62,9 +62,9 @@
     "file": "assets/editor-icons-BonmURf-.js",
     "name": "editor-icons"
   },
-  "_fonts-CnYRpwgr.css": {
-    "file": "assets/fonts-CnYRpwgr.css",
-    "src": "_fonts-CnYRpwgr.css"
+  "_fonts-CUMExqhw.css": {
+    "file": "assets/fonts-CUMExqhw.css",
+    "src": "_fonts-CUMExqhw.css"
   },
   "_fraunces-400-normal-6IfK1voy.woff2": {
     "file": "assets/fraunces-400-normal-6IfK1voy.woff2",
@@ -270,9 +270,9 @@
     "file": "assets/ibm-plex-sans-700-normal-Bxkt5Cjx.woff2",
     "src": "_ibm-plex-sans-700-normal-Bxkt5Cjx.woff2"
   },
-  "_ibm-plex-sans-700-normal-CkEo6LDy.woff2": {
-    "file": "assets/ibm-plex-sans-700-normal-CkEo6LDy.woff2",
-    "src": "_ibm-plex-sans-700-normal-CkEo6LDy.woff2"
+  "_ibm-plex-sans-700-normal-C0gb_kEu.woff2": {
+    "file": "assets/ibm-plex-sans-700-normal-C0gb_kEu.woff2",
+    "src": "_ibm-plex-sans-700-normal-C0gb_kEu.woff2"
   },
   "_ibm-plex-sans-700-normal-CkZN0sRy.woff": {
     "file": "assets/ibm-plex-sans-700-normal-CkZN0sRy.woff",
@@ -998,6 +998,10 @@
     "file": "assets/nunito-700-normal-OcDqTBcA.woff",
     "src": "_nunito-700-normal-OcDqTBcA.woff"
   },
+  "_preload-helper-BUFIMxpQ.js": {
+    "file": "assets/preload-helper-BUFIMxpQ.js",
+    "name": "preload-helper"
+  },
   "_rolldown-runtime-BLXQ4ufn.js": {
     "file": "assets/rolldown-runtime-BLXQ4ufn.js",
     "name": "rolldown-runtime"
@@ -1233,9 +1237,12 @@
     "file": "assets/tables-CiXDdnPn.js",
     "name": "tables"
   },
-  "_ui-boot-CyPrtT0q.js": {
-    "file": "assets/ui-boot-CyPrtT0q.js",
+  "_ui-boot-CVQHljZi.js": {
+    "file": "assets/ui-boot-CVQHljZi.js",
     "name": "ui-boot",
+    "imports": [
+      "_preload-helper-BUFIMxpQ.js"
+    ],
     "dynamicImports": [
       "resources/js/ui.js"
     ]
@@ -1251,7 +1258,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-Bi4ZxNXh.css",
+    "file": "assets/app-C0dChC5K.css",
     "name": "app",
     "names": [
       "app.css"
@@ -1278,7 +1285,7 @@
     "isEntry": true
   },
   "resources/css/menu-builder.css": {
-    "file": "assets/menu-builder-B43rQv8m.css",
+    "file": "assets/menu-builder-BFSJLnBp.css",
     "name": "menu-builder",
     "names": [
       "menu-builder.css"
@@ -1305,7 +1312,7 @@
     "isEntry": true
   },
   "resources/css/pages-more.css": {
-    "file": "assets/pages-more-BVG6vPBu.css",
+    "file": "assets/pages-more-BlJ1_HRl.css",
     "name": "pages-more",
     "names": [
       "pages-more.css"
@@ -1314,7 +1321,7 @@
     "isEntry": true
   },
   "resources/css/pages.css": {
-    "file": "assets/pages-CwHkNybO.css",
+    "file": "assets/pages-DfN47KBE.css",
     "name": "pages",
     "names": [
       "pages.css"
@@ -1378,12 +1385,13 @@
     "src": "resources/images/resume/plain.webp"
   },
   "resources/js/admin.js": {
-    "file": "assets/admin-B3pIlfPG.js",
+    "file": "assets/admin-CiGOzWcE.js",
     "name": "admin",
     "src": "resources/js/admin.js",
     "isEntry": true,
     "imports": [
-      "_ui-boot-CyPrtT0q.js"
+      "_ui-boot-CVQHljZi.js",
+      "_preload-helper-BUFIMxpQ.js"
     ],
     "dynamicImports": [
       "resources/js/share-picture.js",
@@ -1391,12 +1399,13 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-CEdnaeuX.js",
+    "file": "assets/app-C_RQbTPD.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "imports": [
-      "_ui-boot-CyPrtT0q.js"
+      "_ui-boot-CVQHljZi.js",
+      "_preload-helper-BUFIMxpQ.js"
     ],
     "dynamicImports": [
       "resources/js/editor.js",
@@ -1430,7 +1439,7 @@
     ]
   },
   "resources/js/editor.js": {
-    "file": "assets/editor-DvBCGoWx.js",
+    "file": "assets/editor-C1xD46qe.js",
     "name": "editor",
     "src": "resources/js/editor.js",
     "isDynamicEntry": true,
@@ -1438,7 +1447,7 @@
       "_tables-CiXDdnPn.js",
       "_editor-icons-BonmURf-.js",
       "_smaller-B5uBB5Bj.js",
-      "_ui-boot-CyPrtT0q.js"
+      "_preload-helper-BUFIMxpQ.js"
     ],
     "dynamicImports": [
       "resources/js/first-look.js",
@@ -1454,8 +1463,14 @@
       "_editor-demo-aCsF-g6Z.js"
     ]
   },
+  "resources/js/here-first.js": {
+    "file": "assets/here-first-CmTOL8PP.js",
+    "name": "here-first",
+    "src": "resources/js/here-first.js",
+    "isEntry": true
+  },
   "resources/js/here.js": {
-    "file": "assets/here-BvDHsMH4.js",
+    "file": "assets/here-BKwHHIdv.js",
     "name": "here",
     "src": "resources/js/here.js",
     "isDynamicEntry": true
@@ -1482,7 +1497,7 @@
     "isDynamicEntry": true
   },
   "resources/js/menu-builder.js": {
-    "file": "assets/menu-builder-Bi5NqB90.js",
+    "file": "assets/menu-builder-CaZ-p7jV.js",
     "name": "menu-builder",
     "src": "resources/js/menu-builder.js",
     "isEntry": true
@@ -1503,13 +1518,14 @@
     ]
   },
   "resources/js/page-editor.js": {
-    "file": "assets/page-editor-C8wWJQTm.js",
+    "file": "assets/page-editor-sKUNphli.js",
     "name": "page-editor",
     "src": "resources/js/page-editor.js",
     "isEntry": true,
     "imports": [
-      "_ui-boot-CyPrtT0q.js",
-      "_smaller-B5uBB5Bj.js"
+      "_ui-boot-CVQHljZi.js",
+      "_smaller-B5uBB5Bj.js",
+      "_preload-helper-BUFIMxpQ.js"
     ],
     "dynamicImports": [
       "resources/js/editor.js",
@@ -1523,13 +1539,17 @@
     "isEntry": true
   },
   "resources/js/page-writing.js": {
-    "file": "assets/page-writing-B9LVsiul.js",
+    "file": "assets/page-writing-D3QSWnh3.js",
     "name": "page-writing",
     "src": "resources/js/page-writing.js",
     "isEntry": true,
     "imports": [
       "_editor-icons-BonmURf-.js",
-      "_editor-demo-aCsF-g6Z.js"
+      "_editor-demo-aCsF-g6Z.js",
+      "_preload-helper-BUFIMxpQ.js"
+    ],
+    "dynamicImports": [
+      "resources/js/reply-demo.js"
     ]
   },
   "resources/js/passkeys.js": {
@@ -1563,6 +1583,15 @@
     ],
     "css": [
       "assets/react-7P-IPxkl.css"
+    ]
+  },
+  "resources/js/reply-demo.js": {
+    "file": "assets/reply-demo-H9zPinmg.js",
+    "name": "reply-demo",
+    "src": "resources/js/reply-demo.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_editor-demo-aCsF-g6Z.js"
     ]
   },
   "resources/js/resume/make.js": {
@@ -1638,13 +1667,13 @@
     "isDynamicEntry": true
   },
   "resources/js/words.js": {
-    "file": "assets/words-CkHPl8cN.js",
+    "file": "assets/words-DkC3DWRt.js",
     "name": "words",
     "src": "resources/js/words.js",
     "isDynamicEntry": true,
     "imports": [
       "_words-text-CAaebFHl.js",
-      "_ui-boot-CyPrtT0q.js"
+      "_preload-helper-BUFIMxpQ.js"
     ],
     "dynamicImports": [
       "resources/js/react.js"

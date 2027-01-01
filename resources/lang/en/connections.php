@@ -39,9 +39,10 @@ return [
     // Why not.
     'off' => 'Connections are turned off on this site.',
     'not_self' => 'You can’t connect with yourself.',
-    'not_allowed' => 'Your account can’t connect with members yet.',
+    'not_allowed' => 'Your account can’t connect with members.',
     'not_available' => 'You can’t connect with this member.',
     'label_not_askable' => 'That label is set by the site’s admins.',
+    'blocked_pair' => 'One of them blocked the other, so they can’t be connected.',
     'label_not_pair' => 'That label isn’t for two members.',
     'slow_down' => 'That’s a lot of requests. Try again later.',
 

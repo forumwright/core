@@ -5,8 +5,10 @@ namespace Forumwright\Groups;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\AuditLog;
 use Forumwright\Access\HasPermissionScope;
+use Forumwright\Access\NotYet;
 use Forumwright\Content\InlineImages;
 use Forumwright\Content\RichText;
+use Forumwright\Courses\Courses;
 use Forumwright\Embeds\Embeds;
 use Forumwright\Federation\Publisher;
 use Forumwright\Federation\RecallPosts;
@@ -84,8 +86,11 @@ final class Posting
     /** Most tags a discussion can carry: one main tag and three more. */
     public const MAX_TAGS = 4;
 
-    /** @param list<UploadedFile> $photos */
-    public function post(User $user, Group $group, string $kind, ?string $title, string $body, ?string $flair = null, array $photos = []): Post
+    /**
+     * @param  list<UploadedFile>  $photos
+     * @param  string  $poll  the words of a poll that will hang on it (Polls::words): checked like its own
+     */
+    public function post(User $user, Group $group, string $kind, ?string $title, string $body, ?string $flair = null, array $photos = [], string $poll = ''): Post
     {
         if (! $this->groups->canPost($user, $group)) {
             throw new AuthorizationException(__('forumwright::groups.cannot_post'));
@@ -97,10 +102,11 @@ final class Posting
         }
         $body = $this->mentions->link(RichText::written($body));
         $this->checkText($user, $group, $body, $photos, allowEmpty: $kind === Post::SHARE && $photos !== []);
+        $this->checkPoll($user, $group, $poll);
         if (count($photos) > PostImages::MAX_PER_POST) {
             throw ValidationException::withMessages(['photos' => __('forumwright::groups.too_many_photos', ['max' => PostImages::MAX_PER_POST])]);
         }
-        $this->limit($user, 'post', $user->trust_level >= 2 ? 20 : 6, 3600);
+        $this->limit($user, 'post', SpamGuard::known($user) ? 20 : 6, 3600);
 
         $stored = $this->images->storeAll($group->id, $photos);
 
@@ -123,7 +129,7 @@ final class Posting
             return $post;
         }, InTurn::TRIES);
         $this->inline->attach($body, $user, $post);
-        if (! $this->held($post, $user, $body, $title)) {
+        if (! $this->held($post, $user, $body, $title, poll: $poll)) {
             $this->db->afterCommit(fn () => $this->announce($post)); // one that waits for a moderator is announced by release()
         }
 
@@ -138,7 +144,7 @@ final class Posting
      * @param  list<UploadedFile>  $photos
      * @param  list<string>  $keepFrom  networks they left off for this one
      */
-    public function discuss(User $user, Tag $primary, array $moreTagIds, string $title, string $body, ?Prefix $prefix = null, array $photos = [], array $keepFrom = []): Post
+    public function discuss(User $user, Tag $primary, array $moreTagIds, string $title, string $body, ?Prefix $prefix = null, array $photos = [], array $keepFrom = [], string $poll = ''): Post
     {
         if (! $this->tags->canStart($user, $primary)) {
             throw new AuthorizationException(__('forumwright::discussions.cannot_start'));
@@ -149,18 +155,20 @@ final class Posting
         }
         $more = Tag::query()->whereIn('id', array_values(array_unique(array_map('intval', $moreTagIds))))->where('id', '!=', $primary->id)->get()
             ->filter(fn (Tag $t) => $this->tags->canStart($user, $t))->take(self::MAX_TAGS - 1);
-        if ($prefix !== null && (! $prefix->allowsTag($primary->id) || ($prefix->staff_only && ! $this->tags->canModerate($user, $primary)))) {
+        // The automatic "Solved" is put there by a best answer only, as when a discussion is edited (prefixChoices).
+        if ($prefix !== null && ($prefix->marks_solved || ! $prefix->allowsTag($primary->id) || ($prefix->staff_only && ! $this->tags->canModerate($user, $primary)))) {
             throw ValidationException::withMessages(['prefix' => __('forumwright::discussions.prefix_not_here')]);
         }
         $body = $this->mentions->link(RichText::written($body));
         $this->checkText($user, $primary, $body, $photos);
+        $this->checkPoll($user, $primary, $poll);
         if (count($photos) > PostImages::MAX_PER_POST) {
             throw ValidationException::withMessages(['photos' => __('forumwright::groups.too_many_photos', ['max' => PostImages::MAX_PER_POST])]);
         }
-        $this->limit($user, 'post', $user->trust_level >= 2 ? 20 : 6, 3600);
+        $this->limit($user, 'post', SpamGuard::known($user) ? 20 : 6, 3600);
         $stored = $this->images->storeAll(0, $photos);
 
-        return $this->storeDiscussion($user, $primary, $more, $title, $body, $prefix, $stored, ['kept_from' => Networks::pack($keepFrom)]);
+        return $this->storeDiscussion($user, $primary, $more, $title, $body, $prefix, $stored, ['kept_from' => Networks::pack($keepFrom)], poll: $poll);
     }
 
     /**
@@ -179,7 +187,7 @@ final class Posting
      * @param  list<array{path: string, width: int, height: int}>  $stored
      * @param  array<string, string|null>  $extra
      */
-    private function storeDiscussion(User $user, Tag $primary, Collection $more, string $title, string $body, ?Prefix $prefix, array $stored, array $extra, bool $hold = false): Post
+    private function storeDiscussion(User $user, Tag $primary, Collection $more, string $title, string $body, ?Prefix $prefix, array $stored, array $extra, bool $hold = false, string $poll = ''): Post
     {
         $post = $this->db->transaction(function () use ($user, $primary, $more, $title, $body, $prefix, $stored, $extra) {
             InTurn::hold('tags', $primary->id, ...$more->pluck('id')->all());
@@ -200,7 +208,7 @@ final class Posting
             return $post;
         }, InTurn::TRIES);
         $this->inline->attach($body, $user, $post);
-        if (! $this->held($post, $user, $body, $title, $hold)) {
+        if (! $this->held($post, $user, $body, $title, $hold, $poll)) {
             $this->db->afterCommit(fn () => $this->announce($post)); // one that waits for a moderator is announced by release()
         }
 
@@ -216,9 +224,12 @@ final class Posting
         if ($post->locked_at !== null || $post->hidden_at !== null) {
             throw new AuthorizationException(__('forumwright::groups.locked'));
         }
+        if (! app(Courses::class)->threadOpens($user, $post)) { // under a lesson: for whoever may open the lesson now
+            throw new AuthorizationException(__('forumwright::groups.cannot_post'));
+        }
         $body = $this->mentions->link(RichText::written($body));
         $this->checkText($user, $this->posts->place($post, 'post.links'), $body, []);
-        $this->limit($user, 'reply', $user->trust_level >= 2 ? 30 : 10, 60);
+        $this->limit($user, 'reply', SpamGuard::known($user) ? 30 : 10, 60);
 
         return $this->storeReply($user, $post, $body, $parentId, ['kept_from' => Networks::pack($keepFrom)]);
     }
@@ -427,9 +438,9 @@ final class Posting
     }
 
     /** The spam check holds a new member's post or reply for a moderator when it looks like spam (recorded). */
-    private function held(Post|Reply $subject, User $author, string $body, ?string $title = null, bool $hold = false): bool
+    private function held(Post|Reply $subject, User $author, string $body, ?string $title = null, bool $hold = false, string $poll = ''): bool
     {
-        $why = $this->spam->holdReason($author, $body, $title) ?? ($hold ? 'first_outside' : null);
+        $why = $this->spam->holdReason($author, $body, $title, $poll) ?? ($hold ? 'first_outside' : null);
         if ($why === null) {
             return false;
         }
@@ -444,7 +455,8 @@ final class Posting
     {
         $type = $subject instanceof Post ? 'post' : 'reply';
         $post = $subject instanceof Post ? $subject : $subject->post()->firstOrFail();
-        if (! $this->posts->canRead($user, $post) || ! $user->hasVerifiedEmail() || ! $this->access->can($user, 'post.create', $this->posts->place($post, 'post.create'))) {
+        // Only what's shown, as with reactions: nothing that waits for a moderator, was taken down or taken back, or stands under a lesson that isn't open for them.
+        if ($subject->hidden_at !== null || ! $this->posts->canRead($user, $post) || ! app(Courses::class)->threadOpens($user, $post) || ! $user->hasVerifiedEmail() || ! $this->access->can($user, 'post.create', $this->posts->place($post, 'post.create'))) {
             throw new AuthorizationException;
         }
         $this->limit($user, 'vote', 120, 60);
@@ -481,7 +493,7 @@ final class Posting
         if ($post->user_id !== $user->id && ! $this->posts->canModerate($user, $post)) {
             throw new AuthorizationException;
         }
-        if ($reply !== null && $reply->post_id !== $post->id) {
+        if ($reply !== null && ($reply->post_id !== $post->id || $reply->hidden_at !== null)) { // only one that's shown: not held, taken down or taken back
             throw new AuthorizationException;
         }
         $post->forceFill(['solved_reply_id' => $reply?->id])->save();
@@ -903,6 +915,14 @@ final class Posting
         return ValidationException::withMessages(['body' => __('forumwright::messages.too_long', ['max' => number_format($room)])]);
     }
 
+    /** An address in a poll's question or options is a link like one in the post: for whoever may post links there. */
+    private function checkPoll(User $user, ?HasPermissionScope $place, string $poll): void
+    {
+        if ($poll !== '' && RichText::hasLink(RichText::fromPlainText($poll)) && ! $this->access->can($user, 'post.links', $place)) {
+            throw ValidationException::withMessages(['pollQuestion' => __('forumwright::messages.no_links')]);
+        }
+    }
+
     /** @param list<UploadedFile> $photos */
     private function checkText(User $user, ?HasPermissionScope $place, string $body, array $photos, bool $allowEmpty = false, int $room = self::MAX_BODY): void
     {
@@ -915,10 +935,10 @@ final class Posting
             throw self::tooLong($room);
         }
         if (RichText::hasLink($body) && ! $this->access->can($user, 'post.links', $place)) {
-            throw ValidationException::withMessages(['body' => __('forumwright::messages.no_links')]);
+            throw ValidationException::withMessages(['body' => app(NotYet::class)->say($user, 'post.links', $place)]);
         }
         if (($photos !== [] || $pictures !== []) && ! $this->access->can($user, 'upload.create', $place)) {
-            throw ValidationException::withMessages([$photos !== [] ? 'photos' : 'body' => __('forumwright::messages.no_pictures')]);
+            throw ValidationException::withMessages([$photos !== [] ? 'photos' : 'body' => app(NotYet::class)->say($user, 'upload.create', $place)]);
         }
         InlineImages::check($body);
     }

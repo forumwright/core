@@ -46,6 +46,21 @@ final class Approvals
         $this->letIn($user, fn () => $this->log->record(null, 'member.paid', 'user', $user->id, ['for' => $for]));
     }
 
+    /**
+     * Whoever was let in by paying and takes that money back themselves within a day waits for the team's yes again:
+     * a closed community's door doesn't open for a payment that's undone the same minute. Later than a day, the team decides.
+     */
+    public function tookItBack(User $user): void
+    {
+        if ($user->awaiting_approval_at !== null || $user->anonymized_at !== null || ! $this->door->closed()
+            || DB::table('audit_log')->where('action', 'member.paid')->where('subject_type', 'user')->where('subject_id', $user->id)->where('created_at', '>', now()->subDay())->doesntExist()) {
+            return;
+        }
+        $user->forceFill(['awaiting_approval_at' => now()])->save();
+        $this->log->record(null, 'member.waits_again', 'user', $user->id);
+        $this->access->flush();
+    }
+
     /** @throws AuthorizationException they were turned away, perhaps a moment ago by somebody else */
     public function approve(User $actor, User $user, ?string $note = null): void
     {

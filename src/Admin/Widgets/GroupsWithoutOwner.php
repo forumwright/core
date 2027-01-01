@@ -4,6 +4,7 @@ namespace Forumwright\Admin\Widgets;
 
 use Filament\Widgets\Widget;
 use Forumwright\Access\AccessResolver;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\User;
@@ -39,13 +40,15 @@ final class GroupsWithoutOwner extends Widget
     }
 
     /**
-     * The first few, each with how many there are in all. One query per request, though the page asks several times.
+     * The first few that are there for whoever looks, each with how many there are in all. One query per request, though the page asks several times.
      *
      * @return Collection<int, Group>
      */
     private static function groups(): Collection
     {
-        return once(fn () => Group::query()->select(['id', 'slug', 'name', 'course_id'])->selectRaw('count(*) over () as in_all')->whereNull('course_id')
+        $me = auth()->user();
+
+        return once(fn () => app(GroupAccess::class)->readable($me instanceof User ? $me : null, Group::query())->select(['id', 'slug', 'name', 'course_id'])->selectRaw('count(*) over () as in_all')->whereNull('course_id')
             ->whereNotIn('id', GroupMember::query()->select('group_id')->where('role', GroupMember::OWNER)->where('state', 'active'))
             ->orderByDesc('members_count')->orderBy('id')->limit(self::SHOWN)->get());
     }

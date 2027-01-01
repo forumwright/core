@@ -48,6 +48,15 @@ final class ResetSecondStep
         return $this->reset($user, ['password' => Hash::make($password)], null, ['via' => 'file'], Owed::TWO_FACTOR.'reset_file') ?: null;
     }
 
+    /**
+     * A new password through the link in an email, on an account whose address nobody ever confirmed: whoever made the
+     * account may not be whoever owns the address, so the second step they set up goes with the old password.
+     */
+    public function byEmail(User $user): bool
+    {
+        return ! $user->hasVerifiedEmail() && $this->reset($user, [], null, ['via' => 'email'], null);
+    }
+
     /** As file managers and Notepad save it: with a mark in front, spaces, or a line end. */
     private static function address(string $said): string
     {
@@ -58,7 +67,7 @@ final class ResetSecondStep
      * @param  array<string, mixed>  $new
      * @param  array<string, mixed>  $details
      */
-    private function reset(User $user, array $new, ?User $by, array $details, string $mail): bool
+    private function reset(User $user, array $new, ?User $by, array $details, ?string $mail): bool
     {
         $done = $this->db->transaction(function () use ($user, $new, $by, $details): ?User {
             $row = User::query()->whereKey($user->id)->lockForUpdate()->first();
@@ -79,7 +88,7 @@ final class ResetSecondStep
         $this->passwords->signOutOthers($user);
         try {
             $this->owed->forget($user, Owed::RESET);
-            $this->owed->send($user, $mail);
+            $mail === null ?: $this->owed->send($user, $mail); // none: the email about the new password says enough
         } catch (Throwable $e) {
             report($e); // it's done: an email that can't leave mustn't hide that
         }

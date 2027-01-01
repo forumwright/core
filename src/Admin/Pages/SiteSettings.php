@@ -3,6 +3,7 @@
 namespace Forumwright\Admin\Pages;
 
 use Closure;
+use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Select;
@@ -13,6 +14,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
@@ -23,6 +25,7 @@ use Forumwright\Activity\Sidebar;
 use Forumwright\Admin\Concerns\ChangesTheSite;
 use Forumwright\Admin\Hero;
 use Forumwright\App\HomeScreen;
+use Forumwright\Door\Door;
 use Forumwright\Embeds\Sites;
 use Forumwright\Http\Controllers\HomeController;
 use Forumwright\Mail\MailSetup;
@@ -32,12 +35,13 @@ use Forumwright\Models\User;
 use Forumwright\Pages\Pages;
 use Forumwright\Settings\Settings;
 use Forumwright\Settings\Sharing;
+use Forumwright\Settings\Welcome;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\HtmlString;
 
 /**
- * The site's name, tagline, time zone, sign-ups, approval and the first trust level.
+ * The site's name, the welcome banner's words, time zone, sign-ups, approval and the first trust level.
  *
  * @property-read Schema $form
  */
@@ -65,7 +69,9 @@ final class SiteSettings extends Page implements HasSchemas
     {
         $this->form->fill([
             'name' => (string) $settings->get('site.name', config('app.name')),
-            'tagline' => (string) $settings->get('site.tagline', ''),
+            'tagline' => app(Welcome::class)->own('line'),
+            'welcome_members' => app(Welcome::class)->own('members'),
+            'welcome_visitors' => app(Welcome::class)->own('visitors'),
             'time_zone' => app(Zones::class)->site(),
             'home' => HomeController::front($settings),
             'home_members' => (string) $settings->get('site.home_members', 'discussions'),
@@ -96,16 +102,21 @@ final class SiteSettings extends Page implements HasSchemas
                     'discussions' => 'Discussions, right away',
                     'page' => 'The home page, like everyone else',
                 ])->visible(fn (Get $get): bool => $get('home') === 'page'),
-                TextInput::make('tagline')->label('Tagline')->maxLength(160)->helperText('One line under the name on the home page.'),
                 Select::make('time_zone')->label('Time zone')->required()->selectablePlaceholder(false)->searchable()->options(self::zones())->live()
                     ->helperText(fn (?string $state) => new HtmlString(view('forumwright::admin.time-zone', ['moves' => self::moves($state)])->render())),
             ]),
+            Section::make(__('forumwright::welcome.admin'))->description(__('forumwright::welcome.now'))->schema([
+                self::says('welcome_members', 'members')->helperText(__('forumwright::welcome.name')),
+                self::says('welcome_visitors', 'visitors')->notRegex(Welcome::NAME)->validationMessages(['not_regex' => __('forumwright::welcome.no_name')]),
+                self::says('tagline', 'line')->helperText(__('forumwright::welcome.admin_line_help')),
+            ]),
             Section::make('Joining')->schema([
-                Toggle::make('registration_open')->label('Anyone can create an account'),
+                Toggle::make('registration_open')->label('Anyone can create an account')->disabled(fn (): bool => self::joiningIsTheOwners())
+                    ->helperText(fn (): ?string => self::joiningIsTheOwners() ? self::OWNERS : null),
                 Select::make('approval')->label('New members')->required()->options([
                     'none' => 'Can take part right away (the trust levels still limit links and uploads)',
                     'all' => 'Wait for a moderator to approve them',
-                ]),
+                ])->disabled(fn (): bool => self::joiningIsTheOwners())->helperText(fn (): ?string => self::joiningIsTheOwners() ? self::OWNERS : null),
                 TextInput::make('level1_hours')->label('Hours before a new member reaches trust level 1')->numeric()->minValue(0)->maxValue(720)->required()
                     ->helperText('Level 1 lifts the first-day limits (links, uploads, messages). Needs a confirmed email.'),
             ]),
@@ -136,19 +147,44 @@ final class SiteSettings extends Page implements HasSchemas
         ])->statePath('data');
     }
 
+    /** One of the banner's words: empty, it shows ours in gray, and those are what people read. */
+    private static function says(string $name, string $field): TextInput
+    {
+        return TextInput::make($name)->label(__('forumwright::welcome.admin_'.$field))->maxLength(Welcome::LONGEST[$field])->live(onBlur: true)
+            ->placeholder(app(Welcome::class)->ours($field))
+            ->hintAction(Action::make($name.'_ours')->label(__('forumwright::welcome.ours'))
+                ->visible(fn (Get $get): bool => trim((string) $get($name)) !== '')->action(fn (Set $set) => $set($name, '')));
+    }
+
+    private const OWNERS = 'While the community is closed, only the owner changes this.';
+
+    /** While the community is closed, who joins and who has to wait is the owner's to say (Who gets in), here too. */
+    private static function joiningIsTheOwners(): bool
+    {
+        $me = auth()->user();
+
+        return app(Door::class)->closed() && ! ($me instanceof User && BackupsAdmin::isOwner($me));
+    }
+
     public function save(Settings $settings): void
     {
         $data = $this->form->getState();
         app(MailSetup::class)->beforeRename();
         $settings->set('site.name', (string) $data['name']);
-        $settings->set('site.tagline', (string) ($data['tagline'] ?? ''));
+        app(Welcome::class)->save(['members' => $data['welcome_members'] ?? '', 'visitors' => $data['welcome_visitors'] ?? '', 'line' => $data['tagline'] ?? '']);
         $settings->set('site.home', in_array($data['home'] ?? null, ['feed', 'page'], true) ? $data['home'] : 'discussions');
         if (isset($data['home_members'])) {
             $settings->set('site.home_members', $data['home_members'] === 'page' ? 'page' : 'discussions');
         }
         $settings->set(Zones::SITE, Zones::known((string) $data['time_zone']) ?? 'UTC');
-        $settings->set('registration.open', (bool) $data['registration_open']);
-        $settings->set('registration.approval', $data['approval'] === 'all' ? 'all' : 'none');
+        if (! self::joiningIsTheOwners()) {
+            $joining = [$settings->get('registration.open', config('forumwright.registration_open')), $settings->get('registration.approval', 'none')];
+            $settings->set('registration.open', (bool) $data['registration_open']);
+            $settings->set('registration.approval', $data['approval'] === 'all' ? 'all' : 'none');
+            if ([(bool) $joining[0], $joining[1]] !== [(bool) $data['registration_open'], $settings->get('registration.approval')]) {
+                $this->wrote('site.joining');
+            }
+        }
         $settings->set('trust.level1_hours', max(0, min(720, (int) $data['level1_hours'])));
         $settings->set('app.enabled', (bool) ($data['app_enabled'] ?? true));
         foreach (Sidebar::WIDGETS as $w) {
@@ -164,6 +200,7 @@ final class SiteSettings extends Page implements HasSchemas
         }
         app(Sharing::class)->set((array) ($data['share_networks'] ?? []));
         $settings->set('app.background', preg_match(HomeScreen::COLOUR, (string) ($data['app_background'] ?? '')) ? strtolower((string) $data['app_background']) : HomeScreen::LIGHT);
+        $this->wrote('site.settings');
         Notification::make()->title('Saved.')->success()->send();
         $this->dispatch('fw-share-picture');
     }

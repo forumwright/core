@@ -310,7 +310,8 @@ final class Email extends Page
         $now = $mail->current();
         $typed = $mail->shape(['service' => $this->service, 'host' => $this->host, 'port' => (int) $this->port, 'username' => $this->username, 'region' => $this->region]);
 
-        return $now['secret'] !== '' && $now['service'] === $typed['service'] && $now['host'] === $typed['host'] && $now['username'] === $typed['username'];
+        // Another port on the same host can be another program: the saved password stays with the one it was typed for.
+        return $now['secret'] !== '' && $now['service'] === $typed['service'] && $now['host'] === $typed['host'] && $now['port'] === $typed['port'] && $now['username'] === $typed['username'];
     }
 
     /** @return Setup|null */

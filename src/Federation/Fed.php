@@ -107,10 +107,20 @@ final class Fed
         return '@'.$user->handle.'@'.$this->host();
     }
 
-    /** Whether a member's public posts go out: federation on, they didn't opt out, a real member (not mirrored). */
+    /** Whether a member's public posts go out: federation on, they didn't opt out, a real member (not mirrored) the site itself shows. */
     public function shares(?User $user): bool
     {
         // fed_share empty (a member not reloaded since they were made) means the default: on.
-        return $user !== null && $this->enabled() && ($user->fed_share ?? true) && $user->isFromHere() && $user->anonymized_at === null && $user->suspended_at === null && $user->awaiting_approval_at === null;
+        return $user !== null && $this->enabled() && ($user->fed_share ?? true) && $user->isFromHere() && $user->anonymized_at === null && $user->suspended_at === null && $user->awaiting_approval_at === null
+            && $this->confirmed($user);
+    }
+
+    /** Somebody who never confirmed their address has no profile here, so none for other servers either. */
+    private function confirmed(User $user): bool
+    {
+        // On a row loaded with only some of its columns, null would only mean that nobody asked.
+        return array_key_exists('email_verified_at', $user->getAttributes()) || ! $user->exists
+            ? $user->email_verified_at !== null
+            : User::query()->whereKey($user->getKey())->whereNotNull('email_verified_at')->exists();
     }
 }

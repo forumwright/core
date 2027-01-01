@@ -3,6 +3,7 @@
 namespace Forumwright\Http\Controllers;
 
 use Forumwright\Access\AccessResolver;
+use Forumwright\Access\NotYet;
 use Forumwright\Content\InlineImages;
 use Forumwright\Content\PictureAccess;
 use Forumwright\Models\User;
@@ -16,11 +17,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Pictures in a post's text: uploading one from the editor, and showing one to whoever may see its post. */
 final class InlineImageController extends Controller
 {
-    public function store(Request $request, InlineImages $images, AccessResolver $access): JsonResponse
+    public function store(Request $request, InlineImages $images, AccessResolver $access, NotYet $not): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        abort_unless($access->can($user, 'upload.create'), 403, __('forumwright::messages.no_pictures'));
+        abort_unless($access->can($user, 'upload.create'), 403, $not->say($user, 'upload.create'));
         $request->validate(['picture' => ['required', 'file', 'image', 'max:10240']]);
         // Uploads not in a post yet (cleared after a day): plenty for writing, not a free picture host.
         abort_if(DB::table('inline_images')->where('user_id', $user->id)->whereNull('post_id')->whereNull('article_id')->count() >= InlineImages::MAX_UNPOSTED, 429, __('forumwright::messages.too_many_unposted'));
@@ -49,7 +50,7 @@ final class InlineImageController extends Controller
         abort_unless(Storage::disk('local')->exists((string) $row->path), 404);
 
         return Storage::disk('local')->response((string) $row->path, null, [
-            'Cache-Control' => $public ? 'public, max-age=604800, immutable' : 'private, max-age=3600',
+            'Cache-Control' => $public ? 'public, max-age=86400' : 'private, max-age=3600', // it can be closed later: a day, and never "immutable"
             'X-Content-Type-Options' => 'nosniff',
             'Content-Disposition' => 'inline',
         ]);

@@ -7,6 +7,8 @@ use Illuminate\Support\HtmlString;
 /** What a block's view draws with: headings at the right level, buttons, pictures and icons. In the editor it also marks what can be typed into. */
 final class Draw
 {
+    private const GOLD = '/(?<!=)==(?=[^\s=])([^=]{1,20})(?<=\S)==(?!=)/u';
+
     public function __construct(
         public readonly string $id,
         private readonly Pictures $pictures,
@@ -42,7 +44,7 @@ final class Draw
         $h = $this->main ? 'h1' : 'h2';
         $above = $path === 'heading' && $this->above !== '' ? '<p class="pb-above">'.e($this->above).'</p>' : '';
 
-        return new HtmlString("{$above}<{$h} class=\"".e($class).'" style="--n:'.self::longest($words).'"'.$this->ed($path, __('forumwright::pages.hint_heading')).'>'.nl2br(e($words), false)."</{$h}>");
+        return new HtmlString("{$above}<{$h} class=\"".e($class).'" style="--n:'.self::longest(self::plain($words)).'"'.$this->ed($path, __('forumwright::pages.hint_heading')).'>'.self::gold(nl2br(e($words), false))."</{$h}>");
     }
 
     /**
@@ -65,12 +67,24 @@ final class Draw
         return new HtmlString($words === '' && ! $this->editing ? '' : '<p class="'.e($class).'"'.$this->ed($path, __('forumwright::pages.hint_line')).'>'.self::marked($words).'</p>');
     }
 
+    /** ==New== in words that are escaped already: a small gold mark. The only one a heading has. */
+    private static function gold(string $html): string
+    {
+        return preg_replace(self::GOLD, '<em class="pb-gold">$1</em>', $html) ?? $html;
+    }
+
+    /** A heading where only words can stand: the name of a switch, or for a screen reader. */
+    public static function plain(string $words): string
+    {
+        return preg_replace(self::GOLD, '$1', $words) ?? $words;
+    }
+
     /** Plain words with three small marks: **bold**, ==New== for a small gold mark, and [words](address) for a link. Everything else is only text. */
     public static function marked(string $words): HtmlString
     {
         $html = self::linked(nl2br(e($words), false));
         if (str_contains($html, '**') || str_contains($html, '==')) { // between tags only, so an address is never touched and no tag is cut in two
-            $html = implode('', array_map(fn (string $s): string => str_starts_with($s, '<') ? $s : preg_replace(['/\*\*(?=\S)([^*]{1,200})(?<=\S)\*\*/u', '/(?<!=)==(?=[^\s=])([^=]{1,20})(?<=\S)==(?!=)/u'], ['<b>$1</b>', '<em class="pb-gold">$1</em>'], $s) ?? $s, preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$html]));
+            $html = implode('', array_map(fn (string $s): string => str_starts_with($s, '<') ? $s : self::gold(preg_replace('/\*\*(?=\S)([^*]{1,200})(?<=\S)\*\*/u', '<b>$1</b>', $s) ?? $s), preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$html]));
         }
 
         return new HtmlString($html);
@@ -100,6 +114,20 @@ final class Draw
 
         return new HtmlString('<a class="pb-b '.e($class).$guests.'" href="'.e($href === '' ? '#' : $href).'"'.(Link::outside($href) ? ' target="_blank" rel="noopener"' : '').'>'
             .($icon !== '' ? Icons::svg($icon, 19) : '').'<span'.$this->ed($path.'.label').'>'.e($label).'</span></a>');
+    }
+
+    /** A list, one on each line: ticked, or with a dash where a line starts with "- ". A line that's all **bold** is a small heading in it. */
+    public function points(string $lines): HtmlString
+    {
+        $html = '';
+        foreach (array_filter(array_map('trim', explode("\n", $lines)), fn (string $l): bool => $l !== '') as $line) {
+            $not = preg_match('/^[-–—]\s+/u', $line) === 1;
+            $words = self::marked($not ? (string) preg_replace('/^[-–—]\s+/u', '', $line) : $line);
+            $html .= preg_match('/^\*\*[^*]+\*\*$/', $line) === 1 ? '<li class="is-head"><span>'.$words.'</span></li>'
+                : '<li'.($not ? ' class="is-not"' : '').'><span>'.($not ? '<i aria-hidden="true"></i>' : Icons::svg('check', 18, 2.4)).'</span><span>'.$words.'</span></li>';
+        }
+
+        return new HtmlString($html === '' ? '' : '<ul class="pb-points is-plain pb-list">'.$html.'</ul>');
     }
 
     /** @param array<string, mixed>|null $picture */

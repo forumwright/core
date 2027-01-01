@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Forumwright\Content\RichText;
 use Forumwright\Forum\TagPermissions;
+use Forumwright\Links\SafeFetcher;
 use Forumwright\Members\Avatars;
 use Forumwright\Members\RetiredHandles;
 use Forumwright\Models\Post;
@@ -791,15 +792,31 @@ abstract class ForumImporter
             return;
         }
         try {
-            $res = Http::timeout(8)->connectTimeout(4)->get($url);
-            if ($res->successful() && strlen($res->body()) < 4_000_000) {
+            $picture = $this->picture($url);
+            if ($picture !== null) {
                 $tmp = (string) tempnam(sys_get_temp_dir(), 'fwav');
-                file_put_contents($tmp, $res->body());
+                file_put_contents($tmp, $picture);
                 app(Avatars::class)->store($user, new UploadedFile($tmp, basename(parse_url($url, PHP_URL_PATH) ?: 'avatar.png'), null, null, true));
                 @unlink($tmp);
             }
         } catch (Throwable) {
         }
+    }
+
+    /**
+     * A picture's bytes, or null. The old forum's own address is the owner's word, and may well be a server beside this one. Any
+     * other address is one the old forum's data names (phpBB's "picture from another site"): that one is asked for only where
+     * anybody could ask, never inside this server's own network.
+     */
+    private function picture(string $url): ?string
+    {
+        $server = fn (string $address): string => strtolower((string) parse_url($address, PHP_URL_HOST)).':'.(parse_url($address, PHP_URL_PORT) ?? (stripos($address, 'https:') === 0 ? 443 : 80));
+        if ($server($url) !== $server((string) ($this->options['avatars_from'] ?? ''))) {
+            return app(SafeFetcher::class)->get($url, 'image', 4_000_000)['body'] ?? null;
+        }
+        $res = Http::timeout(8)->connectTimeout(4)->get($url);
+
+        return $res->successful() && strlen($res->body()) < 4_000_000 ? $res->body() : null;
     }
 
     /**

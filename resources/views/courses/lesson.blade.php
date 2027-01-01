@@ -142,6 +142,8 @@
             </div>
             @if ($threadData)
                 @include('forumwright::posts.partials.thread-replies', $threadData + ['post' => $thread, 'threadBase' => $lesson->url($course), 'threadHash' => '#questions', 'group' => null, 'isMember' => true, 'instructorIds' => $instructorIds])
+            @elseif ($closed)
+                <p class="fw-card p-4 text-fw-muted">{{ __('forumwright::courses.questions_closed') }}</p>
             @elseif ($access && $viewer)
                 <p class="fw-card p-4 text-fw-muted">{{ __('forumwright::courses.no_questions') }}</p>
                 <form method="POST" data-fw-posts action="{{ route('forumwright.courses.ask', ['course' => $course->slug, 'lesson' => $lesson->id]) }}" class="rounded-[18px] bg-fw-surface p-3.5 shadow-[0_2px_10px_rgba(15,26,46,.06)]">

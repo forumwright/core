@@ -2,6 +2,7 @@
 
 namespace Forumwright\Members;
 
+use Forumwright\Access\LastOwner;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Knowledge\Sources;
 use Forumwright\Models\User;
@@ -34,6 +35,7 @@ final class Anonymizer
     public function anonymize(User $user, bool $withPosts = false, string $askedBy = 'staff'): void
     {
         $id = $this->db->transaction(function () use ($user, $withPosts, $askedBy): ?int {
+            app(LastOwner::class)->stays($user); // in here: the owners' rows are locked until this is done
             $fresh = User::query()->whereKey($user->id)->lockForUpdate()->first();
             if ($fresh === null || $fresh->anonymized_at !== null) {
                 return null;

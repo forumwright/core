@@ -59,6 +59,24 @@ final class Backups
     /** What a running site writes by itself, and what must not happen twice (a job that sent its email already). */
     private const LEAVE_TABLES = ['sessions', 'jobs', 'job_batches', 'failed_jobs'];
 
+    /**
+     * What a restore does with the tables strangers() names. STOP: somebody chose this restore, on the page or the command
+     * line: it stops before anything is touched and names them. LEAVE: the way back of an update or of an extension, minutes
+     * after its own backup: the ones that backup knows are not touched, and nobody is asked. OURS: the owner's word that
+     * they're Forumwright's: dropped and loaded like the rest.
+     */
+    public const STOP = 'stop';
+
+    public const LEAVE = 'leave';
+
+    public const OURS = 'ours';
+
+    /** @var list<string> the tables this restore leaves alone (LEAVE) */
+    private array $leave = [];
+
+    /** For the tests: how many bytes the disk has room for. Null asks the disk. */
+    public static ?int $room = null;
+
     public function __construct(private readonly Connection $db) {}
 
     public static function dir(): string
@@ -125,7 +143,7 @@ final class Backups
      * The restore that started and isn't finished, or null. While there is one the site stays closed: its tables may be
      * half full. Kept in a file, because the database is what's being replaced.
      *
-     * @return array{backup: string, door?: ?string, safety: ?string, reopen: bool, catch_up?: bool, tries: int, tried_at: int, error: ?string}|null
+     * @return array{backup: string, door?: ?string, safety: ?string, reopen: bool, catch_up?: bool, strangers?: string, tries: int, tried_at: int, error: ?string}|null
      */
     public static function unfinished(): ?array
     {
@@ -140,9 +158,10 @@ final class Backups
      *
      * @param  bool  $catchUp  bring an older backup up to this version's database. Not when an update is being undone: the
      *                         older code comes back with it, and the change it stops at may be the one that failed.
+     * @param  self::STOP|self::LEAVE|self::OURS  $strangers  what becomes of tables that aren't Forumwright's, in a database without a prefix
      * @return array{tables: int, rows: int, files: int, safety: ?string, key: ?bool}
      */
-    public function restore(string $name, bool $safetyBackup = true, bool $catchUp = true): array
+    public function restore(string $name, bool $safetyBackup = true, bool $catchUp = true, string $strangers = self::STOP): array
     {
         $lock = @fopen(self::dir().'/.restore.lock', 'c');
         $others = 0; // 1: someone else has it. Some network disks have no locks at all: go on without one there.
@@ -150,7 +169,7 @@ final class Backups
             throw new RuntimeException('A restore is at work already.');
         }
         try {
-            return $this->restoreAlone($name, $safetyBackup, $catchUp);
+            return $this->restoreAlone($name, $safetyBackup, $catchUp, $strangers);
         } finally {
             fclose($lock); // and when PHP is killed, the system lets go of it
         }
@@ -271,7 +290,7 @@ final class Backups
     }
 
     /** @return array{tables: int, rows: int, files: int, safety: ?string, key: ?bool} */
-    private function restoreAlone(string $name, bool $safetyBackup, bool $catchUp): array
+    private function restoreAlone(string $name, bool $safetyBackup, bool $catchUp, string $strangers): array
     {
         $path = $this->path($name);
         $zip = new ZipArchive;
@@ -288,12 +307,22 @@ final class Backups
             throw new RuntimeException('That backup has tables this copy can’t build ('.implode(', ', array_slice($missing, 0, 3)).(count($missing) > 3 ? ' and '.(count($missing) - 3).' more' : '')
                 .'): it was made by a newer Forumwright ('.($manifest['version'] ?? '?').'), or with an extension that isn’t here. Update this copy or add the extension, then restore it.');
         }
+        // Before anything is touched: a restore drops every table it takes for its own, and never one that may be somebody else's.
+        // One that was cut off goes on as it began; the owner's word counts whenever it's given.
+        $strangers = $strangers === self::OURS ? self::OURS : (self::unfinished()['strangers'] ?? $strangers);
+        $theirs = $strangers === self::OURS ? [] : $this->strangers();
+        if ($strangers === self::STOP && $theirs !== []) {
+            throw new RuntimeException(trans_choice('forumwright::admin.restore_strangers', count($theirs), ['tables' => self::named($theirs)]));
+        }
+        // On the way back, a neighbor's tables are the ones the backup of a few minutes ago knows. One that came since was made by
+        // the update or the extension itself, whose migration may be gone with its files: that one goes with the rest.
+        $this->leave = array_values(array_intersect($theirs, array_keys((array) ($manifest['tables'] ?? []))));
         app(ExtensionManager::class)->autoloadAll(); // an extension's migrations may use its own classes, and it may be off
         $work = self::dir().'/.restore-'.Str::random(8);
         @mkdir($work, 0700, true);
         $closed = false;
         try {
-            if (! $zip->extractTo($work, 'database.jsonl') || hash_file('sha256', $work.'/database.jsonl') !== ($manifest['sha256'] ?? '')) {
+            if (! $this->unpack($zip, $work) || hash_file('sha256', $work.'/database.jsonl') !== ($manifest['sha256'] ?? '')) {
                 throw new RuntimeException('That backup is damaged, or there’s no room to unpack it: its data doesn’t match its checksum.');
             }
             if (! app()->isDownForMaintenance()) {
@@ -307,7 +336,7 @@ final class Backups
             }
             $safety = $before !== null ? $before['safety'] : ($safetyBackup ? $this->create('before-restore') : null);
             $door = $before !== null ? $before['door'] ?? null : $this->door(); // after one that stopped halfway, only the note knows
-            $mark = ['backup' => $name, 'door' => $door, 'safety' => $safety, 'reopen' => $before['reopen'] ?? $closed, 'catch_up' => $catchUp, 'tries' => ($before['tries'] ?? 0) + 1, 'tried_at' => time(), 'error' => null];
+            $mark = ['backup' => $name, 'door' => $door, 'safety' => $safety, 'reopen' => $before['reopen'] ?? $closed, 'catch_up' => $catchUp, 'strangers' => $strangers, 'tries' => ($before['tries'] ?? 0) + 1, 'tried_at' => time(), 'error' => null];
             self::mark($mark); // before the first table goes; when it can't be written, none does
             // The schema of the backup's own version: every migration it had, and none it didn't. Only this site's own
             // tables go (never migrate:fresh, which drops a shared database's other sites too).
@@ -341,6 +370,7 @@ final class Backups
             }
             throw $e;
         } finally {
+            $this->leave = [];
             $zip->close();
             $this->removeTree($work);
         }
@@ -355,6 +385,30 @@ final class Backups
         }
 
         return ['tables' => count((array) $manifest['tables']), 'rows' => $rows, 'files' => $files, 'safety' => $safety, 'key' => $key];
+    }
+
+    /**
+     * The backup's rows, out of the zip. A zip of a few kilobytes can say it holds more than the disk has room for: the size it
+     * says is compared with the room first, and never more than that is written.
+     */
+    private function unpack(ZipArchive $zip, string $work): bool
+    {
+        $says = $zip->statName('database.jsonl')['size'] ?? null;
+        if ($says === null) {
+            return false;
+        }
+        $room = self::$room ?? @disk_free_space($work);
+        if ($room !== false && $says > $room) {
+            throw new RuntimeException(__('forumwright::admin.restore_no_room', ['needs' => number_format($says / 1048576, 1), 'free' => number_format($room / 1048576, 1)]));
+        }
+        $in = $zip->getStream('database.jsonl');
+        $out = fopen($work.'/database.jsonl', 'wb');
+        try {
+            return $in !== false && $out !== false && stream_copy_to_stream($in, $out, $says + 1) === $says;
+        } finally {
+            $in === false || fclose($in);
+            $out === false || fclose($out);
+        }
     }
 
     /** What the settings say about a closed community, as it's written there. Null while it's open. */
@@ -401,12 +455,17 @@ final class Backups
                 $m = json_decode((string) $zip->getFromName('manifest.json'), true);
                 $zip->close(); // only what was opened: PHP throws otherwise
             }
-            $m = is_array($m) && ($m['app'] ?? '') === 'forumwright' ? $m : ['reason' => 'broken'];
-            if (! preg_match(self::NAME, basename($file))) {
-                $m['reason'] = 'renamed';
+            try { // what it says about itself has to be the kind of thing it is: a date that's none, or a list where a word belongs, is a file that can't be read
+                $m = is_array($m) && ($m['app'] ?? '') === 'forumwright' ? $m : ['reason' => 'broken'];
+                $one = ['name' => basename($file), 'size' => (int) filesize($file), 'created_at' => Carbon::parse((string) ($m['created_at'] ?? '@'.filemtime($file))),
+                    'reason' => (string) ($m['reason'] ?? 'manual'), 'version' => (string) ($m['version'] ?? '?'), 'files' => (int) ($m['files'] ?? 0)];
+            } catch (Throwable) {
+                $one = ['name' => basename($file), 'size' => (int) filesize($file), 'created_at' => Carbon::createFromTimestamp((int) filemtime($file)), 'reason' => 'broken', 'version' => '?', 'files' => 0];
             }
-            $out[] = ['name' => basename($file), 'size' => (int) filesize($file), 'created_at' => Carbon::parse((string) ($m['created_at'] ?? '@'.filemtime($file))),
-                'reason' => (string) ($m['reason'] ?? 'manual'), 'version' => (string) ($m['version'] ?? '?'), 'files' => (int) ($m['files'] ?? 0)];
+            if (! preg_match(self::NAME, basename($file))) {
+                $one['reason'] = 'renamed';
+            }
+            $out[] = $one;
         }
         usort($out, fn ($a, $b) => $b['created_at'] <=> $a['created_at']);
 
@@ -528,7 +587,7 @@ final class Backups
         $columns = [];
         $batch = [];
         // What the migrations seeded (roles, the default label…) goes: the backup's own rows replace it.
-        foreach (array_reverse($this->tables()) as $t) {
+        foreach (array_reverse($this->own()) as $t) {
             if ($t !== 'migrations' && ($only === null || in_array($t, $only, true))) {
                 $this->db->table($t)->delete();
             }
@@ -540,7 +599,7 @@ final class Backups
                     $total += $this->insert($table, $batch);
                     $batch = [];
                     $table = (string) $row['table'];
-                    if ($only !== null && ! in_array($table, $only, true)) {
+                    if (($only !== null && ! in_array($table, $only, true)) || in_array($table, $this->leave, true)) {
                         $table = null;
 
                         continue;
@@ -548,6 +607,11 @@ final class Backups
                     $columns = (array) $row['columns'];
                     // A column the backup has that this schema doesn't is left out (the rows still load).
                     $have = array_column($this->db->getSchemaBuilder()->getColumns($table), 'name');
+                    if ($have === []) { // no migration built it: another program's table that stood in a database without a prefix
+                        $table = null;
+
+                        continue;
+                    }
                     $columns = array_map(fn ($c) => in_array($c, $have, true) ? $c : null, $columns);
 
                     continue;
@@ -586,13 +650,14 @@ final class Backups
         $work = self::dir().'/.rows-'.Str::random(8);
         @mkdir($work, 0700, true);
         try {
-            if ($zip->open($this->path($name)) !== true || ! $zip->extractTo($work, 'database.jsonl')
+            if ($zip->open($this->path($name)) !== true || ! $this->unpack($zip, $work)
                 || hash_file('sha256', $work.'/database.jsonl') !== (json_decode((string) $zip->getFromName('manifest.json'), true)['sha256'] ?? '')) {
                 throw new RuntimeException('That backup is damaged, or there’s no room to unpack it.');
             }
             $door = $this->door();
             $sums = $this->sums($work.'/database.jsonl');
-            $changed = array_values(array_filter(array_keys($sums), fn (string $table) => ! in_array($table, self::LEAVE_TABLES, true) && $this->sum($table) !== $sums[$table]));
+            $leave = [...self::LEAVE_TABLES, ...$this->strangers()]; // another program's rows are its own, whatever they were then
+            $changed = array_values(array_filter(array_keys($sums), fn (string $table) => ! in_array($table, $leave, true) && $this->sum($table) !== $sums[$table]));
             if ($changed === [] || $this->repair($work.'/database.jsonl', $changed, $sums)) {
                 return;
             }
@@ -824,26 +889,68 @@ final class Backups
         return $ordered;
     }
 
-    /** @return array<string, list<string>> each of this site's tables => the ones its foreign keys point at */
-    private function parents(): array
+    /**
+     * A site without a table prefix takes every table in its database for its own. These aren't, as far as anybody can tell: no
+     * migration of Forumwright's or of an extension here makes them, so another program did. They're in every backup, and a
+     * restore stops at them. With a prefix there are none: the prefix says whose a table is.
+     *
+     * @return list<string>
+     */
+    public function strangers(): array
+    {
+        if ($this->db->getTablePrefix() !== '') {
+            return [];
+        }
+        $ours = ['migrations' => true];
+        foreach ($this->migrationFiles() as $file) {
+            preg_match_all('/(?:Schema::|->)(?:create|rename)\(\s*([\'"])(\w+)\1(?:\s*,\s*([\'"])(\w+)\3)?/', (string) file_get_contents($file), $m);
+            $ours += array_fill_keys(array_filter([...$m[2], ...$m[4]]), true);
+        }
+
+        // (SQLite changes a table by copying it: a copy that a cut-off restore left is ours.)
+        return array_values(array_filter($this->names(), fn (string $t) => ! isset($ours[$t]) && ! (str_starts_with($t, '__temp__') && isset($ours[substr($t, 8)]))));
+    }
+
+    /** @param list<string> $tables */
+    private static function named(array $tables): string
+    {
+        return implode(', ', array_slice($tables, 0, 4)).(count($tables) > 4 ? ' and '.(count($tables) - 4).' more' : '');
+    }
+
+    /** @return list<string> every table with this site's prefix, without it: with no prefix, every table in the database */
+    private function names(): array
     {
         $prefix = $this->db->getTablePrefix();
-        $schema = $this->db->getSchemaBuilder();
-        $driver = $this->db->getDriverName();
-        // Without a name these list every database the user can see, a neighbor's too.
-        $current = match ($driver) {
+        // Without a name this lists every database the user can see, a neighbor's too.
+        $current = match ($this->db->getDriverName()) {
             'pgsql' => (string) ($this->db->selectOne('select current_schema() as s')->s ?? 'public'),
             'mysql', 'mariadb' => $this->db->getDatabaseName(),
             default => null,
         };
         $names = [];
-        foreach ($schema->getTables($current) as $t) {
+        foreach ($this->db->getSchemaBuilder()->getTables($current) as $t) {
             if ($prefix !== '' && ! str_starts_with($t['name'], $prefix)) {
                 continue;
             }
             $names[] = substr($t['name'], strlen($prefix));
         }
         sort($names);
+
+        return $names;
+    }
+
+    /** @return list<string> tables() without the ones this restore leaves alone */
+    private function own(): array
+    {
+        return array_values(array_diff($this->tables(), $this->leave));
+    }
+
+    /** @return array<string, list<string>> each of this site's tables => the ones its foreign keys point at */
+    private function parents(): array
+    {
+        $prefix = $this->db->getTablePrefix();
+        $schema = $this->db->getSchemaBuilder();
+        $names = $this->names();
         $deps = [];
         foreach ($names as $n) {
             $deps[$n] = array_values(array_filter(array_map(fn ($fk) => substr((string) $fk['foreign_table'], strlen($prefix)), $schema->getForeignKeys($n)),
@@ -858,7 +965,7 @@ final class Backups
     {
         Schema::disableForeignKeyConstraints();
         try {
-            foreach (array_reverse($this->tables()) as $t) {
+            foreach (array_reverse($this->own()) as $t) {
                 Schema::dropIfExists($t);
             }
             // SQLite changes a table by copying it. A restore that was cut off in that moment leaves the copy.
@@ -879,7 +986,7 @@ final class Backups
             return;
         }
         $prefix = $this->db->getTablePrefix();
-        foreach ($this->tables() as $t) {
+        foreach ($this->own() as $t) {
             if (! in_array('id', array_column($this->db->getSchemaBuilder()->getColumns($t), 'name'), true)) {
                 continue;
             }
@@ -944,7 +1051,7 @@ final class Backups
             $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root.'/'.$top, \FilesystemIterator::SKIP_DOTS));
             foreach ($it as $f) {
                 $rel = substr((string) $f->getPathname(), strlen($root) + 1);
-                if (! $f->isFile() || $f->getFilename() === '.gitignore' || array_filter(self::SKIP_DIRS, fn ($d) => str_starts_with($rel, $d.'/')) !== []) {
+                if (! $f->isFile() || $f->getFilename() === '.gitignore' || $this->isDatabase($rel) || array_filter(self::SKIP_DIRS, fn ($d) => str_starts_with($rel, $d.'/')) !== []) {
                     continue;
                 }
                 $out[] = $rel;
@@ -952,6 +1059,28 @@ final class Backups
         }
 
         return $out;
+    }
+
+    /**
+     * The database's own file, where it is one (SQLite keeps it in storage/app/private), and what SQLite writes beside it. Its
+     * rows are in the backup as rows. A copy of the file would be put back over them after they were loaded, with the door and
+     * everything else as it stood in the copy.
+     */
+    private function isDatabase(string $rel): bool
+    {
+        $files = [storage_path('app/private/forumwright.sqlite')]; // where the setup puts it, whatever this site uses now
+        if ($this->db->getDriverName() === 'sqlite') {
+            $files[] = (string) $this->db->getDatabaseName();
+        }
+        $is = mb_strtolower(mb_strtoupper(storage_path('app/'.$rel)));
+        foreach ($files as $file) {
+            $file = mb_strtolower(mb_strtoupper($file));
+            if (in_array($is, [$file, $file.'-wal', $file.'-shm', $file.'-journal'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function restoreFiles(ZipArchive $zip): int
@@ -964,8 +1093,8 @@ final class Backups
                 continue;
             }
             $rel = substr($name, 6);
-            // Never outside storage/app, never into the folders backups skip.
-            if (! self::restorable($rel)) {
+            // Never outside storage/app, never into the folders backups skip, never over the database that was just filled.
+            if (! self::restorable($rel) || $this->isDatabase($rel)) {
                 continue;
             }
             $dest = $root.'/'.$rel;
@@ -986,15 +1115,21 @@ final class Backups
         return $n;
     }
 
-    /** The name as the disk will read it: "private/./updates" and "private//Updates" are the updates folder too. */
+    /**
+     * The name as the disk will read it: "private/./updates" and "private//Updates" are the updates folder too, and so is
+     * "private/updateſ" on a disk that takes "A" for "a". Under public/, which the web server hands out, nothing it would run
+     * or take orders from: an upload is never a program, whatever a file from somewhere else says.
+     */
     private static function restorable(string $rel): bool
     {
         if (str_contains($rel, '\\') || str_contains($rel, "\0") || array_intersect(explode('/', $rel), ['', '.', '..']) !== []) {
             return false;
         }
+        $name = mb_strtolower(mb_strtoupper($rel)); // up first: "ſ" and "ı" are small letters already, and "S" and "I" in capitals
 
         return preg_match('~^(private|public)/~', $rel) === 1
-            && array_filter(self::SKIP_DIRS, fn ($d) => str_starts_with(mb_strtolower($rel), $d.'/')) === [];
+            && array_filter(self::SKIP_DIRS, fn ($d) => str_starts_with($name, $d.'/')) === []
+            && (! str_starts_with($rel, 'public/') || preg_match('~/\.|\.(?:php\d*|phtml|pht|phar)(?:\.|$)~', $name) !== 1);
     }
 
     /** Where the extension list of the last restored backup waits, when this copy hasn't got those extensions. */

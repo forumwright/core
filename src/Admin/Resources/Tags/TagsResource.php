@@ -85,6 +85,7 @@ final class TagsResource extends Resource
                     ->options(fn (?Tag $record) => self::places($record))
                     ->helperText('A tag inside another follows its permissions unless you change them here.'),
                 TextInput::make('description')->maxLength(255)->columnSpanFull()->helperText('Shown at the top of the tag’s page and to search engines.'),
+                Toggle::make('waits_for_answer')->label(__('forumwright::access.tag_waits'))->columnSpanFull()->helperText(__('forumwright::access.tag_waits_help')),
             ]),
             Toggle::make('own_permissions')->label('Its own permissions')
                 ->helperText('Off: it uses the same permissions as the tag it’s inside.')

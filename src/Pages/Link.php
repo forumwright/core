@@ -42,6 +42,10 @@ final class Link
             return route(self::PLACES[$value]);
         }
         if (str_starts_with($value, 'page:')) {
+            $own = app(OwnAddress::class)->of((int) substr($value, 5));
+            if ($own !== null) {
+                return $own.($own === OwnAddress::origin($own) ? '/' : '');
+            }
             $slug = array_search((int) substr($value, 5), (array) (app(Settings::class)->get(Pages::INDEX, [])['map'] ?? []), true);
 
             return $slug === false ? route('forumwright.home') : url('/'.$slug);

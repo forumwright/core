@@ -472,18 +472,22 @@ final class ExtensionManager
                     $autoload[rtrim($prefix, '\\').'\\'] = $dir.'/'.trim($sub, '/');
                 }
             }
-            $found[$json['id']] = [
-                'id' => $json['id'],
-                'name' => (string) ($json['name'] ?? $json['id']),
-                'version' => (string) ($json['version'] ?? '0.0.0'),
-                'path' => $dir,
-                'requires' => (string) ($json['requires']['forumwright'] ?? ''),
-                'source' => 'folder',
-                'extendFile' => $dir.'/'.(string) ($json['extend'] ?? 'extend.php'),
-                'autoload' => $autoload,
-                'description' => (string) ($json['description'] ?? ''),
-                ...Extension::face($json),
-            ];
+            try {
+                $found[$json['id']] = [
+                    'id' => $json['id'],
+                    'name' => (string) ($json['name'] ?? $json['id']),
+                    'version' => (string) ($json['version'] ?? '0.0.0'),
+                    'path' => $dir,
+                    'requires' => (string) ($json['requires']['forumwright'] ?? ''),
+                    'source' => 'folder',
+                    'extendFile' => $dir.'/'.(string) ($json['extend'] ?? 'extend.php'),
+                    'autoload' => $autoload,
+                    'description' => (string) ($json['description'] ?? ''),
+                    ...Extension::face($json),
+                ];
+            } catch (Throwable $e) { // a list where a word belongs: this runs before anything is isolated, so it would stop every page
+                $this->log->warning("Ignoring {$manifest}: one of its lines isn’t the kind of thing it has to be (".$e->getMessage().').');
+            }
         }
 
         return $found;
@@ -504,21 +508,26 @@ final class ExtensionManager
             if (! is_array($extra) || ! is_string($pkg['name'] ?? null)) {
                 continue;
             }
-            $id = (string) ($extra['id'] ?? str_replace('/', '-', $pkg['name']));
-            $dir = realpath($vendorDir.'/composer/'.($pkg['install-path'] ?? '../'.$pkg['name'])) ?: $vendorDir.'/'.$pkg['name'];
-            $found[$id] = [
-                'id' => $id,
-                'name' => (string) ($extra['name'] ?? $pkg['name']),
-                'version' => (string) ($pkg['version'] ?? '0.0.0'),
-                'path' => $dir,
-                // What it needs stands where every package says it. A line of its own under extra goes first.
-                'requires' => (string) ($extra['requires'] ?? $pkg['require']['forumwright/core'] ?? ''),
-                'source' => 'composer',
-                'extendFile' => $dir.'/'.(string) ($extra['extend'] ?? 'extend.php'),
-                'autoload' => [], // Composer autoloads its own packages
-                'description' => (string) ($pkg['description'] ?? ''),
-                ...Extension::face($extra, $pkg['name']),
-            ];
+            try {
+                $id = (string) ($extra['id'] ?? str_replace('/', '-', $pkg['name']));
+                $dir = realpath($vendorDir.'/composer/'.($pkg['install-path'] ?? '../'.$pkg['name'])) ?: $vendorDir.'/'.$pkg['name'];
+                $one = [
+                    'id' => $id,
+                    'name' => (string) ($extra['name'] ?? $pkg['name']),
+                    'version' => (string) ($pkg['version'] ?? '0.0.0'),
+                    'path' => $dir,
+                    // What it needs stands where every package says it. A line of its own under extra goes first.
+                    'requires' => (string) ($extra['requires'] ?? $pkg['require']['forumwright/core'] ?? ''),
+                    'source' => 'composer',
+                    'extendFile' => $dir.'/'.(string) ($extra['extend'] ?? 'extend.php'),
+                    'autoload' => [], // Composer autoloads its own packages
+                    'description' => (string) ($pkg['description'] ?? ''),
+                    ...Extension::face($extra, $pkg['name']),
+                ];
+                $found[$id] = $one;
+            } catch (Throwable $e) { // as for a folder: left out, and the site goes on
+                $this->log->warning("Ignoring the package {$pkg['name']}: one of the lines about it in composer.json isn’t the kind of thing it has to be (".$e->getMessage().').');
+            }
         }
 
         return $found;

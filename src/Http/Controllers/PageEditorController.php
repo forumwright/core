@@ -2,6 +2,8 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Forum\TagAccess;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Models\Course;
 use Forumwright\Models\Group;
 use Forumwright\Models\Page;
@@ -51,7 +53,7 @@ final class PageEditorController extends Controller
             $starter = Field::cleanAll($block->fields(), $block->starter());
             $kinds[$type] = [
                 'name' => $block->name(), 'icon' => $this->icon($block), 'shelf' => $shelf = $this->registry->shelf($block), 'layouts' => array_map(fn ($k, $n): array => [(string) $k, $n], array_keys($layouts), $layouts),
-                'tone' => $block->hasTone(), 'live' => $block->keeps($starter) !== null && $shelf === Block::LIVE, 'fields' => array_map(fn (Field $f): array => $f->toArray(), $block->fields()),
+                'tone' => $block->hasTone(), 'live' => ($block->keeps($starter) !== null || $block->perVisitor($starter)) && $shelf === Block::LIVE, 'fields' => array_map(fn (Field $f): array => $f->toArray(), $block->fields()),
                 'starter' => (object) $starter, 'design' => (object) ($block->dressed() ?? []), 'locked' => ! $this->pages->mayChange($block, $me), 'pro' => $block->feature() !== null, 'opens' => $block->opens(),
             ];
         }
@@ -198,8 +200,8 @@ final class PageEditorController extends Controller
         $q = trim((string) $request->query('q'));
         $ids = array_filter(array_map('intval', explode(',', (string) $request->query('ids'))));
         [$query, $name] = match ($of) {
-            'tag' => [Tag::query(), 'name'],
-            'group' => [Group::query()->whereNull('course_id'), 'name'], // the directory names every group, private ones too
+            'tag' => [Tag::query()->whereIn('id', app(TagAccess::class)->visible($this->me($request))->keys()->all()), 'name'], // a tag that's closed to whoever builds the page has no name here either
+            'group' => [app(GroupAccess::class)->readable($this->me($request), Group::query()->whereNull('course_id')), 'name'], // as the directory: private ones too, and none that isn't there for whoever builds the page
             'course' => [Course::query()->whereNotNull('published_at'), 'title'],
             default => [User::query()->active()->people()->fromHere()->arrived(), 'display_name'],
         };

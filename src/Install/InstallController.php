@@ -38,7 +38,7 @@ final class InstallController
 
         return view('forumwright::install.wizard', [
             'step' => $step, 'requirements' => $req, 'preset' => $preset !== null && $problem === null, 'problem' => $problem, 'ready' => ! collect($req)->contains('ok', false),
-            'db' => (array) $request->session()->get('install.db', ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => 3306, 'database' => '', 'username' => '', 'prefix' => '']),
+            'db' => (array) $request->session()->get('install.db', ['driver' => 'mysql', 'host' => '127.0.0.1', 'port' => 3306, 'database' => '', 'username' => '', 'prefix' => 'fw_']), // a prefix says whose a table is, when another program comes into the database later
             'drivers' => array_filter(Installer::DRIVERS, fn ($d) => extension_loaded($d[1])),
             'site' => $site, 'mail' => (array) $request->session()->get('install.mail', []), 'steps' => (array) $request->session()->get('install.mail_steps', []), 'mailWorks' => (bool) $request->session()->get('install.mail_works', false),
             'services' => MailSetup::SERVICES, 'regions' => MailSetup::SES_REGIONS,

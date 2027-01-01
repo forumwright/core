@@ -2,6 +2,7 @@
 
 namespace Forumwright\Update;
 
+use Forumwright\Support\Pro;
 use Forumwright\Support\Release;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -37,6 +38,39 @@ final class Updates
         return is_dir(base_path('.git')) || ! is_file(base_path('VERSION')) ? 'source' : 'zip';
     }
 
+    /** Whether Admin → Updates does it with one click: a zip install, and our Docker image when it runs the code in its storage volume. */
+    public static function oneClick(): bool
+    {
+        return match (self::kind()) {
+            'zip' => true,
+            'docker' => ($code = realpath(storage_path('code'))) !== false && $code === realpath(base_path()),
+            default => false,
+        };
+    }
+
+    /**
+     * One click renews Forumwright, never what comes with the Docker image: PHP, the web server and the start script. Whether it's
+     * time for a new image: this version was made for another start script or web server setup, or the image is older than 60 days
+     * and there's a newer one.
+     */
+    public static function wantsNewImage(string $root = ''): bool
+    {
+        $image = trim((string) @file_get_contents($root.'/usr/src/forumwright/VERSION'));
+        if ($image === '' || self::kind() !== 'docker' || ! self::oneClick()) {
+            return false;
+        }
+        if (version_compare(self::current(), $image, '>')) {
+            foreach (['entrypoint.sh' => '/usr/local/bin/forumwright', 'code.php' => '/usr/local/lib/forumwright/code.php', 'nginx.conf' => '/etc/nginx/nginx.conf'] as $ours => $there) {
+                if (is_file($file = base_path('deploy/selfhost/'.$ours)) && @file_get_contents($root.$there) !== file_get_contents($file)) {
+                    return true;
+                }
+            }
+        }
+        $newest = self::available()['version'] ?? self::current();
+
+        return version_compare($newest, $image, '>') && now()->getTimestamp() - (int) filemtime($root.'/usr/src/forumwright/VERSION') > 60 * 86400;
+    }
+
     /** @return string|null path, zip or git; null when that can't be read */
     public static function coreFrom(?string $file = null): ?string
     {
@@ -69,7 +103,7 @@ final class Updates
     /**
      * The newest release, verified. Cached: pages only ever read the cache, the check runs daily and on demand.
      *
-     * @return array{version: string, published_at: string, min_php: string, security: bool, notes: string, zip: array{url: string, sha256: string, size: int}}|null
+     * @return array{version: string, published_at: string, min_php: string, security: bool, notes: string, zip: array{url: string, sha256: string, size: int}, keys: array<string, int>}|null
      */
     public static function latest(bool $fresh = false): ?array
     {
@@ -80,19 +114,36 @@ final class Updates
         }
         try {
             $body = Http::timeout(10)->acceptJson()->get((string) config('forumwright.update_url'))->throw()->json();
-            $release = self::verify(is_array($body) ? $body : []);
+
+            return self::take(is_array($body) ? $body : []);
         } catch (Throwable $e) {
             report($e);
-            $release = null;
+            Cache::put(self::CACHE, ['none' => true], now()->addDay());
+
+            return null;
         }
+    }
+
+    /**
+     * What the look brought: kept for a day when it's ours, and a license key it names ends on the day it says.
+     *
+     * @param  array<string, mixed>  $file
+     * @return array{version: string, published_at: string, min_php: string, security: bool, notes: string, zip: array{url: string, sha256: string, size: int}, keys: array<string, int>}|null
+     */
+    public static function take(array $file, ?string $publicKey = null): ?array
+    {
+        $release = self::verify($file, $publicKey);
         Cache::put(self::CACHE, $release ?? ['none' => true], now()->addDay());
+        if ($release !== null) {
+            app(Pro::class)->hear($release['keys']);
+        }
 
         return $release;
     }
 
     /**
      * @param  array<string, mixed>  $file
-     * @return array{version: string, published_at: string, min_php: string, security: bool, notes: string, zip: array{url: string, sha256: string, size: int}}|null
+     * @return array{version: string, published_at: string, min_php: string, security: bool, notes: string, zip: array{url: string, sha256: string, size: int}, keys: array<string, int>}|null
      */
     public static function verify(array $file, ?string $publicKey = null): ?array
     {
@@ -111,13 +162,15 @@ final class Updates
 
         return ['version' => $r['version'], 'published_at' => (string) ($r['published_at'] ?? ''), 'min_php' => (string) ($r['min_php'] ?? '8.3.0'),
             'security' => (bool) ($r['security'] ?? false), 'notes' => (string) ($r['notes'] ?? ''),
-            'zip' => ['url' => (string) $r['zip']['url'], 'sha256' => (string) $r['zip']['sha256'], 'size' => (int) ($r['zip']['size'] ?? 0)]];
+            'zip' => ['url' => (string) $r['zip']['url'], 'sha256' => (string) $r['zip']['sha256'], 'size' => (int) ($r['zip']['size'] ?? 0)],
+            // License keys that end before the day they carry: a fingerprint and a moment, nothing about who or where.
+            'keys' => array_filter((array) ($r['keys'] ?? []), fn (mixed $at, int|string $key): bool => is_int($at) && preg_match('/^[0-9a-f]{64}$/', (string) $key) === 1, ARRAY_FILTER_USE_BOTH)];
     }
 
     /**
      * A release newer than this copy, from the cache.
      *
-     * @return array{version: string, published_at: string, min_php: string, security: bool, notes: string, zip: array{url: string, sha256: string, size: int}}|null
+     * @return array{version: string, published_at: string, min_php: string, security: bool, notes: string, zip: array{url: string, sha256: string, size: int}, keys: array<string, int>}|null
      */
     public static function available(): ?array
     {

@@ -28,7 +28,7 @@ final class MenuPictureController
         }
 
         return response()->view('forumwright::admin.menu-picture', [
-            'which' => $which, 'tried' => ['items' => $items], 'viewer' => $which === 'footer' ? $who->as : auth()->user(), 'siteName' => (string) $settings->get('site.name', config('app.name')), 'unread' => 0, 'bell' => 0,
+            'which' => $which, 'tried' => ['items' => $items, 'beside' => $menu['beside'] ?? []], 'viewer' => $which === 'footer' ? $who->as : auth()->user(), 'siteName' => (string) $settings->get('site.name', config('app.name')), 'unread' => 0, 'bell' => 0,
             'dark' => $request->string('dark')->toString(),
         ])->header('Cache-Control', 'no-store')->header('X-Robots-Tag', 'noindex');
     }

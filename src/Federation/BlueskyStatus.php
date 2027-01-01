@@ -6,6 +6,7 @@ use Forumwright\Links\SafeFetcher;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -170,11 +171,14 @@ final class BlueskyStatus
         return ['sent' => (int) ($r->sent ?? 0), 'reached' => (int) ($r->reached ?? 0), 'seen' => (int) ($r->seen ?? 0)];
     }
 
-    /** @return Collection<int, array{title: string, url: string, sent: Carbon, why: string}> the latest posts sent that aren't on Bluesky, and what we know of why */
-    public function missing(int $limit = 5): Collection
+    /**
+     * @param  Builder<Post>|null  $mine  what whoever looks may read, when it's for their page
+     * @return Collection<int, array{title: string, url: string, sent: Carbon, why: string}> the latest posts sent that aren't on Bluesky, and what we know of why
+     */
+    public function missing(int $limit = 5, ?Builder $mine = null): Collection
     {
         $rows = DB::table('fed_bluesky_posts')->whereNull('seen_at')->orderByDesc('id')->limit($limit)->get();
-        $posts = Post::query()->with(['author:id,handle,display_name', 'group'])->whereIn('id', $rows->pluck('post_id')->all())->get()->keyBy('id');
+        $posts = ($mine === null ? Post::query() : clone $mine)->with(['author:id,handle,display_name', 'group'])->whereIn('posts.id', $rows->pluck('post_id')->all())->get()->keyBy('id');
         $there = DB::table('fed_bluesky_accounts')->whereIn('owner_id', $posts->pluck('user_id')->filter()->all())->whereNotNull('confirmed_at')->pluck('owner_id')->flip();
 
         return $rows->filter(fn (object $r) => $posts->has($r->post_id))->map(function (object $r) use ($posts, $there) {

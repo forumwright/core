@@ -2,6 +2,7 @@
 
 namespace Forumwright\Livewire\Groups;
 
+use Forumwright\Access\NotYet;
 use Forumwright\Groups\Groups;
 use Forumwright\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -32,7 +33,7 @@ final class CreateGroup extends Component
 
     public function mount(): void
     {
-        abort_unless($this->me()->can('group.create'), 403, __('forumwright::groups.cannot_create'));
+        abort_unless($this->me()->can('group.create'), 403, app(NotYet::class)->say($this->me(), 'group.create'));
     }
 
     public function create(Groups $groups): mixed

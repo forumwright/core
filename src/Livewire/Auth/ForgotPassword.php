@@ -21,8 +21,7 @@ final class ForgotPassword extends Component
     {
         $this->validate(['email' => 'required|string|email|max:255'], ['required' => __('forumwright::auth.fill_in'), 'email.email' => __('forumwright::auth.email_wrong')]);
         $key = 'forgot:'.request()->ip();
-        if (! RateLimiter::tooManyAttempts($key, 5)) {
-            RateLimiter::hit($key, 3600);
+        if (RateLimiter::hit($key, 3600) <= 5) { // counted first: many at the same moment are five, too
             Password::sendResetLink(['email' => strtolower(trim($this->email))]);
         }
         // Same answer whether or not the address has an account.

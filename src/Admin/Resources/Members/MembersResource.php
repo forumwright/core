@@ -24,6 +24,7 @@ use Forumwright\Access\Approvals;
 use Forumwright\Access\AuditLog;
 use Forumwright\Access\RoleEditor;
 use Forumwright\Access\TrustLevels;
+use Forumwright\Access\WayIn;
 use Forumwright\Admin\Resources\Members\Pages\ManageMembers;
 use Forumwright\Federation\Fed;
 use Forumwright\Federation\SentNotes;
@@ -36,8 +37,10 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
+
+use function Filament\Support\apply_search_constraint;
+use function Filament\Support\generate_search_pattern;
 
 /** Members: find anyone, act on one or many. Every action checks rank: nobody acts on someone at or above them. */
 final class MembersResource extends Resource
@@ -89,9 +92,11 @@ final class MembersResource extends Resource
             ->modifyQueryUsing(fn (Builder $query) => $query->whereNull('anonymized_at')->with('assignedRoles'))
             ->defaultSort('id', 'desc')
             ->columns([
-                TextColumn::make('display_name')->label('Member')->searchable(['display_name', 'handle', 'email'])->weight('semibold')
+                TextColumn::make('display_name')->label('Member')->searchable(['display_name', 'handle'])->weight('semibold')
                     ->description(fn (User $u) => '@'.$u->handle),
-                TextColumn::make('email')->label('Email')->copyable()->toggleable(isToggledHiddenByDefault: true),
+                // Name and handle find everybody. An email address finds only somebody whose address is shown, or typing one would tell whether it's theirs.
+                TextColumn::make('email')->label('Email')->state(fn (User $u): ?string => self::maySeeRecord($u) ? $u->email : null)->placeholder('—')->copyable()->toggleable(isToggledHiddenByDefault: true)
+                    ->searchable(query: fn (Builder $query, string $search) => apply_search_constraint(self::seen($query), 'email', generate_search_pattern($search, true, true, $query->getConnection()), isSearchForcedCaseInsensitive: null)),
                 ViewColumn::make('role_chips')->label('Roles')->view('forumwright::admin.columns.roles'),
                 TextColumn::make('trust_level')->label('Trust')->sortable()->badge()->color('gray')
                     ->formatStateUsing(fn (int $state, User $u) => 'T'.$state.($u->trust_locked ? ' · locked' : '')),
@@ -167,7 +172,7 @@ final class MembersResource extends Resource
                             Select::make('level')->label('Trust level')->required()->options(['0' => '0 · New', '1' => '1 · Member', '2' => '2 · Regular', '3' => '3', '4' => '4']),
                             Toggle::make('lock')->label('Lock it (no automatic changes)'),
                         ])
-                        ->action(fn (User $u, array $data) => app(TrustLevels::class)->set(self::me(), $u, (int) $data['level'], (bool) $data['lock'])),
+                        ->action(fn (User $u, array $data) => self::guarded(fn () => app(TrustLevels::class)->set(self::me(), $u, (int) $data['level'], (bool) $data['lock']))),
                     Action::make('suspend')->icon(Heroicon::OutlinedNoSymbol)->color('danger')
                         ->visible(fn (User $u) => $u->suspended_at === null && self::mayActOn($u))
                         ->modalDescription(fn (User $u) => ($n = app(SentNotes::class)->count($u)) > 0 ? trans_choice('forumwright::members.fed_takeback_suspend', $n, ['count' => number_format($n)]) : null)
@@ -254,6 +259,46 @@ final class MembersResource extends Resource
         return $access->can(self::me(), 'moderate.members') && $access->outranks(self::me(), $member);
     }
 
+    /** Email address, sign-ins, IP addresses, notes and reports: of members below one's own rank, and one's own. An owner reads everybody's. */
+    public static function maySeeRecord(User $member): bool
+    {
+        return self::me()->is($member) || self::owner() || app(AccessResolver::class)->outranks(self::me(), $member);
+    }
+
+    /**
+     * The same as maySeeRecord(), asked of the database: only members whose record whoever asks may see.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    public static function seen(Builder $query): Builder
+    {
+        if (self::owner()) {
+            return $query;
+        }
+        $access = app(AccessResolver::class);
+        $rank = $access->rank(self::me());
+        $atOrAbove = $access->roles()->filter(fn (Role $r) => $r->position <= $rank); // somebody with one of these isn't below
+
+        return $query->where(fn (Builder $q) => $q->where('users.id', self::me()->id)->orWhere(function (Builder $q) use ($atOrAbove) {
+            $q->whereNotExists(fn ($s) => $s->from('role_user')->whereColumn('role_user.user_id', 'users.id')
+                ->whereIn('role_user.role_id', $atOrAbove->filter(fn (Role $r) => $r->auto === null)->pluck('id')->all())
+                ->where(fn ($l) => $l->whereNull('role_user.expires_at')->orWhere('role_user.expires_at', '>', now())));
+            foreach ($atOrAbove as $r) {
+                if ($r->auto === Role::AUTO_TRUST) {
+                    $q->whereNot(fn (Builder $t) => $t->where('users.trust_level', '>=', (int) $r->trust_min)->when($r->trust_max !== null, fn (Builder $t) => $t->where('users.trust_level', '<=', $r->trust_max)));
+                } elseif ($r->auto === Role::AUTO_PENDING) {
+                    $q->whereNull('users.awaiting_approval_at');
+                }
+            }
+        }));
+    }
+
+    private static function owner(): bool
+    {
+        return app(AccessResolver::class)->rolesFor(self::me())->contains(fn (Role $r) => $r->grants_all);
+    }
+
     /** @return Collection<int, Role> roles the signed-in admin may give (to this member, if given) */
     public static function grantableRoles(?User $member): Collection
     {
@@ -293,7 +338,7 @@ final class MembersResource extends Resource
             return;
         }
         app(Payers::class)->suspending($endPayments, fn () => $u->forceFill(['suspended_at' => now(), 'suspended_reason' => $reason])->save());
-        DB::table('sessions')->where('user_id', $u->id)->delete();
+        app(WayIn::class)->signOutEverywhere($u);
         app(AuditLog::class)->record(self::me(), 'member.suspend', 'user', $u->id, ['reason' => $reason]);
         if ($endPayments) {
             app(Payers::class)->end(self::me(), $u);

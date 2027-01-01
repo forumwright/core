@@ -48,6 +48,9 @@ final class BackupsAdmin extends Page
 
     public int $keep = 7;
 
+    /** The owner's word that the tables Forumwright didn't make are its own: only then a restore goes on. */
+    public bool $oursToo = false;
+
     public static function canAccess(): bool
     {
         $me = auth()->user();
@@ -88,7 +91,7 @@ final class BackupsAdmin extends Page
     {
         TimeLimit::raise(0);
         try {
-            $r = $backups->restore($name);
+            $r = $backups->restore($name, strangers: $this->oursToo ? Backups::OURS : Backups::STOP);
             Notification::make()->title('Restored.')->body($r['rows'].' '.Str::plural('row', $r['rows'])." and {$r['files']} ".Str::plural('file', $r['files'])." are back. What was here before is saved as {$r['safety']}.")->success()->persistent()->send();
         } catch (Throwable $e) {
             report($e);
@@ -130,6 +133,7 @@ final class BackupsAdmin extends Page
             'hero' => $this->hero($usable),
             'backups' => array_map(fn ($b) => $b + ['download' => URL::temporarySignedRoute('forumwright.backups.download', now()->addMinutes(10), ['name' => $b['name']])], $list),
             'path' => Backups::dir(),
+            'strangers' => app(Backups::class)->strangers(),
             'restored' => $restored,
             'keyMissing' => $keyMissing,
             'pro' => app(Pro::class)->active(),

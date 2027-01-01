@@ -172,9 +172,9 @@
                         <li wire:key="m-{{ $m->id }}" class="w-full max-w-xl self-center">@include($drawn, ['m' => $m, 'me' => $me, 'can' => $state === 'active'])</li>
                         @continue
                     @endif
-                    <li wire:key="m-{{ $m->id }}" x-data="{ open: false }" class="group flex max-w-[85%] flex-col sm:max-w-[70%] {{ $mine ? 'items-end self-end' : 'items-start self-start' }}">
+                    <li wire:key="m-{{ $m->id }}" x-data="{ tools: false }" x-on:click.outside="tools = false" x-on:keydown.escape="if (tools) { $event.stopPropagation(); tools = false; $refs.more.focus() }" class="group flex max-w-[85%] flex-col sm:max-w-[70%] {{ $mine ? 'items-end self-end' : 'items-start self-start' }}">
                         @if ($showName)<span class="mx-3 mb-0.5 text-xs font-bold text-fw-accent">{{ $m->author?->display_name ?? __('forumwright::members.deleted_member') }}</span>@endif
-                        <div x-on:click="if (! $event.target.closest('a')) open = ! open" class="rounded-[18px] px-3.5 py-2.5 leading-relaxed {{ $m->deleted_at ? 'border border-dashed border-fw-line italic text-fw-muted' : ($mine ? 'rounded-ee-md bg-fw-accent text-fw-on-accent' : 'rounded-es-md bg-fw-bg text-fw-text') }}">
+                        <div x-on:click="if (matchMedia('(hover: none)').matches && ! $event.target.closest('a')) tools = ! tools" class="relative rounded-[18px] px-3.5 py-2.5 leading-relaxed outline-offset-2 outline-fw-accent has-[[data-fw-more]:focus-visible]:outline-2 {{ $m->deleted_at ? 'border border-dashed border-fw-line italic text-fw-muted' : ($mine ? 'rounded-ee-md bg-fw-accent text-fw-on-accent' : 'rounded-es-md bg-fw-bg text-fw-text') }}">
                             @if ($m->deleted_at)
                                 {{ __('forumwright::messages.deleted') }}
                             @else
@@ -191,26 +191,26 @@
                                 @endif
                                 @if ($m->body !== '')<span class="whitespace-pre-line break-words [&_a]:underline {{ $mine ? '[&_a]:text-fw-on-accent' : '' }}">{{ \Forumwright\Messaging\MessageFormatter::toHtml($m->body) }}</span>@endif
                             @endif
-                        </div>
-                        @if ($state === 'active' && ($rowCard = app(\Forumwright\Embeds\Embeds::class)->message($m))->toHtml() !== '')<div class="fw-msg-card">{{ $rowCard }}</div>@endif
-                        <div class="mx-2 mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fw-muted">
-                            @foreach ($counts as $emoji => $n)
-                                <button type="button" wire:click="react({{ $m->id }}, @js($emoji))" @disabled($state !== 'active') class="rounded-full border px-2 py-0.5 text-fw-text {{ in_array($emoji, $minePicked, true) ? 'border-fw-accent bg-fw-accent-soft' : 'border-fw-line bg-fw-surface' }}" aria-label="{{ __('forumwright::messages.reaction', ['emoji' => $emoji, 'count' => $n]) }}">{{ $emoji }} {{ $n }}</button>
-                            @endforeach
-                            <span>{{ $at?->isoFormat('LT') }}</span>
                             @if ($state === 'active' && ! $m->deleted_at)
-                                <span x-bind:class="open ? 'flex' : 'hidden sm:group-hover:flex sm:group-focus-within:flex'" class="flex-wrap items-center gap-0.5">
+                                <x-forumwright::message-bar :$mine>
                                     @foreach ($reactions as $emoji)
-                                        <button type="button" wire:click="react({{ $m->id }}, @js($emoji))" class="grid size-7 place-items-center rounded-full hover:bg-fw-bg" aria-label="{{ __('forumwright::messages.react_with', ['emoji' => $emoji]) }}">{{ $emoji }}</button>
+                                        <button type="button" wire:click="react({{ $m->id }}, @js($emoji))" class="grid size-10 place-items-center rounded-full text-lg hover:bg-fw-bg sm:size-7 sm:text-xs {{ $emoji === '♥' ? 'text-rose-600 dark:text-rose-400' : '' }}" aria-label="{{ __('forumwright::messages.react_with', ['emoji' => $emoji]) }}">{{ $emoji }}</button>
                                     @endforeach
-                                    <button type="button" wire:click="replyToMessage({{ $m->id }})" class="rounded-full px-2 py-1 font-semibold hover:bg-fw-bg hover:text-fw-text">{{ __('forumwright::messages.reply') }}</button>
+                                    @if ($canSend)<button type="button" wire:click="replyToMessage({{ $m->id }})" class="rounded-full px-2 py-1 font-semibold hover:bg-fw-bg hover:text-fw-text">{{ __('forumwright::messages.reply') }}</button>@endif
                                     @if ($mine)
                                         <button type="button" wire:click="deleteMessage({{ $m->id }})" data-fw-confirm-danger data-fw-confirm="{{ __('forumwright::messages.delete_confirm') }}" data-fw-confirm-ok="{{ __('forumwright::ui.do_delete') }}" class="rounded-full px-2 py-1 font-semibold hover:bg-fw-bg hover:text-fw-text">{{ __('forumwright::messages.delete') }}</button>
                                     @else
                                         <button type="button" wire:click="startReport({{ $m->id }})" class="rounded-full px-2 py-1 font-semibold hover:bg-fw-bg hover:text-fw-danger">{{ __('forumwright::messages.report') }}</button>
                                     @endif
-                                </span>
+                                </x-forumwright::message-bar>
                             @endif
+                        </div>
+                        @if ($state === 'active' && ($rowCard = app(\Forumwright\Embeds\Embeds::class)->message($m))->toHtml() !== '')<div class="fw-msg-card">{{ $rowCard }}</div>@endif
+                        <div class="mx-2 mt-1 flex flex-wrap items-center gap-1.5 text-xs text-fw-muted">
+                            @foreach ($counts as $emoji => $n)
+                                <button type="button" wire:click="react({{ $m->id }}, @js($emoji))" @disabled($state !== 'active') class="rounded-full border px-2 py-0.5 text-fw-text {{ in_array($emoji, $minePicked, true) ? 'border-fw-accent bg-fw-accent-soft' : 'border-fw-line bg-fw-surface' }}" aria-label="{{ __('forumwright::messages.reaction', ['emoji' => $emoji, 'count' => $n]) }}"><span class="{{ $emoji === '♥' ? 'text-rose-600 dark:text-rose-400' : '' }}">{{ $emoji }}</span> {{ $n }}</button>
+                            @endforeach
+                            <span>{{ $at?->isoFormat('LT') }}</span>
                         </div>
                         @if ($reporting === $m->id)
                             <form wire:submit="sendReport" class="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-fw-line bg-fw-surface p-2 text-sm">
@@ -243,7 +243,7 @@
         @if ($composing || ($current && $state === 'active'))
             <form wire:submit="send" class="border-t border-fw-line p-3">
                 @if (! $canSend)
-                    <p class="fw-status">{{ __('forumwright::messages.not_allowed') }}</p>
+                    <p class="fw-status">{{ $whyNot }}</p>
                 @else
                     @if ($replying)
                         <div class="mb-2 flex items-start gap-2 rounded-xl bg-fw-bg px-3 py-2 text-sm">

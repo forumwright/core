@@ -2,7 +2,7 @@
 @php $theme = app(\Forumwright\Settings\Theme::class); @endphp
 <header class="fw-header border-b border-fw-line bg-fw-surface">
     <div class="mx-auto flex min-h-16 max-w-[75rem] items-center gap-2 px-3 py-3 sm:px-6">
-        <a href="{{ route('forumwright.home') }}" class="flex min-w-0 items-center text-fw-text no-underline">
+        <a href="{{ isset($abroad) ? $abroad.'/' : route('forumwright.home') }}" class="flex min-w-0 items-center text-fw-text no-underline">
             @if ($theme->hasOwnLogo())
                 <img src="{{ $theme->logo() }}" alt="{{ $siteName }}" class="fw-logo-light h-7 w-auto max-w-full object-contain dark:hidden"><img src="{{ $theme->logo(true) }}" alt="{{ $siteName }}" class="fw-logo-dark hidden h-7 w-auto max-w-full object-contain dark:block">
             @else

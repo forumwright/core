@@ -48,9 +48,14 @@ final class ProfileActions extends Component
         if ($me->id === $this->userId || RateLimiter::tooManyAttempts('report-profile:'.$me->id, 10)) {
             return;
         }
+        if (! $me->hasVerifiedEmail()) { // as for everything else that reaches the team's queue
+            $this->addError('reason', __('forumwright::members.report_confirm_first'));
+
+            return;
+        }
         RateLimiter::hit('report-profile:'.$me->id, 3600);
-        Report::query()->firstOrCreate(
-            ['reporter_id' => $me->id, 'subject_type' => 'user', 'subject_id' => $this->userId],
+        Report::query()->firstOrCreate( // an open one isn't doubled; one that was closed doesn't stop a new one
+            ['reporter_id' => $me->id, 'subject_type' => 'user', 'subject_id' => $this->userId, 'status' => 'open'],
             ['subject_user_id' => $this->userId, 'reason' => in_array($this->reason, Report::REASONS, true) ? $this->reason : 'other'],
         );
         $this->reporting = false;

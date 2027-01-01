@@ -76,6 +76,7 @@ final class InviteController extends Controller
     {
         $me = $request->user();
         abort_unless($me instanceof User, 403);
+        abort_unless($this->groups->mayRead($me, $group), 404); // not there for them: its name isn't either
         $answer = $request->validate(['answer' => ['required', 'in:yes,no,never,report']])['answer'];
         if ($answer !== 'yes') {
             if ($answer !== 'report' || ! $this->invites->report($me, $group)) {

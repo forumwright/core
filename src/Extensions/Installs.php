@@ -493,7 +493,7 @@ final class Installs
     {
         $this->allRunning($job);
         $pending = $this->pending($job);
-        $erase = is_string($job['erase'] ?? null) ? ($this->data()[$job['erase']] ?? ($this->told($job['erase'])->exists() ? ['tables' => [], 'columns' => [], 'migrations' => []] : null)) : null;
+        $erase = is_string($job['erase'] ?? null) ? ($this->data()[$job['erase']] ?? ($this->told($job['erase'])->exists() || $this->settingsOf($job['erase']) !== [] ? ['tables' => [], 'columns' => [], 'migrations' => []] : null)) : null;
         Sets::rememberPointer();
         if ($pending !== [] || $erase !== null) {
             $job['down'] = ! $this->app->isDownForMaintenance(); // the owner's own maintenance stays theirs to end
@@ -515,6 +515,7 @@ final class Installs
                 Structure::drop(['tables' => $erase['tables'], 'columns' => $erase['columns']], $shape);
                 DB::table('migrations')->whereIn('migration', $erase['migrations'])->delete();
                 $this->told($job['erase'])->delete();
+                array_map($this->settings->forget(...), $this->settingsOf($job['erase']));
                 $this->settings->set(self::DATA_KEY, array_diff_key($this->data(), [$job['erase'] => 1]));
                 Remembered::wake($job['erase']);
             }
@@ -528,6 +529,17 @@ final class Installs
         $this->settings->set(ExtensionManager::FAILED_KEY, array_diff_key($this->manager->failures(), array_flip($job['enable'])));
 
         return $job;
+    }
+
+    /**
+     * What the owner set for an extension: "<its id>.…". An id without a dash is a folder's (Composer's come from "maker/name"),
+     * and could be a word that begins Forumwright's own settings, like "site".
+     *
+     * @return list<string>
+     */
+    private function settingsOf(string $id): array
+    {
+        return str_contains($id, '-') ? $this->settings->under($id.'.') : [];
     }
 
     /** The notifications an extension told members (Notifications\Tell). */
@@ -693,7 +705,7 @@ final class Installs
             $job['note'] = 'Someone opened the site while this was running. What was written meanwhile is in the backup '.$this->backups->create('before-restore', false).'.';
         }
         Job::save($job);
-        $this->backups->restore((string) $job['backup'], safetyBackup: false, catchUp: false); // the tables of then, for the code of then
+        $this->backups->restore((string) $job['backup'], safetyBackup: false, catchUp: false, strangers: Backups::LEAVE); // the tables of then, for the code of then; another program's are left as they are
     }
 
     private function databaseAnswers(): bool

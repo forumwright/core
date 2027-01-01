@@ -156,7 +156,7 @@ final class Sections
     {
         return match ($this->settings->get(self::READERS, '')) {
             PlaceLevels::EVERYONE => true,
-            PlaceLevels::MEMBERS => $viewer !== null,
+            PlaceLevels::MEMBERS => $viewer !== null && ($viewer->hasArrived() || $this->access->can($viewer, 'settings.manage')),
             PlaceLevels::STAFF, PlaceLevels::ADMINS => $viewer !== null && $this->access->can($viewer, StaffOnly::LEVELS[$this->settings->get(self::READERS)]),
             default => false,
         };

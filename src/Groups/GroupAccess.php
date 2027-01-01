@@ -3,9 +3,12 @@
 namespace Forumwright\Groups;
 
 use Forumwright\Access\AccessResolver;
+use Forumwright\Courses\Courses;
+use Forumwright\Models\Course;
 use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,6 +21,9 @@ final class GroupAccess
 {
     /** @var array<string, GroupMember|false> "groupId:userId" => membership (false = none) */
     private array $memberships = [];
+
+    /** @var array<string, bool> "groupId:userId" => the course this group belongs to is theirs now */
+    private array $studies = [];
 
     public function __construct(private readonly AccessResolver $access) {}
 
@@ -56,9 +62,30 @@ final class GroupAccess
         return ! $group->isGoing() && $this->access->can($user, 'forum.view', $group);
     }
 
+    /**
+     * The same for a list, before it's counted or cut: only the groups that are there for them.
+     *
+     * @param  Builder<Group>  $groups
+     * @return Builder<Group>
+     */
+    public function readable(?User $user, Builder $groups): Builder
+    {
+        [$everywhere, $others] = $this->access->exceptions($user, 'forum.view', 'group');
+
+        return $everywhere ? $groups->whereNotIn($groups->qualifyColumn('id'), $others) : $groups->whereIn($groups->qualifyColumn('id'), $others);
+    }
+
     public function isMember(?User $user, Group $group): bool
     {
-        return ! $group->isGoing() && $this->membership($user, $group)?->state === 'active';
+        $m = $group->isGoing() ? null : $this->membership($user, $group);
+
+        return $user !== null && $m?->state === 'active' && ($group->course_id === null || $m->isStaff() || $this->studies($user, $group));
+    }
+
+    /** A course's own group: a student is in it for as long as the course is theirs. One that came with a group ends with that membership. */
+    private function studies(User $user, Group $group): bool
+    {
+        return $this->studies[$group->id.':'.$user->id] ??= ($course = Course::query()->find($group->course_id)) !== null && ($courses = app(Courses::class))->canSee($user, $course) && $courses->hasAccess($user, $course);
     }
 
     public function canView(?User $user, Group $group): bool
@@ -73,13 +100,13 @@ final class GroupAccess
     /** Post and reply: members only, and the site's "Start threads and reply" here. */
     public function canPost(?User $user, Group $group): bool
     {
-        return $user !== null && $user->hasVerifiedEmail() && $this->isMember($user, $group) && $this->access->can($user, 'post.create', $group);
+        return $user !== null && $user->hasVerifiedEmail() && $this->isMember($user, $group) && $this->mayRead($user, $group) && $this->access->can($user, 'post.create', $group);
     }
 
-    /** Hide, pin, lock, approve: the group's owner and moderators, or the site's moderators. */
+    /** Hide, pin, lock, approve: the group's owner and moderators, or the site's moderators. Only in a group that's there for them, as with tags. */
     public function canModerate(?User $user, Group $group): bool
     {
-        if ($user === null || $group->isGoing()) {
+        if ($user === null || ! $this->mayRead($user, $group)) {
             return false;
         }
 
@@ -89,7 +116,7 @@ final class GroupAccess
     /** Change the group itself (look, privacy, rules, moderators): its owner, or a site admin. */
     public function canManage(?User $user, Group $group): bool
     {
-        if ($user === null || $group->isGoing()) {
+        if ($user === null || ! $this->mayRead($user, $group)) {
             return false;
         }
         $m = $this->membership($user, $group);
@@ -100,5 +127,6 @@ final class GroupAccess
     public function flush(): void
     {
         $this->memberships = [];
+        $this->studies = [];
     }
 }

@@ -186,7 +186,7 @@ export function mount(textarea, extra = null) {
         },
     });
 
-    textarea.fwEditor = editor; // for tests and tools
+    textarea.fwEditor = editor; // promised to extensions, as is the event at the end
     popup.wire(editor);
     extra?.ready(editor, docked, (file) => send(file));
     // Text that ends in a list or a quote gets its empty last line now. Left for later, it would come in the middle of the
@@ -379,6 +379,8 @@ export function mount(textarea, extra = null) {
     textarea.focus = () => editor.commands.focus('end');
     // A box that was focused when the editor arrived keeps the focus.
     if (document.activeElement === textarea || textarea.autofocus) editor.commands.focus('end');
+    // Promised to extensions: the box says when its editor stands, with everything on it, and carries it as textarea.fwEditor.
+    textarea.dispatchEvent(new CustomEvent('fw-editor-ready', { bubbles: true, detail: { editor } }));
     // A Livewire post box submits by wire:submit and then navigates: the submit handler above clears its draft.
     return editor;
 }

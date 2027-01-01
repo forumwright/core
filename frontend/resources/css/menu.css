@@ -67,6 +67,12 @@
     .fw-foot > nav { max-inline-size: 72rem; margin-inline: auto; }
     .fw-foot-columns { display: flex; flex-wrap: wrap; gap: 28px 40px; margin-block-end: 24px; }
     .fw-foot-columns > div { flex: 1 1 140px; min-inline-size: 0; }
+    .fw-foot-columns > .fw-foot-about { flex: 2 1 260px; }
+    .fw-foot-about > a { margin-block: -11px -2px; } /* level with the headings beside it */
+    .fw-foot-about > p { max-inline-size: 38ch; margin-block-start: 8px; line-height: 1.6; overflow-wrap: anywhere; }
+    .fw-foot :is(.fw-foot-about > p, .fw-foot-last) a { color: var(--fw-text); text-decoration: underline; text-underline-offset: 2px; }
+    .fw-foot-last { padding-block: 6px; overflow-wrap: anywhere; }
+    .fw-foot-line:has(> .fw-foot-last) > div { margin-inline-start: 0; }
     .fw-foot h2 { margin-block-end: 6px; font-size: 14px; font-weight: 700; color: var(--fw-text); overflow-wrap: anywhere; }
     .fw-foot-link { display: inline-flex; align-items: center; min-block-size: 36px; max-inline-size: 100%; padding-block: 6px; color: var(--fw-muted); overflow-wrap: anywhere; }
     .fw-foot-link:is(:hover, [aria-current='page']) { color: var(--fw-accent); }

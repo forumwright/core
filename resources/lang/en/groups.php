@@ -31,7 +31,7 @@ return [
     'cancel' => 'Cancel',
     'cannot_join' => 'You can’t join this group.',
     'answer_needed' => 'Answer the group’s question to ask to join.',
-    'cannot_create' => 'Your roles don’t allow starting groups yet.',
+    'cannot_create' => 'Your roles don’t allow starting groups.',
     'cannot_post' => 'Join the group to post here.',
     'not_a_member' => 'They aren’t a member of this group.',
     'last_owner' => 'A group needs at least one owner.',

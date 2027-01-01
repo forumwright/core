@@ -6,6 +6,7 @@ use Forumwright\Forum\PostAccess;
 use Forumwright\Knowledge\Articles;
 use Forumwright\Models\KbArticle;
 use Forumwright\Models\Post;
+use Forumwright\Models\Reply;
 use Forumwright\Models\User;
 
 /** Who sees a picture in a text: whoever may see the post or the article it's in, and before that only its uploader. */
@@ -25,8 +26,15 @@ final class PictureAccess
             return $viewer !== null && $viewer->id === (int) $row->user_id;
         }
         $post = $this->post((int) $row->post_id);
+        if ($post === null || ! $this->posts->canView($viewer, $post)) {
+            return false;
+        }
+        // In a reply: one that was taken down, or is gone, shows its pictures as little as its words.
+        $in = $row->reply_id ?? null;
+        $reply = $in === null ? null : Reply::query()->find((int) $in, ['id', 'hidden_at']);
+        $shown = $post->hidden_at === null && ($in === null || ($reply !== null && $reply->hidden_at === null));
 
-        return $post !== null && $this->posts->canView($viewer, $post) && ($post->hidden_at === null || $this->posts->canModerate($viewer, $post));
+        return $shown || $this->posts->canModerate($viewer, $post);
     }
 
     private function article(int $id): ?KbArticle

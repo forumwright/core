@@ -159,14 +159,14 @@ final class StartDiscussion extends Component
         $goes = $this->goes($me, $primary);
         try {
             $keep = app(Networks::class)->decided($me, array_column($goes, 'key'), array_column(array_filter($goes, fn (array $n) => $n['on']), 'key'));
-            $post = $posting->discuss($me, $primary, $this->moreTagIds, $this->title, $this->body, $this->prefixId ? Prefix::query()->find($this->prefixId) : null, array_values($this->photos), keepFrom: $keep);
+            $post = $posting->discuss($me, $primary, $this->moreTagIds, $this->title, $this->body, $this->prefixId ? Prefix::query()->find($this->prefixId) : null, array_values($this->photos), keepFrom: $keep, poll: $this->pollWords());
         } catch (AuthorizationException $e) {
             $this->addError('primaryTagId', $e->getMessage() ?: __('forumwright::discussions.cannot_start'));
 
             return null;
         } catch (ValidationException $e) {
             foreach ($e->errors() as $field => $messages) {
-                $this->addError(in_array($field, ['title', 'photos', 'prefix'], true) ? $field : 'body', $messages[0]);
+                $this->addError(in_array($field, ['title', 'photos', 'prefix', 'pollQuestion'], true) ? $field : 'body', $messages[0]);
             }
 
             return null;

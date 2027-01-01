@@ -11,6 +11,7 @@ use Forumwright\Models\Group;
 use Forumwright\Models\KbSection;
 use Forumwright\Models\Page;
 use Forumwright\Models\Post;
+use Forumwright\Pages\OwnAddress;
 use Forumwright\Pages\Pages;
 use Forumwright\Settings\Settings;
 use Illuminate\Database\Eloquent\Builder;
@@ -110,7 +111,7 @@ class SeoController
     private function builtPages(\Closure $add): int
     {
         $index = app(Pages::class)->index();
-        $ids = array_values($index['map']);
+        $ids = array_values(array_diff($index['map'], app(OwnAddress::class)->all())); // one on another address is in that address's own list (AnswerOwnAddress)
         if ($index['home'] !== null && HomeController::front(app(Settings::class)) === 'page') {
             $ids[] = $index['home'];
         }
@@ -123,6 +124,15 @@ class SeoController
         }
 
         return $pages->count();
+    }
+
+    /** The list of another address that has built pages of its own (Pages\OwnAddress). */
+    public function elsewhere(string $origin): Response
+    {
+        $ids = array_values(array_filter(app(OwnAddress::class)->all(), fn (string $at): bool => OwnAddress::origin($at) === $origin, ARRAY_FILTER_USE_KEY));
+        $pages = Page::query()->whereIn('id', $ids)->whereNotNull('published_at')->where('audience', 'everyone')->where('noindex', false)->orderBy('id')->get(['id', 'kind', 'slug', 'updated_at']);
+
+        return $this->xml('urlset', $pages->map(fn (Page $p): string => '<url><loc>'.htmlspecialchars($p->url(), ENT_XML1).'</loc>'.($p->updated_at === null ? '' : '<lastmod>'.$p->updated_at->toAtomString().'</lastmod>')."</url>\n")->implode(''));
     }
 
     private function xml(string $root, string $rows): Response

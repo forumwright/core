@@ -75,7 +75,9 @@ const now = () => JSON.stringify({ blocks, look });
 const find = (id) => blocks.find((b) => b.id === id);
 const kindOf = (b) => kinds[b?.type];
 const nameOf = (b) => kindOf(b)?.name ?? t('missing');
-const headOf = (b) => (typeof b.c?.heading === 'string' ? b.c.heading.replace(/\s+/g, ' ').trim() : '');
+const headOf = (b) => (typeof b.c?.heading === 'string' ? b.c.heading.replace(/==([^=\n]{1,20})==/g, '$1').replace(/\s+/g, ' ').trim() : '');
+/** The addresses of a part: its own, and the ones it had before. */
+const namesOf = (b) => (b.part ? [b.part, ...(b.also ?? [])] : []);
 const saidOf = (b) => [nameOf(b), headOf(b)].filter(Boolean).join(': ');
 
 /** Every change goes through here: it can be undone, it's drawn, and it's saved. Same key = the same bit of typing. */
@@ -325,7 +327,7 @@ function onPage(e) {
     if (f && !locked(find(node.dataset.e)) && (again || !small.matches)) typeInto(f);
 }
 function typeInto(f) {
-    if (f.querySelector('a, b')) f.innerText = get(find(f.closest('.pb-e').dataset.e).c, f.dataset.f); // [words](address) and **bold** while it's typed into
+    if (f.querySelector('a, b, em.pb-gold')) f.innerText = get(find(f.closest('.pb-e').dataset.e).c, f.dataset.f); // [words](address) and **bold** while it's typed into
     f.setAttribute('contenteditable', 'plaintext-only');
     if (f.contentEditable !== 'plaintext-only') f.setAttribute('contenteditable', 'true');
     f.focus();
@@ -390,7 +392,7 @@ function duplicate(id) {
     if (blocks.length >= boot.max) { say(t('full', { n: boot.max })); return; }
     const i = blocks.findIndex((b) => b.id === id);
     const b = { ...copyOf(blocks[i]), id: newId() };
-    delete b.part; // its address stays with the first one
+    delete b.part; delete b.also; // its addresses stay with the first one
     selected = b.id;
     change(() => { blocks = blocks.toSpliced(i + 1, 0, b); });
     say(t('copied'));
@@ -527,7 +529,7 @@ const cards = (options, value, set) => h('div', { class: 'pe-opts' }, options.ma
  */
 const CONTROLS = {
     text: (f, at) => typing(f, at, 'input'),
-    lines: (f, at) => { const el = typing(f, at, 'textarea'); if (['points', 'caption'].includes(f.name)) el.append(h('p', { class: 'pe-help' }, t('marks'))); return el; },
+    lines: (f, at) => { const el = typing(f, at, 'textarea'); if (['points', 'caption', 'note'].includes(f.name)) el.append(h('p', { class: 'pe-help' }, t('marks'))); return el; },
     html: (f, at) => { const el = typing(f, at, 'textarea', { spellcheck: 'false', rows: 10, style: 'font-family:ui-monospace,monospace;font-size:14px' }); el.append(h('p', { class: 'pe-help' }, t('html_note'))); return el; },
     rich: (f, at) => {
         const area = h('textarea', { class: 'pe-in', 'aria-label': f.label, oninput: (e) => at.set(e.target.value, true) });
@@ -541,7 +543,7 @@ const CONTROLS = {
         const v = at.get() ?? { label: '', to: '' };
         const known = ['', 'join', 'signin', 'discussions', 'groups', 'courses', 'feed', 'search'];
         const inPages = boot.pages.some(([id]) => v.to === `page:${id}`);
-        const here = blocks.find((b) => v.to === `#b-${b.id}` || (b.part && v.to === `#${b.part}`));
+        const here = blocks.find((b) => v.to === `#b-${b.id}` || namesOf(b).some((n) => v.to === `#${n}`));
         const gone = !here && v.to.startsWith('#b-');
         const other = v.to !== '' && !known.includes(v.to) && !inPages && !here && !gone;
         const address = h('input', { class: 'pe-in', type: 'text', inputmode: 'url', placeholder: t('to_hint'), 'aria-label': t('to_address'), value: other ? v.to : '', hidden: !other, oninput: (e) => at.set({ ...at.get(), to: e.target.value.trim() }, true) });
@@ -756,16 +758,22 @@ function contentTab(b, k) {
         partControl(b),
         k.live && h('p', { class: 'pe-info' }, t('fills')));
 }
-/** The address of a part. One that's taken isn't kept, and the field says whose it is. */
+/** The address of a part, and behind commas the ones it had before. One that's taken isn't kept, and the field says whose it is. */
 function partControl(b) {
     const help = h('p', { class: 'pe-help', role: 'status' }, t('part_line'));
-    const field = typing({ label: t('part'), max: 40 }, { path: 'part', get: () => b.part, set: (v) => {
-        const address = v.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-        const whose = blocks.find((x) => x !== find(b.id) && x.part === address);
-        const no = address && (/^(main$|b-|fw-)/.test(address) ? t('part_kept', { address }) : whose ? t('part_taken', { address, name: saidOf(whose) }) : '');
+    const field = typing({ label: t('part'), max: 200 }, { path: 'part', get: () => namesOf(b).join(', '), set: (v) => {
+        const names = [];
+        let no = '';
+        for (const word of v.split(',')) {
+            const address = word.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').slice(0, 40).replace(/^-|-$/g, '');
+            if (!address || names.includes(address)) continue;
+            const whose = blocks.find((x) => x !== find(b.id) && namesOf(x).includes(address));
+            const bad = /^(main$|b-|fw-)/.test(address) ? t('part_kept', { address }) : whose ? t('part_taken', { address, name: saidOf(whose) }) : '';
+            if (bad) no ||= bad; else names.push(address);
+        }
         help.textContent = no || t('part_line');
-        change(() => { const mine = find(b.id); if (address && !no) mine.part = address; else delete mine.part; }, { key: `${b.id}.part`, draw: false, panel: false });
-    } }, 'input', { placeholder: 'about-us', autocapitalize: 'none', spellcheck: 'false', onchange: (e) => { e.target.value = find(b.id)?.part ?? e.target.value; } });
+        change(() => { const mine = find(b.id); delete mine.part; delete mine.also; if (names.length) mine.part = names[0]; if (names.length > 1) mine.also = names.slice(1, 6); }, { key: `${b.id}.part`, draw: false, panel: false });
+    } }, 'input', { placeholder: 'about-us', autocapitalize: 'none', spellcheck: 'false', onchange: (e) => { const mine = find(b.id); if (mine?.part) e.target.value = namesOf(mine).join(', '); } });
     return h('div', {}, field, help);
 }
 function lookPart() {

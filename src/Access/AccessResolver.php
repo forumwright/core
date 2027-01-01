@@ -48,7 +48,7 @@ final class AccessResolver
         if ($user === null && app(Door::class)->keepsGuestsOut()) { // whatever the role for guests says: it counts again when the community opens
             return new Decision(false, __('forumwright::access.reason_closed'));
         }
-        $roles = $this->rolesFor($user);
+        $roles = $this->rolesFor($scope === null ? $user : $this->inPlaces($user));
         $label = $this->registry->get($permission)['label'];
         $where = $scope?->permissionScopeLabel();
 
@@ -113,6 +113,16 @@ final class AccessResolver
         }
 
         return new Decision($result->allowed, $result->reason, $explained);
+    }
+
+    /**
+     * "Members" means members. In a place (a tag, a group, a section of the knowledge base) somebody whose address isn't
+     * confirmed, or who still waits for the team's yes, is asked as a visitor: they read there what a visitor reads, as at
+     * the door of a closed community (Door::lets). The owner is never outside. Lists, counts, search, feeds and notices ask here.
+     */
+    private function inPlaces(?User $user): ?User
+    {
+        return $user === null || $user->hasArrived() || $this->rolesFor($user)->contains(fn (Role $r) => $r->grants_all) ? $user : null;
     }
 
     /**
@@ -288,6 +298,27 @@ final class AccessResolver
         }
 
         return array_values($ids);
+    }
+
+    /**
+     * The answer for a kind of place, for all of them at once: what holds where no rule names the place, and the places
+     * where it's the other way round. For lists, which can't ask can() row by row before they count and cut.
+     *
+     * @return array{0: bool, 1: list<int>} the answer without a place, and the places with the other answer
+     */
+    public function exceptions(?User $user, string $permission, string $type): array
+    {
+        $everywhere = $this->can($this->inPlaces($user), $permission); // as in each place: see inPlaces()
+        $ids = [];
+        foreach ($this->rules() as $permissions) {
+            foreach ($permissions[$permission] ?? [] as $rule) {
+                if ($rule['scope'] === $type) {
+                    $ids[$rule['scope_id']] = $rule['scope_id'];
+                }
+            }
+        }
+
+        return [$everywhere, array_values(array_filter($ids, fn (int $id): bool => $this->can($user, $permission, self::place($type, $id)) !== $everywhere))];
     }
 
     /** @return Collection<int, Role> */

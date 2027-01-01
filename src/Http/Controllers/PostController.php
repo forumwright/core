@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Courses\Courses;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\Posting;
@@ -25,7 +26,10 @@ final class PostController extends Controller
     {
         $p = $this->find($group, (int) strtok($post, '-'));
         // A lesson's questions are read on the lesson.
-        if ($group->course_id !== null && $access->canView($request->user() instanceof User ? $request->user() : null, $p) && ($lesson = $p->courseLesson()) !== null && $lesson->course !== null) {
+        $asks = $request->user() instanceof User ? $request->user() : null;
+        if ($group->course_id !== null && $access->canView($asks, $p) && ($lesson = $p->courseLesson()) !== null && $lesson->course !== null) {
+            abort_unless(app(Courses::class)->threadOpens($asks, $p), 404); // the lesson's address has its title, and it may be a draft again
+
             return redirect()->to($lesson->url($lesson->course).'#questions');
         }
         $p->load(['author:id,handle,display_name,avatar_path,trust_level,created_at', 'images']);

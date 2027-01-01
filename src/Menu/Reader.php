@@ -5,6 +5,7 @@ namespace Forumwright\Menu;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\User;
+use Forumwright\Pages\Pages;
 
 /**
  * Whoever looks at the menu, and what of it is for them. A visitor's answers are kept with the links. A member's come from
@@ -46,7 +47,8 @@ final class Reader
 
         return match ($kind) {
             'page' => match ($for = $fact['for'] ?? '') {
-                'everyone', 'members' => true,
+                'everyone' => true,
+                'members' => Pages::member($this->me),
                 default => str_starts_with($for, 'group:') && $this->isIn((int) substr($for, 6)),
             },
             'course' => ($fact['guest'] ?? false) === true,

@@ -32,11 +32,14 @@ final class Owed
 
     public const ADDRESS_CHANGED = 'address_changed';
 
+    /** Somebody had their password and not their code. */
+    public const WRONG_CODES = 'wrong_codes';
+
     /** With what was done after it, one of TwoFactor's: 2fa_move. The column holds 20 characters. */
     public const TWO_FACTOR = '2fa_';
 
     /** Minutes. Whoever waits for a link asks again after an hour; that somebody changed their password, or how they sign in, is still news the next day. */
-    private const GOOD_FOR = [self::RESET => 60, self::CONFIRM => 60, self::NEW_ADDRESS => 60, self::PASSWORD_CHANGED => 1440, self::ADDRESS_CHANGED => 1440];
+    private const GOOD_FOR = [self::RESET => 60, self::CONFIRM => 60, self::NEW_ADDRESS => 60, self::PASSWORD_CHANGED => 1440, self::ADDRESS_CHANGED => 1440, self::WRONG_CODES => 1440];
 
     /** The most seconds one run takes. */
     private const SECONDS = 20;
@@ -132,6 +135,7 @@ final class Owed
             self::NEW_ADDRESS => $user->pending_email === null ?: Mail::to($user->pending_email)->send(new ConfirmNewEmail($user)),
             self::PASSWORD_CHANGED => Mail::to($user->email)->send(new PasswordChanged($user)),
             self::ADDRESS_CHANGED => Mail::to($address)->send(new EmailChanged($user)),
+            self::WRONG_CODES => Mail::to($user->email)->send(new WrongCodes($user)),
             self::TWO_FACTOR.'reset' => Mail::to($user->email)->send(new TwoFactorReset($user, $at ?? now(), route('password.reset', ['token' => $this->token($user), 'email' => $user->email]))),
             self::TWO_FACTOR.'reset_file' => Mail::to($user->email)->send(new TwoFactorReset($user, $at ?? now(), null)),
             default => str_starts_with($kind, self::TWO_FACTOR) ? Mail::to($user->email)->send(new TwoFactorChanged($user, substr($kind, strlen(self::TWO_FACTOR)), $at ?? now(), $passkey)) : null,

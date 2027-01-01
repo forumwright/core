@@ -64,6 +64,12 @@ trait DraftsPoll
         }
     }
 
+    /** The poll's words, for the checks a post's own words go through. Nothing without a poll. */
+    protected function pollWords(): string
+    {
+        return $this->pollOn ? Polls::words($this->pollQuestion, $this->pollOptions) : '';
+    }
+
     protected function attachPoll(Post $post): void
     {
         if ($this->pollOn) {

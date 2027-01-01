@@ -68,12 +68,16 @@ final class Courses
         return $user !== null && $this->access->can($user, 'course.create');
     }
 
-    /** Instructors (the course group's owner and moderators) and admins. */
+    /**
+     * Instructors (the course group's owner and moderators) and admins. Not whoever may moderate posts: that right is about what
+     * people write under a lesson, not about the lessons, the students or who gets the course.
+     */
     public function canEdit(?User $user, Course $course): bool
     {
         $group = $this->group($course);
 
-        return $user !== null && $group !== null && $this->groups->canModerate($user, $group);
+        return $user !== null && $group !== null && ! $group->isGoing()
+            && ($this->groups->membership($user, $group)?->isStaff() === true || $this->access->can($user, 'settings.manage'));
     }
 
     /** Settings, price and removing the course: its owner and admins. */
@@ -174,7 +178,7 @@ final class Courses
         if (! $this->canManage($me, $course)) {
             throw new AuthorizationException;
         }
-        if ($on && (! $user->hasVerifiedEmail() || $user->isSuspended())) {
+        if ($on && (! $user->hasArrived() || $user->isSuspended() || ! $user->isFromHere())) { // the same people the invite dialog finds
             throw ValidationException::withMessages(['instructor' => __('forumwright::courses.instructor_cant')]);
         }
         $changed = $this->db->transaction(function () use ($course, $user, $on): bool {
@@ -411,6 +415,30 @@ final class Courses
         return $lesson->preview || ($access && ($outline['state'][$lesson->module_id]['open'] ?? false));
     }
 
+    /** The same, asked from nothing: the course is there for them, and they may open this lesson of it now. */
+    public function opens(?User $user, Course $course, CourseLesson $lesson): bool
+    {
+        $enrollment = $this->enrollment($user, $course);
+
+        return $this->canSee($user, $course, $enrollment)
+            && $this->canOpen($user, $course, $lesson, $this->outline($user, $course, $enrollment, $this->canEdit($user, $course)), $this->hasAccess($user, $course, $enrollment));
+    }
+
+    /**
+     * The questions under a lesson are there for whoever may open the lesson: not ahead of a module that unlocks later, and
+     * not after the lesson became a draft again. Any other post: yes.
+     */
+    public function threadOpens(?User $user, Post $post): bool
+    {
+        if ($post->courseLesson() === null) {
+            return true;
+        }
+        $lesson = CourseLesson::query()->where('post_id', $post->id)->first(); // as it is now: what courseLesson() remembers may be from before it was taken back
+        $course = $lesson === null ? null : Course::query()->find($lesson->course_id);
+
+        return $lesson !== null && $course !== null && $this->opens($user, $course, $lesson);
+    }
+
     /** Mark a lesson done (or not), then whether the course is finished. Returns the new percent. */
     public function complete(User $user, Course $course, CourseLesson $lesson, bool $done, ?string $zone = null): int
     {
@@ -499,9 +527,10 @@ final class Courses
     /** The lesson a course-group thread belongs to, for its address (notifications, mentions, the reply forms). */
     public static function lessonForThread(Post $post): ?CourseLesson
     {
-        static $cache = [];
+        // For this request or this job only: a queue worker lives for hours, and meanwhile a course can get another address.
+        $known = app('forumwright.thread-lessons');
 
-        return $cache[$post->id] ??= CourseLesson::query()->with('course:id,slug')->where('post_id', $post->id)->first();
+        return $known[$post->id] ??= CourseLesson::query()->with('course:id,slug')->where('post_id', $post->id)->first();
     }
 
     /**

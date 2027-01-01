@@ -20,7 +20,7 @@ return [
     'said_again' => ':helper looks again. Tell it what happened, that helps.',
     'said_person' => 'Staff know. :helper leaves this to them.',
     'unread' => ':helper didn’t read this',
-    'unread_text' => 'Your posts are kept out of AI. People here can still answer.',
+    'unread_text' => 'You keep your posts out of AI. People here can still answer.',
     'change_that' => 'Change that',
     'only_you' => 'Only you see this',
 
@@ -70,6 +70,6 @@ return [
 
     // Settings and profile.
     'settings_title' => 'Let :helper read my posts',
-    'settings_text' => ':helper is our AI helper. To answer a post, or to use one of yours in an answer, its text is sent to :company. Your member name is replaced first.',
+    'settings_text' => ':helper is our AI helper. To answer a post, or to use one of yours in an answer, its text is sent to :company. Your member name is replaced first. Switch this off, and your posts stay out, and so do quotes of them in discussions. If somebody repeats your words in a sentence of their own, we can’t tell.',
     'profile' => 'This is our AI helper, not a person. It answers from our own guides and links to them. It can’t read messages.',
 ];

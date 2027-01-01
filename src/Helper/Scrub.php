@@ -70,17 +70,26 @@ final class Scrub
         '~(://[^\s:/@]+:)[^\s@/]+@~',
     ];
 
-    /** The words of a post, a line per paragraph, quotes marked: what's left of the markup is what a reader would see. */
+    /**
+     * The words of a post, a line per paragraph, quotes marked: what's left of the markup is what a reader would see. What
+     * stands around a quote inside a quote is quoted as well.
+     */
     public static function lines(string $html): string
     {
-        $html = (string) preg_replace_callback('~<blockquote[^>]*>(.*?)</blockquote>~s', fn (array $m): string => "\n".implode("\n", array_map(fn (string $l) => '> '.$l, array_filter(explode("\n", self::lines($m[1])))))."\n", $html);
-        $html = (string) preg_replace(['~<img\b[^>]*>~i', '~<br\s*/?>|</(?:p|h[1-6]|li|pre|tr)>~i', '~<li\b[^>]*>~i'], ["\n[picture]\n", "\n", '- '], $html);
         $out = [];
-        foreach (explode("\n", $html) as $line) {
-            $quote = str_starts_with($line, '> ');
-            $text = RichText::plain($quote ? substr($line, 2) : $line);
-            if ($text !== '') {
-                $out[] = ($quote ? '> ' : '').$text;
+        $deep = 0;
+        foreach (preg_split('~(</?blockquote\b[^>]*>)~i', $html, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [] as $n => $part) {
+            if ($n % 2 === 1) {
+                $deep = str_starts_with($part, '</') ? max(0, $deep - 1) : $deep + 1;
+
+                continue;
+            }
+            $part = (string) preg_replace(['~<img\b[^>]*>~i', '~<br\s*/?>|</(?:p|h[1-6]|li|pre|tr)>~i', '~<li\b[^>]*>~i'], ["\n[picture]\n", "\n", '- '], $part);
+            foreach (explode("\n", $part) as $line) {
+                $text = RichText::plain($line);
+                if ($text !== '') {
+                    $out[] = str_repeat('> ', $deep).$text;
+                }
             }
         }
 

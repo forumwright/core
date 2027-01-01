@@ -23,10 +23,30 @@ final class Polls
 
     public function __construct(private readonly PostAccess $posts) {}
 
+    /**
+     * A poll's question and options as they'll stand, one to a line. They go through the spam check and the right to post
+     * links with the post they hang on (Posting, SpamGuard): members read them like the post's own words.
+     *
+     * @param  list<string>  $options
+     */
+    public static function words(string $question, array $options): string
+    {
+        return implode("\n", [mb_substr(trim($question), 0, 200), ...array_slice(self::options($options), 0, Poll::MAX_OPTIONS)]);
+    }
+
+    /**
+     * @param  list<string>  $raw
+     * @return list<string>
+     */
+    private static function options(array $raw): array
+    {
+        return array_values(array_unique(array_filter(array_map(fn ($o) => mb_substr(trim((string) $o), 0, 120), $raw), fn ($o) => $o !== '')));
+    }
+
     /** @param array{question: string, options: list<string>, max: int, ends: string, public: bool} $d */
     public function create(Post $post, array $d): Poll
     {
-        $options = array_values(array_unique(array_filter(array_map(fn ($o) => mb_substr(trim((string) $o), 0, 120), $d['options']), fn ($o) => $o !== '')));
+        $options = self::options($d['options']);
         if (count($options) < 2) {
             throw ValidationException::withMessages(['pollOptions' => __('forumwright::polls.need_two')]);
         }

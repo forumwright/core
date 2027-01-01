@@ -8,6 +8,7 @@ use Forumwright\Courses\Video;
 use Forumwright\Door\Door;
 use Forumwright\Errors\NotHere;
 use Forumwright\Forum\PostAccess;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\Posting;
 use Forumwright\Http\Controllers\Concerns\ShowsThreads;
 use Forumwright\Messaging\Messenger;
@@ -15,6 +16,7 @@ use Forumwright\Models\Course;
 use Forumwright\Models\CourseEnrollment;
 use Forumwright\Models\CourseFile;
 use Forumwright\Models\CourseLesson;
+use Forumwright\Models\CourseModule;
 use Forumwright\Models\CourseProgress;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\Post;
@@ -78,7 +80,7 @@ final class CourseController
             'removed' => $removed, 'ask' => $ask,
             'course' => $course, 'viewer' => $viewer, 'editor' => $editor, 'enrollment' => $enrollment, 'access' => $access,
             'outline' => $outline, 'resume' => $resume ?? $outline['next'], 'canEnroll' => ! $access && $courses->canEnroll($viewer, $course, $enrollment), 'sellable' => Courses::canSell(),
-            'instructors' => $instructors, 'talk' => $this->recentQuestions($course, $access || $editor),
+            'instructors' => $instructors, 'talk' => $access || $editor ? $this->recentQuestions($viewer, $course, $outline, $editor) : collect(),
             'stats' => $viewer && $enrollment ? $this->stats($viewer, $course) : ['watched' => '0', 'streak' => 0],
             // A stranger isn't told what groups there are.
             'accessGroup' => $course->access_group_id && ! app(Door::class)->outside() ? $course->accessGroup()->first() : null,
@@ -111,6 +113,9 @@ final class CourseController
         $prev = $at > 0 ? $flat[$at - 1][0] : null;
         $nextPair = $at !== false ? $flat->get($at + 1) : null;
         $thread = $l->post_id ? Post::query()->with(['author:id,handle,display_name,avatar_path,trust_level', 'group'])->find($l->post_id) : null;
+        // One a moderator hid, or a group closed to them: its questions aren't there for them on the lesson either, nor how many.
+        $closed = $thread !== null && ($access || $editor) && ! $posts->canRead($viewer, $thread);
+        $thread = $closed ? null : $thread;
         $threadData = $thread && ($access || $editor)
             ? $this->threadData($request, $thread, $posts, $viewer, $posts->canModerate($viewer, $thread))
             : null;
@@ -120,7 +125,7 @@ final class CourseController
             'done' => isset($outline['done'][$l->id]), 'files' => $l->files()->get(), 'prev' => $prev,
             'next' => $nextPair[0] ?? null, 'nextLocked' => $nextPair !== null && ! $nextPair[1] && ! $nextPair[0]->preview,
             'embed' => $l->video_kind === 'embed' ? Video::embed($l->video_url) : null,
-            'thread' => $thread, 'threadData' => $threadData,
+            'thread' => $thread, 'threadData' => $threadData, 'closed' => $closed,
             'instructorIds' => $threadData ? $this->instructors($course)->pluck('id')->map(fn ($id) => (int) $id)->all() : [],
         ]);
     }
@@ -269,16 +274,21 @@ final class CourseController
     }
 
     /**
-     * The latest questions across the course's lessons (for those who may read them).
+     * The latest questions across the lessons they may open now, as each lesson shows them.
      *
+     * @param  array{modules: Collection<int, CourseModule>, state: array<int, array{open: bool}>}  $outline
      * @return Collection<int, Reply>
      */
-    private function recentQuestions(Course $course, bool $canRead): Collection
+    private function recentQuestions(?User $viewer, Course $course, array $outline, bool $editor): Collection
     {
-        if (! $canRead) {
+        $group = $course->group;
+        if ($group === null || ! app(GroupAccess::class)->canView($viewer, $group)) {
             return collect();
         }
-        $threads = CourseLesson::query()->where('course_id', $course->id)->whereNotNull('post_id')->pluck('title', 'post_id');
+        $open = $outline['modules']->filter(fn (CourseModule $m): bool => $editor || $outline['state'][$m->id]['open'])->flatMap->lessons->whereNotNull('post_id');
+        $threads = $open->isEmpty() ? collect() : Post::query()->whereIn('id', $open->pluck('post_id')->all())
+            ->when(! app(GroupAccess::class)->canModerate($viewer, $group), fn ($q) => $q->where(fn ($q) => $q->whereNull('hidden_at')->orWhere('hidden_reason', 'deleted by author')))
+            ->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => (string) $open->firstWhere('post_id', $id)?->title]);
         if ($threads->isEmpty()) {
             return collect();
         }
@@ -294,7 +304,8 @@ final class CourseController
     private function studies(User $me, Course $course, CourseLesson $lesson, Courses $courses): void
     {
         abort_unless($lesson->course_id === $course->id && ($lesson->isPublished() || $courses->canEdit($me, $course)), 404);
-        abort_unless($courses->hasAccess($me, $course), 403);
+        abort_unless($courses->hasAccess($me, $course), $courses->canSee($me, $course) ? 403 : 404); // one that isn't out answers like one that never was
+        abort_unless($courses->opens($me, $course, $lesson), 403); // in a module that unlocks later: not ahead of its time
     }
 
     private function viewer(Request $request): ?User

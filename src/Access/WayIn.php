@@ -3,7 +3,9 @@
 namespace Forumwright\Access;
 
 use Forumwright\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The one way into an account, whatever proved who it is: the password, a code after it, or a passkey. Who may not come in,
@@ -16,10 +18,32 @@ final class WayIn
 
     private const MINUTES = 10;
 
+    /** Session key: the moment this browser signed in. */
+    public const SINCE = 'login.since';
+
     /** Suspended, or erased. Said only to someone who proved it's their account. */
     public function barred(User $user): bool
     {
         return $user->isSuspended() || $user->anonymized_at !== null;
+    }
+
+    /** Signed in before the account was signed out everywhere: over, wherever sessions are kept. */
+    public function signedOut(User $user): bool
+    {
+        return $user->signed_out_at !== null && (int) session(self::SINCE, 0) <= $user->signed_out_at->getTimestamp();
+    }
+
+    /** Out on every device. Rows go where sessions are rows; everywhere else each session ends at its next page. */
+    public function signOutEverywhere(User $user): void
+    {
+        self::sessions()->where('user_id', $user->id)->delete();
+        $user->forceFill(['signed_out_at' => now()])->save();
+    }
+
+    /** The table of sessions, where the site's settings say it is. */
+    public static function sessions(): Builder
+    {
+        return DB::connection(config('session.connection'))->table((string) config('session.table', 'sessions'));
     }
 
     public function why(User $user): string

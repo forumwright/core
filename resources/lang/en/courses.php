@@ -90,6 +90,7 @@ return [
     'no_questions' => 'No questions yet. Stuck on something? Ask here: your instructor gets a notice.',
     'ask' => 'Ask about this lesson…',
     'ask_button' => 'Ask',
+    'questions_closed' => 'Questions are closed for this lesson.',
     'questions_enrolled_only' => 'Students of the course can read and ask questions here.',
     'thread_body' => 'Questions about the lesson “:lesson”.',
 
@@ -215,7 +216,7 @@ return [
     'instructor_handle' => 'Their handle',
     'add_instructor' => 'Add instructor',
     'instructor_added' => ':name is an instructor now, and we’ve told them.',
-    'instructor_cant' => 'They have to confirm their email first, and can’t be suspended.',
+    'instructor_cant' => 'They have to confirm their email and be let in first, and can’t be suspended.',
     'instructor_remove' => 'Remove',
     'instructor_remove_confirm' => 'Remove :name as an instructor? They lose the builder and the list of students right away.',
     'delete_this' => 'Delete this course',

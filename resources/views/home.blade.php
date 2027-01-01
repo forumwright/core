@@ -12,13 +12,7 @@
         <div class="relative mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-6">
             <div class="min-w-0 flex-[1_1_26rem]">
                 <p class="text-[13px] font-bold tracking-[.1em] text-[#9fb7ec] uppercase">{{ $siteName }}</p>
-                @if ($viewer)
-                    @include('forumwright::partials.activity.welcome')
-                    <p class="mt-2.5 text-[17px] text-[#c9d3e6]">{{ $tagline !== '' ? $tagline : __('forumwright::ui.home_member_help', ['site' => $siteName]) }}</p>
-                @else
-                    <h1 class="mt-1.5 text-4xl font-extrabold leading-tight text-white">{{ __('forumwright::ui.home_guest_title') }}</h1>
-                    <p class="mt-2.5 text-[17px] text-[#c9d3e6]">{{ $tagline !== '' ? $tagline : __('forumwright::ui.home_guest_help', ['site' => $siteName]) }}</p>
-                @endif
+                @include('forumwright::partials.activity.welcome', ['feed' => true])
                 @include('forumwright::partials.activity.numbers')
                 <div class="mt-5 flex flex-wrap gap-2.5">
                     @guest

@@ -1,7 +1,7 @@
 @php
     $author = $post->author;
     // Every link preview on the page in one query.
-    app(\Forumwright\Embeds\Embeds::class)->prime(collect([$post->body])->merge(collect($top ?? [])->pluck('body'))->merge(collect($children ?? [])->flatten()->pluck('body')));
+    app(\Forumwright\Embeds\Embeds::class)->prime(collect([$post->body])->merge(collect($top->items())->pluck('body'))->merge(collect($children ?? [])->flatten()->pluck('body')));
     $headline = $post->title ?: \Illuminate\Support\Str::limit(\Forumwright\Content\RichText::plain($post->body), 80);
     $hidden = $post->hidden_at !== null;
     // Where it lives: its group, or (a discussion) its main tag.

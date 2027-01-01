@@ -29,7 +29,7 @@ final class SafeFetcher
     public static $resolver = null;
 
     /**
-     * @param  string  $accept  'html', 'image', 'activity' (an ActivityPub document) or 'json'
+     * @param  string  $accept  'html', 'image', 'activity' (an ActivityPub document), 'json' or 'xml'
      * @param  (callable(string): array<string, string>)|null  $sign  extra headers for each hop (a fresh HTTP signature)
      * @param  float|null  $until  somebody's waiting: nothing is waited for beyond this moment (microtime), except looking up a name: PHP has no limit for that
      * @return array{url: string, type: string, body: string}|null null when it can't or mustn't be fetched
@@ -79,6 +79,7 @@ final class SafeFetcher
                         'image' => 'image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.8',
                         'activity' => 'application/activity+json, application/ld+json; profile="https://www.w3.org/ns/activitystreams"',
                         'json' => 'application/feed+json, application/json',
+                        'xml' => 'application/xml, text/xml',
                         default => 'text/html,application/xhtml+xml;q=0.9',
                     },
                 ])->connectTimeout(min(3, $left))->timeout($left)->get($url);
@@ -119,6 +120,7 @@ final class SafeFetcher
                 'image' => str_starts_with($type, 'image/'),
                 'activity' => in_array($type, ['application/activity+json', 'application/ld+json', 'application/json'], true),
                 'json' => in_array($type, ['application/feed+json', 'application/json'], true),
+                'xml' => in_array($type, ['application/xml', 'text/xml'], true),
                 default => in_array($type, ['text/html', 'application/xhtml+xml'], true),
             };
             if ($status !== 200 || ! $wanted || ($accept !== 'html' && strlen($body) > $maxBytes)) {

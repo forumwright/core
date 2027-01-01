@@ -2,16 +2,12 @@
 
 namespace Forumwright\Import;
 
-use Forumwright\Members\Avatars;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
 use Forumwright\Notifications\Mentions;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Throwable;
 
 /**
  * Brings a Flarum forum over: members (with their passwords: both use bcrypt), staff roles, tags, discussions,
@@ -303,23 +299,8 @@ final class FlarumImporter extends ForumImporter
         $rows = $this->t('users')->whereNotNull('avatar_url')->where('id', '>', $this->last('avatar'))->orderBy('id')->limit(50)->get(['id', 'avatar_url']);
         foreach ($rows as $u) {
             $this->remember('avatar', (int) $u->id, 1);
-            $uid = $this->target('user', (int) $u->id);
-            $user = $uid ? User::query()->find($uid) : null;
-            if ($user === null || $user->avatar_path) {
-                continue;
-            }
-            $url = str_starts_with((string) $u->avatar_url, 'http') ? (string) $u->avatar_url : $from.'/assets/avatars/'.ltrim((string) $u->avatar_url, '/');
-            try {
-                $res = Http::timeout(8)->connectTimeout(4)->get($url);
-                if ($res->successful() && strlen($res->body()) < 4_000_000) {
-                    $tmp = tempnam(sys_get_temp_dir(), 'fwav');
-                    file_put_contents($tmp, $res->body());
-                    app(Avatars::class)->store($user, new UploadedFile($tmp, basename($url), null, null, true));
-                    @unlink($tmp);
-                }
-            } catch (Throwable) {
-                // A missing picture is no reason to stop: the member keeps their initials.
-            }
+            // A whole address is one an extension kept there (a picture from the service they signed in with).
+            $this->avatarFrom((int) $u->id, preg_match('#^https?://#', (string) $u->avatar_url) ? (string) $u->avatar_url : $from.'/assets/avatars/'.ltrim((string) $u->avatar_url, '/'));
         }
 
         return $rows->count() === 50 ? self::CHUNK : $rows->count(); // keep going while there are more

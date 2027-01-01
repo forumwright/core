@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Courses\Courses;
 use Forumwright\Embeds\Embeds;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Forum\TagAccess;
@@ -62,7 +63,7 @@ final class LiveController extends Controller
         }
         if ($postId > 0) {
             $post = Post::query()->find($postId);
-            if ($post === null || ! $posts->canRead($viewer, $post)) {
+            if ($post === null || ! $posts->canRead($viewer, $post) || ! app(Courses::class)->threadOpens($viewer, $post)) {
                 $told = false;
             } else {
                 $out['replies'] = Reply::query()->where('post_id', $post->id)->tap(self::arrived($request, 'after'))->whereNull('hidden_at')->count();
@@ -168,7 +169,7 @@ final class LiveController extends Controller
         $at = now()->getTimestamp();
         $viewer = $request->user() instanceof User ? $request->user() : null;
         $post = Post::query()->findOrFail($request->integer('post'));
-        abort_unless($access->canRead($viewer, $post), 404);
+        abort_unless($access->canRead($viewer, $post) && app(Courses::class)->threadOpens($viewer, $post), 404); // a lesson's questions: for whoever may open the lesson
         $replies = Reply::query()->where('post_id', $post->id)->tap(self::arrived($request, 'after'))->whereNull('hidden_at')
             ->orderBy('id')->limit(50)->with('author:id,handle,display_name,avatar_path,trust_level')->get();
         $moderates = $access->canModerate($viewer, $post);

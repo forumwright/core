@@ -2,6 +2,10 @@
 
 return [
     'upload_failed' => 'That file didn’t arrive. It may be too large, or the server is out of space. Try a smaller one, or tell the people who run this site.',
+    'upload_pictures_only' => 'Only pictures can be uploaded here: JPG, PNG, GIF or WebP.',
+    'upload_picture_too_big' => 'That picture is bigger than :mb MB. Try a smaller one.',
+    'upload_too_big' => 'That file is bigger than :mb MB. Try a smaller one.',
+    'upload_day_used' => 'You’ve uploaded as much as one day allows. Try again tomorrow.',
     'menu' => 'Menu',
     'nav_more' => 'More',
     'nav_features' => 'Features',

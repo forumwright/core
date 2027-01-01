@@ -265,14 +265,14 @@ trait ShowsThreads
         return [$main === $request->integer('tag_was') ? (int) $p->main_tag_id : $main, ...array_map(intval(...), array_filter(array_values((array) $request->input('tags')), is_scalar(...)))];
     }
 
-    /** A post's picture, for whoever can see the post (its place may be private, or become private later). */
+    /** A post's picture, for whoever can see the post (its place may be private, or become private later: so a day at most, wherever it's kept). */
     protected function picture(Request $request, Post $post, PostImage $img, PostAccess $access, bool $private): StreamedResponse
     {
         abort_unless($access->canView($request->user() instanceof User ? $request->user() : null, $post) && $post->hidden_at === null, 404);
         abort_unless(Storage::disk('local')->exists($img->path), 404);
 
         return Storage::disk('local')->response($img->path, null, [
-            'Cache-Control' => $private ? 'private, max-age=86400' : 'public, max-age=604800',
+            'Cache-Control' => $private ? 'private, max-age=86400' : 'public, max-age=86400',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

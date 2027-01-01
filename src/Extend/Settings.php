@@ -6,7 +6,10 @@ use Forumwright\Extensions\Extension;
 use Forumwright\Settings\Settings as Store;
 use Illuminate\Contracts\Foundation\Application;
 
-/** Setting defaults: (new Settings)->default('hello.greeting', 'Hi'). Read with app(\Forumwright\Settings\Settings::class)->get('hello.greeting'). */
+/**
+ * Setting defaults: (new Settings)->default('maker-hello.greeting', 'Hi'). Read with app(\Forumwright\Settings\Settings::class)->get('maker-hello.greeting').
+ * Begin every key with your extension's id and a dot: those go when the owner removes it with everything it saved.
+ */
 final class Settings extends BaseExtender
 {
     /** @var array<string, mixed> */

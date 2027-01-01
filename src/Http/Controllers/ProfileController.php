@@ -3,6 +3,7 @@
 namespace Forumwright\Http\Controllers;
 
 use Forumwright\Access\AccessResolver;
+use Forumwright\Access\NotYet;
 use Forumwright\Helper\Setup;
 use Forumwright\Members\Blocks;
 use Forumwright\Members\Connections;
@@ -96,7 +97,7 @@ final class ProfileController extends Controller
             'viewerFollows' => $viewer instanceof User && ! $viewer->is($user) && $follows->isFollowing($viewer, $user),
             // Guests see Follow (it sends them to sign in); members see it only when a role allows it.
             'canFollow' => (! $viewer instanceof User || $viewer->can('member.follow')) && ! $blocked && ! $helper,
-            'canMessage' => $viewer instanceof User && $viewer->hasVerifiedEmail() && app(Messenger::class)->whyNot($viewer, $user) === null,
+            'canMessage' => $viewer instanceof User && $viewer->hasVerifiedEmail() && app(Messenger::class)->whyNot(app(NotYet::class)->soon($viewer, 'message.send'), $user) === null, // new members meet the button, too: behind it stands when it opens for them
         ]);
     }
 
@@ -115,6 +116,7 @@ final class ProfileController extends Controller
     {
         $user = $this->find($handle);
         abort_unless($connections->enabled(), 404);
+        $this->notBlocked($request, $user);
         $picked = $label === null ? null : $connections->pairLabels()->firstWhere('key', $label);
         abort_if($label !== null && $picked === null, 404);
         if ($handle !== $user->handle) {
@@ -135,6 +137,7 @@ final class ProfileController extends Controller
     private function list(Request $request, string $handle, string $which): View|RedirectResponse
     {
         $user = $this->find($handle);
+        $this->notBlocked($request, $user);
         if ($handle !== $user->handle) {
             return redirect()->route("forumwright.profile.{$which}", $user->handle, 301);
         }
@@ -149,6 +152,13 @@ final class ProfileController extends Controller
         app(Names::class)->expect($people->items());
 
         return view('forumwright::profile.list', ['user' => $user, 'which' => $which, 'people' => $people]);
+    }
+
+    /** The lists on a profile go by the same rule as the activity on it: not for somebody they blocked, or who blocked them. */
+    private function notBlocked(Request $request, User $user): void
+    {
+        $viewer = $request->user();
+        abort_if($viewer instanceof User && ! $viewer->is($user) && app(Blocks::class)->between($viewer, $user), 404);
     }
 
     private function find(string $handle): User

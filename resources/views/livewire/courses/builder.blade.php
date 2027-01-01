@@ -91,9 +91,11 @@
             @endif
             @if ($access === 'group' || $access === 'paid')
                 <label for="cd-group" class="fw-label">{{ $access === 'paid' ? __('forumwright::courses.field_group_also') : __('forumwright::courses.field_group') }}</label>
-                @if ($access === 'group' && $groups->isEmpty())<p class="text-sm text-fw-muted">{{ __('forumwright::courses.group_none') }} <a href="{{ route('forumwright.groups') }}" class="font-semibold text-fw-accent">{{ __('forumwright::courses.group_make') }}</a></p>@endif
+                @php $kept = $accessGroupId !== null && $accessGroupId === $course->access_group_id && ! $groups->has($accessGroupId); @endphp
+                @if ($access === 'group' && $groups->isEmpty() && ! $kept)<p class="text-sm text-fw-muted">{{ __('forumwright::courses.group_none') }} <a href="{{ route('forumwright.groups') }}" class="font-semibold text-fw-accent">{{ __('forumwright::courses.group_make') }}</a></p>@endif
                 <select id="cd-group" wire:model="accessGroupId" class="fw-input" @error('accessGroupId') aria-invalid="true" aria-describedby="cd-group-e" @enderror>
                     <option value="">{{ $access === 'paid' ? __('forumwright::courses.no_group') : __('forumwright::courses.pick_group') }}</option>
+                    @if ($kept)<option value="{{ $accessGroupId }}">{{ __('forumwright::notifications.a_group') }}</option>@endif
                     @foreach ($groups as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach
                 </select>
                 @error('accessGroupId')<p id="cd-group-e" class="fw-error" role="alert">{{ $message }}</p>@enderror

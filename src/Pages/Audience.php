@@ -4,6 +4,7 @@ namespace Forumwright\Pages;
 
 use Forumwright\Door\Door;
 use Forumwright\Forum\Visible;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Members\Mutes;
 use Forumwright\Models\Group;
 use Forumwright\Models\Post;
@@ -20,6 +21,9 @@ final class Audience
     /** @var array{groups: Collection<int, Group>, memberOf: list<int>, tags: list<int>, posts: Builder<Post>}|null */
     private ?array $visible = null;
 
+    /** What's drawn is for this visitor alone, and never kept. */
+    private bool $alone = false;
+
     public function __construct(private readonly ?User $viewer = null) {}
 
     /** The same for everyone who may see the same (and muted the same): what a drawing is kept under. */
@@ -31,6 +35,23 @@ final class Audience
         $mutes = app(Mutes::class)->of($this->viewer);
 
         return hash('xxh128', $this->visible()['posts']->toRawSql().'|'.$this->visible()['groups']->keys()->implode(',').'|'.json_encode([$mutes['word'], $mutes['person'], $mutes['group']]));
+    }
+
+    /**
+     * Who's looking, or null for a visitor who isn't signed in. Only for a block that's drawn for each visitor (Block::perVisitor): any other
+     * drawing is shared, and the next one would see what's meant for this one.
+     */
+    public function viewer(): ?User
+    {
+        return $this->alone ? $this->viewer : throw new \LogicException('This drawing is shared with everyone who may see the same. A block that asks who is looking says so in perVisitor().');
+    }
+
+    public function alone(): self
+    {
+        $one = clone $this;
+        $one->alone = true;
+
+        return $one;
     }
 
     /** A stranger, and the community is closed: nothing from inside is for them. */
@@ -51,6 +72,12 @@ final class Audience
         $muted = app(Mutes::class)->of($this->viewer)['group'];
 
         return $this->visible()['groups']->reject(fn (Group $g): bool => in_array((string) $g->id, $muted, true));
+    }
+
+    /** Whether they may know that this group is there at all: one that isn't for their role is named to them nowhere. */
+    public function mayKnow(Group $group): bool
+    {
+        return app(GroupAccess::class)->mayRead($this->viewer, $group);
     }
 
     /** @return list<int> the tags they can read */
@@ -87,7 +114,7 @@ final class Audience
             $who === null || $who === '' => true,
             $who === 'guests' => $this->viewer === null,
             $this->viewer === null => false,
-            $who === 'members' => true,
+            $who === 'members' => Pages::member($this->viewer),
             default => in_array((int) substr($who, 6), $this->visible()['memberOf'], true),
         };
     }

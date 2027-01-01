@@ -16,10 +16,13 @@ use Forumwright\Menu\GroupNames;
 use Forumwright\Menu\Menus;
 use Forumwright\Menu\Pretend;
 use Forumwright\Menu\Room;
+use Forumwright\Menu\Website;
 use Forumwright\Models\Group;
 use Forumwright\Models\Role;
 use Forumwright\Models\User;
+use Forumwright\Pages\OwnAddress;
 use Forumwright\Settings\Settings;
+use Forumwright\Settings\Theme;
 use Forumwright\Support\HeaderNav;
 use Forumwright\View\Icons;
 use Illuminate\Validation\ValidationException;
@@ -151,7 +154,7 @@ final class MenuAdmin extends Page
      * Menus as the screen lists them: Forumwright's own as entries too, and an extension's link that nobody placed yet at the end, as new.
      *
      * @param  Both  $menus
-     * @return array{menus: array<string, array{own: bool, list: list<array<string, mixed>>, out: list<string>}>, cards: array<string, mixed>, whom: array<string, string>}
+     * @return array{menus: array<string, array{own: bool, list: list<array<string, mixed>>, out: list<string>, beside: object}>, cards: array<string, mixed>, whom: array<string, string>}
      */
     private function entries(array $menus): array
     {
@@ -169,7 +172,7 @@ final class MenuAdmin extends Page
             $cards += app(Catalog::class)->cards($list, $this->me());
             $lists[] = $list;
             $bare = fn (array $e): array => array_diff_key($e, ['fact' => 1, 'kids' => 1]) + ($which === 'header' && in_array($e['to'], $new, true) ? ['new' => true] : []);
-            $out[$which] = ['own' => $menu !== null, 'list' => array_map(fn (array $e): array => $bare($e) + ['kids' => array_map($bare, $e['kids'] ?? [])], $list), 'out' => $menu['out'] ?? []];
+            $out[$which] = ['own' => $menu !== null, 'list' => array_map(fn (array $e): array => $bare($e) + ['kids' => array_map($bare, $e['kids'] ?? [])], $list), 'out' => $menu['out'] ?? [], 'beside' => (object) ($menu['beside'] ?? [])];
         }
 
         array_walk_recursive($lists, function (mixed $v, int|string $k) use (&$groups): void {
@@ -212,11 +215,17 @@ final class MenuAdmin extends Page
         $roles = Role::query()->whereNull('auto')->where('grants_all', false)->orderBy('position')->pluck('name', 'id');
         $groups = app(GroupNames::class)->among(Group::query()->whereNull('course_id'), $this->me())->orderByDesc('members_count')->orderBy('id')->limit(self::GROUPS + 1)->pluck('name', 'id');
 
+        $bare = fn (string $url): string => (string) preg_replace('~^https?://~i', '', rtrim($url, '/'));
+
         return [
-            'icons' => Icons::PATHS, 'offered' => self::ICONS, 'picture' => route('forumwright.menu.picture'),
+            'words' => __('forumwright::menu.ed'), 'icons' => Icons::PATHS, 'offered' => self::ICONS, 'picture' => route('forumwright.menu.picture'),
+            'logo' => app(Theme::class)->hasOwnLogo(), 'most' => [Menus::WORDS, Menus::LAST],
+            // The website beside this community, and where else this footer stands: under built pages with an address of their own.
+            'website' => route('forumwright.menu.website'), 'sites' => array_map(fn (string $s): string => (string) preg_replace('~^www\.~', '', $bare($s)), app(Website::class)->sites()),
+            'same' => array_values(array_unique(array_map(fn (string $at): string => $bare(OwnAddress::origin($at)), array_keys(app(OwnAddress::class)->all())))),
             'who' => ['' => 'Everybody who may open it', 'guests' => 'Visitors only', 'members' => 'Members only'] + $roles->mapWithKeys(fn (string $n, int $id): array => ['roles:'.$id => 'Role: '.$n])->all() + $groups->take(self::GROUPS)->mapWithKeys(fn (string $n, int $id): array => ['group:'.$id => self::group($n)])->all(),
             'more' => $groups->count() > self::GROUPS,
-            'host' => (string) preg_replace('~^https?://~', '', rtrim((string) config('app.url'), '/')), 'widths' => Room::WINDOWS,
+            'host' => $bare((string) config('app.url')), 'widths' => Room::WINDOWS,
         ];
     }
 

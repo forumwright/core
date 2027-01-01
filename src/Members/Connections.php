@@ -2,6 +2,7 @@
 
 namespace Forumwright\Members;
 
+use Forumwright\Access\NotYet;
 use Forumwright\Helper\Setup;
 use Forumwright\Models\Connection as Link;
 use Forumwright\Models\ConnectionLabel;
@@ -92,7 +93,7 @@ final class Connections
         return match (true) {
             ! $this->enabled() || $this->askable()->isEmpty() => __('forumwright::connections.off'),
             $from->is($to) => __('forumwright::connections.not_self'),
-            ! $from->hasVerifiedEmail() || ! $from->can('member.connect') => __('forumwright::connections.not_allowed'),
+            ! $from->hasVerifiedEmail() || ! $from->can('member.connect') => app(NotYet::class)->say($from, 'member.connect'),
             $to->anonymized_at !== null || $to->isSuspended() || $to->email_verified_at === null || ! $to->isFromHere(), app(Setup::class)->is($to) => __('forumwright::connections.not_available'),
             $this->blocked($from, $to) => __('forumwright::connections.not_available'),
             default => null,
@@ -177,6 +178,9 @@ final class Connections
     {
         if (! $label->isPair() || $a->is($b)) {
             throw new \DomainException(__('forumwright::connections.label_not_pair'));
+        }
+        if ($this->blocked($a, $b)) { // a block removes the connection (cut()): nobody puts it back over their head
+            throw new \DomainException(__('forumwright::connections.blocked_pair'));
         }
         [$lo, $hi] = $this->pair($a->id, $b->id);
         $this->db->table('connections')->upsert([['user_id' => $lo, 'other_id' => $hi, 'label_id' => $label->id, 'status' => 'accepted',

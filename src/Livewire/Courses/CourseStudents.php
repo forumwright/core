@@ -39,6 +39,7 @@ final class CourseStudents extends Component
     public function mount(string $course, Courses $courses): void
     {
         $c = Course::query()->where('slug', $course)->firstOrFail();
+        abort_unless($courses->canSee($this->me(), $c), 404); // one that isn't out answers like one that never was
         abort_unless($courses->canEdit($this->me(), $c), 403);
         $this->courseId = $c->id;
     }
@@ -52,13 +53,14 @@ final class CourseStudents extends Component
     public function giveAccess(Courses $courses): void
     {
         $this->validate(['give' => ['required', 'string', 'max:40']]);
-        $user = User::query()->fromHere()->where('handle', ltrim(trim($this->give), '@'))->first();
+        $c = $this->places();
+        // The same people the dialog for inviting finds: here, confirmed, let in, and not suspended. Nobody else is named or let in.
+        $user = User::query()->active()->people()->fromHere()->arrived()->where('handle', ltrim(trim($this->give), '@'))->first();
         if ($user === null) {
             $this->addError('give', __('forumwright::courses.no_such_member'));
 
             return;
         }
-        $c = $this->course();
         if ($courses->wasRemoved($courses->enrollment($user, $c))) {
             $courses->letBack($this->me(), $c, $user);
             $this->give = '';
@@ -76,7 +78,7 @@ final class CourseStudents extends Component
     public function grantImported(string $source, Courses $courses): void
     {
         abort_unless(array_key_exists($source, ImportSource::SOURCES), 404);
-        $c = $this->course();
+        $c = $this->places();
         $n = 0;
         User::query()->whereIn('id', DB::table('import_map')->select('target_id')->where('source', $source)->where('kind', 'user'))
             ->whereNotIn('id', $this->settled($c))
@@ -92,12 +94,12 @@ final class CourseStudents extends Component
     public function removeAccess(int $userId, Courses $courses): void
     {
         $user = User::query()->findOrFail($userId);
-        $courses->end($user, $this->course(), $this->me());
+        $courses->end($user, $this->places(), $this->me());
     }
 
     public function restoreAccess(int $userId, Courses $courses): void
     {
-        $courses->letBack($this->me(), $this->course(), User::query()->findOrFail($userId));
+        $courses->letBack($this->me(), $this->places(), User::query()->findOrFail($userId));
     }
 
     /**
@@ -139,7 +141,7 @@ final class CourseStudents extends Component
             ->whereIn('user_id', $page->pluck('user_id')->all())->groupBy('user_id')->selectRaw('user_id, count(*) as n')->pluck('n', 'user_id');
 
         return view('forumwright::livewire.courses.students', [
-            'course' => $c, 'active' => $active, 'finished' => $finished, 'funnel' => $funnel, 'drop' => $drop,
+            'course' => $c, 'mayGive' => $this->mayGive($c), 'active' => $active, 'finished' => $finished, 'funnel' => $funnel, 'drop' => $drop,
             'page' => $page, 'done' => $done, 'requiredCount' => count($required),
             'week' => CourseEnrollment::query()->where('course_id', $c->id)->whereNull('ended_at')->where('enrolled_at', '>=', now()->subWeek())->count(),
             'modules' => CourseModule::query()->where('course_id', $c->id)->count(),
@@ -157,6 +159,23 @@ final class CourseStudents extends Component
         abort_unless(app(Courses::class)->canEdit($this->me(), $c), 403);
 
         return $c;
+    }
+
+    /**
+     * Who gets the course and who loses their place. A course that costs something or comes with a group: its owner and
+     * the admins, like its price. A free one: its instructors, as everything else here.
+     */
+    private function places(): Course
+    {
+        $c = $this->course();
+        abort_unless($this->mayGive($c), 403);
+
+        return $c;
+    }
+
+    private function mayGive(Course $c): bool
+    {
+        return $c->access === Course::OPEN || app(Courses::class)->canManage($this->me(), $c);
     }
 
     private function me(): User

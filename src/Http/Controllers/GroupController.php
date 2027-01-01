@@ -2,6 +2,8 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Courses\Courses;
+use Forumwright\Errors\NotHere;
 use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\Invites;
 use Forumwright\Groups\JoinGates;
@@ -33,7 +35,7 @@ final class GroupController extends Controller
         $category = (string) $request->query('topic', '');
         $mine = $request->query('topic') === 'mine' && $viewer instanceof User;
 
-        $query = Group::query()->whereNull('course_id')->orderByDesc('members_count')->orderBy('id');
+        $query = $access->readable($viewer instanceof User ? $viewer : null, Group::query()->whereNull('course_id'))->orderByDesc('members_count')->orderBy('id');
         if ($term !== '') {
             $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
             $query->where(fn ($q) => $q->whereLike('name', $like)->orWhereLike('category', $like));
@@ -61,7 +63,7 @@ final class GroupController extends Controller
         return view('forumwright::groups.index', [
             'groups' => $groups, 'featured' => $featured, 'today' => $today, 'week' => $week,
             'term' => $term, 'topic' => $mine ? 'mine' : $category,
-            'topics' => Group::query()->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
+            'topics' => $access->readable($viewer instanceof User ? $viewer : null, Group::query()->whereNull('course_id'))->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
             'totalMembers' => (int) DB::table('group_members')->where('state', 'active')->whereIn('group_id', Group::query()->select('id')->whereNull('course_id'))->distinct()->count('user_id'),
             'canCreate' => $viewer instanceof User && $viewer->can('group.create'),
             'access' => $access, 'viewer' => $viewer,
@@ -70,11 +72,16 @@ final class GroupController extends Controller
 
     public function show(Request $request, Group $group, GroupAccess $access): View|RedirectResponse
     {
+        // One they aren't to know of is like one that doesn't exist, for everybody but those it's for.
+        abort_unless($access->mayRead($request->user() instanceof User ? $request->user() : null, $group), 404);
         // A course's own group has no page of its own: it is the course.
-        if ($group->course_id !== null) {
-            return redirect()->to(Course::query()->findOrFail($group->course_id)->url()); // none: the course is being deleted
-        }
         $viewer = $request->user() instanceof User ? $request->user() : null;
+        if ($group->course_id !== null) {
+            $course = Course::query()->findOrFail($group->course_id); // none: the course is being deleted
+            app(Courses::class)->canSee($viewer, $course) ?: NotHere::say(Group::class, $group->slug); // its address has the course's name in it
+
+            return redirect()->to($course->url());
+        }
         $canView = $access->canView($viewer, $group);
         $added = $canView ? app(Tabs::class)->for($group, $viewer) : []; // from extensions; somebody outside doesn't learn that they exist
         $tab = in_array($request->query('tab'), [...Tabs::OWN, ...array_keys($added)], true) ? (string) $request->query('tab') : 'posts';

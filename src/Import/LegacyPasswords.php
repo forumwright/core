@@ -25,14 +25,21 @@ final class LegacyPasswords
         }
     }
 
+    /** How much work an old hash may ask for at a sign-in. One that asks for more wasn't written by the old forum: it's a wrong password. */
+    private const PHPASS_ROUNDS = 24; // 2^24; phpBB writes 2^11 to 2^13
+
+    private const PBKDF2_ROUNDS = 5_000_000; // Discourse writes 64,000 to 600,000
+
     /** @param array<string, mixed> $legacy */
     public static function check(string $password, array $legacy): bool
     {
         $hash = (string) ($legacy['hash'] ?? '');
+        $rounds = (int) ($legacy['iterations'] ?? 64000);
 
         return match ($legacy['algo'] ?? '') {
             'phpass' => hash_equals($hash, self::phpass($password, $hash)),
-            'pbkdf2_sha256' => hash_equals(strtolower($hash), hash_pbkdf2('sha256', $password, (string) ($legacy['salt'] ?? ''), (int) ($legacy['iterations'] ?? 64000), strlen($hash))),
+            'pbkdf2_sha256' => $rounds >= 1 && $rounds <= self::PBKDF2_ROUNDS && $hash !== '' && strlen($hash) <= 128
+                && hash_equals(strtolower($hash), hash_pbkdf2('sha256', $password, (string) ($legacy['salt'] ?? ''), $rounds, strlen($hash))),
             'xf_core' => hash_equals($hash, hash($f = ($legacy['func'] ?? 'sha256') === 'sha1' ? 'sha1' : 'sha256', hash($f, $password).(string) ($legacy['salt'] ?? ''))),
             default => false,
         };
@@ -67,7 +74,11 @@ final class LegacyPasswords
         if (! in_array(substr($setting, 0, 3), ['$H$', '$P$'], true) || strlen($setting) < 12) {
             return '*';
         }
-        $count = 1 << strpos($itoa, $setting[3]);
+        $log = strpos($itoa, $setting[3]);
+        if ($log === false || $log > self::PHPASS_ROUNDS) {
+            return '*';
+        }
+        $count = 1 << $log;
         $salt = substr($setting, 4, 8);
         $hash = md5($salt.$password, true);
         do {

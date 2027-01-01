@@ -4,6 +4,7 @@ namespace Forumwright\Access;
 
 use Forumwright\Models\Role;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 
 /**
  * "Staff only" and "Admins only" for something in one place (who can see, start or reply in a tag) are written as that
@@ -105,6 +106,7 @@ final class StaffOnly
             }
         }
         foreach (array_chunk($rows, 500) as $some) {
+            // @phpstan-ignore doors.quietRights (RoleEditor calls this inside its own change and tells everybody afterward)
             $this->db->table('role_permissions')->upsert($some, ['role_id', 'permission', 'scope', 'scope_id'], ['effect']);
         }
 
@@ -115,6 +117,15 @@ final class StaffOnly
     public function notStaff(): array
     {
         return $this->without('staff');
+    }
+
+    /** The ids of everybody who is staff today, the owner too: for a whereIn or whereNotIn, so it's no query of its own. */
+    public function people(): Builder
+    {
+        return $this->db->table('role_user')->join('roles', 'roles.id', '=', 'role_user.role_id')->select('role_user.user_id')
+            ->where(fn (Builder $q) => $q->whereNull('role_user.expires_at')->orWhere('role_user.expires_at', '>', now()))
+            ->where(fn (Builder $q) => $q->where('roles.grants_all', true)->orWhereIn('roles.id', $this->db->table('role_permissions')
+                ->where(['permission' => self::STAFF, 'scope' => '', 'effect' => 'allow'])->select('role_id')));
     }
 
     /** The role of the site's owner, who may do everything. */

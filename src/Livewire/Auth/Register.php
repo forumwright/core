@@ -78,6 +78,11 @@ final class Register extends Component
         try {
             $data = $this->fields();
         } catch (ValidationException $e) {
+            // "This email has an account already" is for somebody who forgot they have one. Counted like an account made, so
+            // nobody asks it of one address after another.
+            if (isset($e->validator->failed()['email']['Unique'])) {
+                RateLimiter::hit($key, 3600);
+            }
             if (isset($e->errors()['handle']) && preg_match(Handle::PATTERN, $this->handle)) {
                 $this->free = Handle::free($this->handle, $this->display_name);
             }
@@ -91,7 +96,10 @@ final class Register extends Component
         }
         $answers = $this->checked($questions);
         $spared = $questions->spared();
-        RateLimiter::hit($key, 3600);
+        // Counted before the account is made, and the count decides: many at the same moment all passed the question above.
+        if (RateLimiter::hit($key, 3600) > 5) {
+            throw ValidationException::withMessages(['email' => __('forumwright::auth.throttle', ['seconds' => RateLimiter::availableIn($key)])]);
+        }
 
         $user = DB::transaction(function () use ($data, $answers, $spared): User {
             $user = User::create($data);

@@ -37,7 +37,8 @@ final class NewPassword
             Auth::login($user, request()->cookies->has(Auth::guard('web')->getRecallerName()));
         }
         if (config('session.driver') === 'database') {
-            DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))->where('user_id', $user->id)->where('id', '!=', session()->getId())->delete();
+            WayIn::sessions()->where('user_id', $user->id)->where('id', '!=', session()->getId())->delete();
         }
+        event(new SignedOutElsewhere($user));
     }
 }

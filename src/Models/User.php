@@ -72,6 +72,7 @@ use Illuminate\Support\Str;
  * @property Carbon|null $awaiting_approval_at
  * @property Carbon|null $early_in_at
  * @property Carbon|null $suspended_at
+ * @property Carbon|null $signed_out_at
  * @property string|null $suspended_reason
  * @property Carbon|null $anonymized_at
  * @property string|null $app_authentication_secret
@@ -139,6 +140,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             'email_verified_at' => 'datetime',
             'email_problem_at' => 'datetime',
             'suspended_at' => 'datetime',
+            'signed_out_at' => 'datetime',
             'anonymized_at' => 'datetime',
             'password' => 'hashed',
             'trust_level' => 'integer',
@@ -223,6 +225,12 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function isWaiting(): bool
     {
         return $this->awaiting_approval_at !== null && $this->suspended_at === null && $this->anonymized_at === null;
+    }
+
+    /** Their address is confirmed and nobody still has to approve them: the same as arrived(), for one of them. */
+    public function hasArrived(): bool
+    {
+        return $this->email_verified_at !== null && $this->awaiting_approval_at === null;
     }
 
     /** Until somebody approves them, only they themselves and whoever may do that know them. */

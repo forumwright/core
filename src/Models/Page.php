@@ -2,6 +2,7 @@
 
 namespace Forumwright\Models;
 
+use Forumwright\Pages\OwnAddress;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -78,7 +79,7 @@ class Page extends Model
 
     public function url(): string
     {
-        return $this->isHome() ? route('forumwright.home') : url('/'.$this->slug);
+        return $this->isHome() ? route('forumwright.home') : (($own = app(OwnAddress::class)->of($this->id)) !== null ? $own.($own === OwnAddress::origin($own) ? '/' : '') : url('/'.$this->slug));
     }
 
     /** @return BelongsTo<User, $this> */

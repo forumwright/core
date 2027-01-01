@@ -3,6 +3,7 @@
 namespace Forumwright\Menu;
 
 use Forumwright\Access\AccessResolver;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Models\Group;
 use Forumwright\Models\GroupMember;
 use Forumwright\Models\User;
@@ -25,7 +26,22 @@ final class GroupNames
     {
         $in = $this->groupsOf($me);
 
-        return $in === null || in_array($group, $in, true);
+        return $this->access->can($me, 'forum.view', new Place('group', $group)) && ($in === null || in_array($group, $in, true));
+    }
+
+    /**
+     * Whether a menu's entry is a group that they aren't to know by name: a private one they aren't in, or one that isn't there for them at all.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    public function unnamed(array $entry, ?User $me): bool
+    {
+        if (! str_starts_with((string) ($entry['to'] ?? ''), 'group:')) {
+            return false;
+        }
+        $id = (int) substr((string) $entry['to'], 6);
+
+        return ($entry['fact']['private'] ?? false) ? $me === null || ! $this->may($me, $id) : $me !== null && ! $this->access->can($me, 'forum.view', new Place('group', $id));
     }
 
     /**
@@ -38,6 +54,8 @@ final class GroupNames
     {
         $in = $this->groupsOf($me);
 
+        $groups = app(GroupAccess::class)->readable($me, $groups);
+
         return $in === null ? $groups : $groups->where(fn (Builder $q): Builder => $q->where('visibility', '<>', 'private')->orWhereIn('id', $in));
     }
 
@@ -48,7 +66,7 @@ final class GroupNames
     public function named(array $ids, User $me): array
     {
         return $ids === [] ? [] : Group::query()->whereIn('id', $ids)->orderBy('id')->get(['id', 'name', 'visibility'])
-            ->mapWithKeys(fn (Group $g): array => [$g->id => $g->isPrivate() && ! $this->may($me, $g->id) ? self::NONE : $g->name])->all();
+            ->mapWithKeys(fn (Group $g): array => [$g->id => $this->unnamed(['to' => 'group:'.$g->id, 'fact' => ['private' => $g->isPrivate()]], $me) ? self::NONE : $g->name])->all();
     }
 
     /**
@@ -60,7 +78,7 @@ final class GroupNames
     public function leaveOut(array $list, User $me): array
     {
         return array_map(function (array $e) use ($me): array {
-            if (($e['fact']['private'] ?? false) && ! $this->may($me, (int) substr((string) $e['to'], 6))) {
+            if ($this->unnamed($e, $me)) {
                 $e['fact'] = ['name' => self::NONE, 'unnamed' => true] + (isset($e['fact']['slug']) ? ['slug' => '-'] : []) + array_diff_key($e['fact'], ['about' => 1]);
             }
 

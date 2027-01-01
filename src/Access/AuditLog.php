@@ -22,7 +22,7 @@ final class AuditLog
         'places' => ['tag', 'group', 'course'],
         'kb' => ['kb'],
         'money' => ['payments', 'purchase', 'product', 'code'],
-        'settings' => ['mail', 'backup', 'import', 'search', 'helper', 'extension', 'page', 'menu', 'embeds', 'calls', 'door', 'joining', 'passkeys'],
+        'settings' => ['mail', 'backup', 'import', 'search', 'helper', 'extension', 'page', 'menu', 'embeds', 'calls', 'door', 'joining', 'passkeys', 'site'],
     ];
 
     public const OTHER = 'other';

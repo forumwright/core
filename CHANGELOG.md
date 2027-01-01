@@ -2,6 +2,82 @@
 
 What changed for people who run or use a Forumwright community. Newest first.
 
+## 0.1.2-beta.778
+
+**Please install this version soon.** We read all of Forumwright for weak spots, and closed every serious one we found.
+
+### New
+
+- **New members read when things open for them.** “You can't send messages yet” now says in how many hours that changes, instead of only that their role doesn't allow it. The same goes for links, pictures, connecting and starting groups.
+- **Change the words of your welcome banner right where they stand.** A pencil beside the headline, for you and whoever may change the site, opens a headline for members, one for visitors and the line under them. Where the discussions are your front page, visitors and search engines now read your tagline, too.
+- **The menu editor, made simple.** One window adds a link to the menu and to the footer at once: something on your site, or a web address. A line at the top always says whether your changes are live, with the button beside it.
+- **Your footer can have your logo, a few words and a last line,** for your company or an imprint. Email and web addresses in them become links. Write :year, and it’s always this year.
+- **Choose what comes with a product after people have bought it** (Pro), and give it to those who already have it, too.
+- **Give one buyer a free year** (Pro), under Payments → Buyers. Good for a thank-you.
+- **More pages can stand behind an address of your own** (Pro), like example.com/about. That site gets its own sitemap, and www leads to the address you typed.
+- **Built pages can do more** (Pro): a table with a total and notes, a price that says for how long, and a card with a list of ticks.
+- **One-click updates in Docker.** Admin → Updates now does it there too: a signed download, a backup before it, a check afterward, and an Undo. **Do you run Forumwright in Docker?** Update once more by hand, with `docker compose pull && docker compose up -d` (this can take a minute). After that, there's a button for it under Admin → Updates. PHP and the web server still come with a new image, and the admin says when it's time for one. To keep it as it was, get the new `compose.yaml` as in the next point, and put `FW_CODE=image` in the `.env` next to it.
+- **A second address with HTTPS in Docker**, for a built page on an address of its own (Pro). Point the domain at your server, put `FW_PAGES_DOMAIN=example.com` in the `.env` next to your `compose.yaml`, and run `docker compose up -d`. Installed before this version? Get the new `compose.yaml` first. Did you change yours? Then keep it, and take over only the new one’s `FW_CODE` line and its `caddy` part. Otherwise: `curl -fsSL https://forumwright.com/compose.yaml -o compose.yaml`.
+- **`docker compose run --rm app repair && docker compose restart app`** puts a fresh copy of Forumwright in place when an update was stopped halfway, or when a file is broken.
+- **For extension authors:** the event `fw-editor-ready` tells you when an editor stands, and `textarea.fwEditor` is the editor. An extension can say which files its own form takes from members.
+
+### Changed
+
+- **Messages in a chat stay where they are.** The reactions come over the edge of a message, and nothing moves when you point at it.
+- **“Waiting for an answer” lists real questions.** What you or your team started isn't in it anymore, and each tag has a switch for it. While no tag has it on, every tag counts.
+- **Links in the menu's list move with buttons, too,** not only by dragging. The less common settings are folded under “Icon and more”, and the search for links also finds guides and the pages of your website.
+- **If an update fails, your site comes back by itself,** also when another program uses the same database.
+- **A restore never touches another program's tables without asking.** If your database has some, the Backups page names them. New sites get a table prefix from the start, so everybody can see whose table is whose.
+- **Pro tells you early when a payment can soon no longer be refunded.** With UPI, Bizum, BLIK and bank debits that comes sooner than with cards.
+- **A license key for Pro can end early,** after a refund for example. Your site reads that in the file it looks at for updates anyway, and tells nobody anything about itself.
+- **Removing an extension with everything it saved** takes its settings, too.
+- **A community always keeps an owner.** The last one can't leave, be suspended or lose the role by accident.
+- **A new site with Composer installs also when the spreadsheet library that comes with the admin has an open security notice.** Forumwright never opens a spreadsheet with it. Composer still stops at a notice about any other library.
+
+### Fixed
+
+- **A link to somebody's page on YouTube, Medium or Mastodon** no longer notifies the member here who has the same name.
+- **Discussions with many links in their replies open faster.**
+- **Something sent to an address with a slash at its end arrives whole** on servers with Apache. Until now, the slash was taken off and what was sent got lost.
+- **What search engines read about a built page** (Pro) is as new as what people see, also in the parts that fill themselves.
+- **A buyer's number reads 17,** not 0017.
+- **A mistake in one extension's files** stops that extension, not your site.
+- **The “!” in the admin's lists** can be seen again.
+- **Docker: dates, numbers and country names in every language.** Until now, some of them stayed in English there.
+- **An update that doesn't fit on the disk cleans up after itself**, and says that the disk may be full.
+- **The queue lets go of the old version after an update**, also when it runs as a service of its own.
+- **If somebody keeps their posts out of AI,** quotes of those posts stay out, too. The AI helper now reads a quote only when it can see in the same discussion who said it.
+- **The latest questions on a course's page** are only from lessons you can open.
+
+### Security
+
+- **Who sees and does what is checked more strictly,** in groups, courses, private messages, profiles, payments and in the admin. If you gave somebody a role with rights over members, they now act only on members below them.
+- **Signing out everywhere really ends everything:** notifications on your devices and replies by email, too. Suspended members are signed out at their next page.
+- **After five wrong codes at two-factor sign-in, the member gets an email.** After twenty in a day it waits until the next day.
+- **A backup is opened more carefully.** Still, only restore backups you made yourself.
+- **One more library is updated** after security notices: the one for spreadsheets that comes with the admin. Forumwright never opens a spreadsheet with it.
+- **A library for passkeys is updated** after a security notice that came out on December 31.
+
+## 0.1.1-beta.623
+
+### New
+
+- **A page you built can be the front page of another address** (Pro), like example.com beside community.example.com. It has your community's menu and footer. Members who are signed in see their own menu there, and “Open the community” where visitors see “Join”. An owner sets it up under Admin → Pages, and can say which privacy page the footer leads to.
+- **“How writing works” has a second example** (Pro): a reply that writes itself, in your own words.
+- **A few small words can stand under a list of points** on a built page.
+- **Old links to a part of a page keep working** when you give the part a new name.
+- **For extension authors: a block can be different for each visitor.** `Block::perVisitor()` says so, and only there `Audience::viewer()` tells who is looking.
+- **For extension authors: three new places** around a page on its own address: `own.head`, `own.footer` and `own.footer.line`.
+
+### Changed
+
+- **The top bar shows more of your menu beside your logo.** Until now it kept room for a very wide one, so links went under “More” too early.
+
+### Fixed
+
+- **Your own posts and your team's are never held as spam anymore.** The check looked at how long somebody has been here, not at what they may do. So your first post with a few links could wait for you to let it in. Whoever may decide on held posts is left alone now, and may write as much in an hour as a trusted member.
+- **“Picture and text” without a picture has no empty frame anymore.**
+
 ## 0.1.1-beta.610
 
 ### Changed

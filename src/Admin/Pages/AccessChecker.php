@@ -6,7 +6,9 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\PermissionRegistry;
+use Forumwright\Admin\Resources\Members\MembersResource;
 use Forumwright\Forum\TagAccess;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Models\Group;
 use Forumwright\Models\User;
 
@@ -72,15 +74,19 @@ final class AccessChecker extends Page
             $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
             $like = mb_strtolower($escaped).'%';
             $results = User::query()->fromHere()->whereNull('anonymized_at')
-                ->where(fn ($q) => $q->whereLike('handle', $like)->orWhereLike('email', $like)->orWhereLike('display_name', $escaped.'%'))
+                ->where(fn ($q) => $q->whereLike('handle', $like)->orWhere(fn ($q) => MembersResource::seen($q)->whereLike('email', $like))->orWhereLike('display_name', $escaped.'%')) // an address finds only somebody whose address is shown
                 ->orderBy('handle')->limit(8)->get(['id', 'handle', 'display_name', 'avatar_path']);
         }
         $member = $this->memberId ? User::query()->find($this->memberId) : null;
-        // A place: a group, or a tag (a tag inside another answers with its parent's rules, as it does for real).
+        // A place: a group, or a tag (a tag inside another answers with its parent's rules, as it does for real). Only a tag
+        // the one who asks may see: one that's closed to them has no name here either, and no answer.
+        $me = auth()->user();
+        $tags = app(TagAccess::class)->visible($me instanceof User ? $me : null);
+        $groups = app(GroupAccess::class)->readable($me instanceof User ? $me : null, Group::query()->whereNull('course_id')); // the same for groups
         [$kind, $id] = array_pad(explode(':', $this->where, 2), 2, '');
         $place = match ($kind) {
-            'group' => Group::query()->find((int) $id),
-            'tag' => ($tag = app(TagAccess::class)->all()->get((int) $id)) ? app(TagAccess::class)->placeFor($this->permission, $tag) : null,
+            'group' => (clone $groups)->find((int) $id),
+            'tag' => ($tag = $tags->get((int) $id)) ? app(TagAccess::class)->placeFor($this->permission, $tag) : null,
             default => null,
         };
         $decision = $member ? $access->decide($member, $this->permission, $place) : null;
@@ -93,8 +99,8 @@ final class AccessChecker extends Page
 
         return [
             'results' => $results, 'member' => $member, 'decision' => $decision, 'options' => $options,
-            'groups' => Group::query()->whereNull('course_id')->orderBy('name')->limit(200)->pluck('name', 'id'),
-            'tagList' => app(TagAccess::class)->all()->pluck('name', 'id'),
+            'groups' => $groups->orderBy('name')->limit(200)->pluck('name', 'id'),
+            'tagList' => $tags->pluck('name', 'id'),
             'label' => $registry->get($this->permission)['label'],
             'roles' => $member ? $access->rolesFor($member) : collect(),
         ];

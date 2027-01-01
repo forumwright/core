@@ -2,6 +2,7 @@
 
 namespace Forumwright\Live;
 
+use Forumwright\Courses\Courses;
 use Forumwright\Door\Door;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Groups\GroupAccess;
@@ -88,7 +89,7 @@ final class Live
 
     public static function mayJoinPost(User $user, int $id): bool
     {
-        return ($p = Post::query()->find($id)) !== null && app(PostAccess::class)->canRead($user, $p);
+        return ($p = Post::query()->find($id)) !== null && app(PostAccess::class)->canRead($user, $p) && app(Courses::class)->threadOpens($user, $p);
     }
 
     public static function mayJoinGroup(User $user, int $id): bool

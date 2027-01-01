@@ -12,7 +12,7 @@
 
     <div class="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 sm:px-9">
         @if (session('saved'))<p class="fw-status" role="status">{{ session('saved') }}</p>@endif
-        @foreach ($imports as $src => $n)
+        @foreach ($mayGive ? $imports : [] as $src => $n)
             <div class="flex flex-wrap items-center gap-3 rounded-[18px] border border-teal-200 bg-teal-50 p-4 dark:border-teal-800 dark:bg-teal-950/40">
                 <span class="grid size-10 place-items-center rounded-xl bg-teal-600 font-black text-white" aria-hidden="true">↓</span>
                 <p class="min-w-0 flex-1 text-sm text-teal-950 dark:text-teal-100">{{ trans_choice('forumwright::courses.imported_waiting', (int) $n, ['count' => number_format((int) $n), 'source' => \Forumwright\Import\ImportSource::SOURCES[$src]['name'] ?? $src]) }}</p>
@@ -63,10 +63,10 @@
                 <div class="mb-3.5 flex flex-wrap items-center gap-3">
                     <h2 id="students-t" class="font-bold text-fw-text">{{ __('forumwright::courses.tab_students') }}</h2>
                     <label class="ms-auto"><span class="sr-only">{{ __('forumwright::courses.find_student') }}</span><input type="search" wire:model.live.debounce.300ms="q" placeholder="{{ __('forumwright::courses.find_student') }}" class="fw-input !my-0 w-52"></label>
-                    <form wire:submit="giveAccess" class="flex items-center gap-2">
+                    @if ($mayGive)<form wire:submit="giveAccess" class="flex items-center gap-2">
                         <label><span class="sr-only">{{ __('forumwright::courses.give_handle') }}</span><input wire:model="give" placeholder="@handle" class="fw-input !my-0 w-36"></label>
                         <button class="fw-btn fw-btn-primary !min-h-11">{{ __('forumwright::courses.give_access') }}</button>
-                    </form>
+                    </form>@endif
                 </div>
                 @error('give')<p class="fw-error mb-2">{{ $message }}</p>@enderror
                 <div class="overflow-x-auto">
@@ -84,7 +84,8 @@
                                     <td class="py-2.5 max-sm:py-1"><span class="flex items-center gap-2"><span class="h-2 w-28 overflow-hidden rounded-full bg-fw-bg"><span class="block h-full rounded-full {{ $pct >= 100 ? 'bg-emerald-600' : ($ended ? 'bg-fw-line' : 'bg-fw-accent') }}" style="inline-size: {{ $pct }}%"></span></span><b class="w-10 text-[13px] text-fw-text">{{ $pct }}%</b></span></td>
                                     <td class="py-2.5 text-[13px] text-fw-muted max-sm:hidden">{{ $e->last_seen_at ? $e->last_seen_at->diffForHumans() : __('forumwright::courses.not_started') }}</td>
                                     <td class="py-2.5 text-end max-sm:py-0">
-                                        @if ($ended)
+                                        @if (! $mayGive)
+                                        @elseif ($ended)
                                             <button type="button" wire:click="restoreAccess({{ $e->user_id }})" class="min-h-11 text-[13px] font-bold text-fw-accent">{{ __('forumwright::courses.restore_access') }}</button>
                                         @else
                                             <button type="button" wire:click="removeAccess({{ $e->user_id }})" data-fw-confirm="{{ __('forumwright::courses.remove_access_confirm', ['name' => $e->user?->display_name ?? '']) }}{{ $e->source === 'purchase' ? ' '.__('forumwright::courses.remove_access_paid') : '' }}" data-fw-confirm-ok="{{ __('forumwright::courses.remove_access') }}" data-fw-confirm-danger class="min-h-11 text-[13px] font-bold text-fw-danger">{{ __('forumwright::courses.remove_access') }}</button>

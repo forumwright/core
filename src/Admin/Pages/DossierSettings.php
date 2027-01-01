@@ -162,6 +162,7 @@ final class DossierSettings extends Page implements HasSchemas
             'category' => mb_substr(trim((string) ($row['category'] ?? '')), 0, 60),
             'skills' => $clean($row['skills'] ?? [], 60),
         ], (array) ($data['catalogue'] ?? [])), fn ($row) => $row['category'] !== '' && $row['skills'] !== [])));
+        $this->wrote('site.profiles');
         Notification::make()->title('Saved.')->success()->send();
     }
 

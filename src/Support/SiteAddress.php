@@ -4,6 +4,7 @@ namespace Forumwright\Support;
 
 use Closure;
 use DateTimeInterface;
+use Forumwright\Pages\OwnAddress;
 use Illuminate\Routing\UrlGenerator;
 use Illuminate\Support\Facades\URL;
 
@@ -25,8 +26,8 @@ final class SiteAddress
         }
         $local = fn (string $host): bool => in_array($host, ['', 'localhost', '127.0.0.1', '[::1]'], true) || str_ends_with($host, '.localhost');
 
-        // Nobody has set it, and this is somebody's own computer: the address they use, with its port.
-        return $local((string) parse_url($url, PHP_URL_HOST)) && $local(request()->getHost()) ? request()->root() : ($url ?: 'http://localhost');
+        // Nobody has set it, and this is somebody's own computer: the address they use, with its port. Not when that one is a page's own.
+        return $local((string) parse_url($url, PHP_URL_HOST)) && $local(request()->getHost()) && app(OwnAddress::class)->asked(request()) === null ? request()->root() : ($url ?: 'http://localhost');
     }
 
     /** Whether a full address is on this site, with or without "www." or a dot at its end, and however it's written. */
@@ -35,6 +36,15 @@ final class SiteAddress
         $host = fn (string $u): string => (string) preg_replace('~^www\.~', '', rtrim(strtolower((string) parse_url($u, PHP_URL_HOST)), '.'));
 
         return $host($url) !== '' && $host($url) === $host(self::root());
+    }
+
+    /**
+     * An address somebody else sends people back to (a payment page). A page builds it from the address it was asked
+     * for, and anybody can ask by any name: one that isn't this site's becomes the same page at the site's own address.
+     */
+    public static function own(string $url): string
+    {
+        return self::isOwn($url) ? $url : self::root().preg_replace('~^[a-z][a-z0-9+.-]*://[^/?#]*~i', '', $url);
     }
 
     /**

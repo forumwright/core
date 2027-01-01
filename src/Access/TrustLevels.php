@@ -2,8 +2,10 @@
 
 namespace Forumwright\Access;
 
+use Forumwright\Models\Role;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -15,7 +17,7 @@ final class TrustLevels
 {
     public const MAX = 4;
 
-    public function __construct(private readonly ConnectionInterface $db, private readonly Settings $settings, private readonly AuditLog $log) {}
+    public function __construct(private readonly ConnectionInterface $db, private readonly Settings $settings, private readonly AuditLog $log, private readonly AccessResolver $access) {}
 
     /** Hours a confirmed member waits before level 1. */
     public function hoursForLevelOne(): int
@@ -36,6 +38,12 @@ final class TrustLevels
             ->update(['trust_level' => 1]);
     }
 
+    /** Whole hours until they get there, never less than one: whoever is due moves up on the hour (promoteDue()). */
+    public function hoursToLevelOne(User $user): int
+    {
+        return max(1, (int) ceil(now()->diffInHours(($user->created_at ?? now())->copy()->addHours($this->hoursForLevelOne()))));
+    }
+
     /**
      * What's left before level 1, for the member console.
      *
@@ -52,9 +60,26 @@ final class TrustLevels
         ];
     }
 
+    /**
+     * A level hands out the roles that come with it, and takes away those of the level before: like giving and taking any other
+     * role, nobody does that with one that allows, or keeps people from, what they can't do themselves.
+     *
+     * @throws AuthorizationException
+     */
     public function set(User $actor, User $member, int $level, bool $lock): void
     {
         $level = max(0, min(self::MAX, $level));
+        foreach ($this->access->roles() as $role) {
+            $has = fn (int $at): bool => $role->auto === Role::AUTO_TRUST && $at >= (int) $role->trust_min && ($role->trust_max === null || $at <= $role->trust_max);
+            if ($has($level) === $has((int) $member->trust_level)) {
+                continue;
+            }
+            $beyond = $this->access->beyond($actor, $role, taking: ! $has($level));
+            if ($beyond !== []) {
+                $list = implode(', ', array_map(mb_strtolower(...), array_slice($beyond, 0, 4))).(count($beyond) > 4 ? '…' : '');
+                throw new AuthorizationException(__($has($level) ? 'forumwright::access.role_beyond' : 'forumwright::access.role_beyond_taking', ['role' => $role->name, 'list' => $list]));
+            }
+        }
         $member->forceFill(['trust_level' => $level, 'trust_locked' => $lock])->save();
         $this->log->record($actor, 'member.trust', 'user', $member->id, ['level' => $level, 'locked' => $lock]);
     }

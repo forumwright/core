@@ -94,7 +94,7 @@ final class Updates extends Page
 
         return [
             'hero' => $this->hero($available, $latest),
-            'kind' => Releases::kind(), 'current' => Releases::current(), 'latest' => $latest, 'available' => $available,
+            'kind' => Releases::oneClick() ? 'zip' : Releases::kind(), 'newImage' => Releases::wantsNewImage(), 'current' => Releases::current(), 'latest' => $latest, 'available' => $available,
             'extensions' => $available ? $this->extensions($available['version']) : null,
             'blocker' => $available ? Updater::blocker($available) : null, 'state' => Updater::state(),
         ];
@@ -133,8 +133,8 @@ final class Updates extends Page
     {
         $current = Releases::current() === 'development' ? 'a development copy' : Releases::current();
         $security = (bool) ($available['security'] ?? false);
-        // What an update from this page does. Docker and a copy from source are updated by hand.
-        $rings = Releases::kind() === 'zip' ? [
+        // What an update from this page does. A copy from source is updated by hand, and so is Docker when it runs the image's own code.
+        $rings = Releases::oneClick() ? [
             ['icon' => 'shield-check', 'c' => 'ok', 't' => 'only signed releases'],
             ['icon' => 'circle-stack', 'c' => 'ok', 't' => 'backed up first'],
             ['icon' => 'arrow-uturn-left', 'c' => 'ok', 't' => 'can be undone'],

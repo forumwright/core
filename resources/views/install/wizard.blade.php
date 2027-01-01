@@ -67,7 +67,7 @@
                 <div class="row" data-server><div><label for="host">Host</label><input id="host" name="host" value="{{ old('host', $db['host'] ?? '127.0.0.1') }}"></div><div><label for="port">Port</label><input id="port" name="port" inputmode="numeric" value="{{ old('port', $db['port'] ?? 3306) }}"></div></div>
                 <div data-server><label for="database">Database name</label><input id="database" name="database" value="{{ old('database', $db['database'] ?? '') }}"></div>
                 <div class="grid2" data-server><div><label for="username">User</label><input id="username" name="username" autocomplete="off" value="{{ old('username', $db['username'] ?? '') }}"></div><div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="off"></div></div>
-                <label for="prefix">Table prefix <span class="muted">(optional, e.g. fw_)</span></label><input id="prefix" name="prefix" value="{{ old('prefix', $db['prefix'] ?? '') }}">
+                <label for="prefix">Table prefix <span class="muted">(tells Forumwright’s tables from another program’s in the same database)</span></label><input id="prefix" name="prefix" value="{{ old('prefix', $db['prefix'] ?? '') }}">
                 @include('forumwright::install.errors')
                 <button class="btn">Connect · Next</button>
             </form>

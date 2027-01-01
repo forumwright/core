@@ -2,12 +2,34 @@
 
 namespace Forumwright\Courses;
 
+use Forumwright\Settings\Settings;
+
 /**
  * A lesson video's link, made into a safe player address: YouTube (no-cookie), Vimeo, Bunny Stream and Wistia only.
  * Anything else is refused when the lesson is saved, so a page never frames a site we don't know.
  */
 final class Video
 {
+    /** What a lesson's video may be, when the file is uploaded here. */
+    public const TYPES = 'mp4,webm,mov,m4v';
+
+    /** The biggest video this server takes, in MB: the site's setting, within what PHP accepts (PHP refuses the rest by itself). */
+    public static function limitMb(bool $withinPhp = true): int
+    {
+        $php = $withinPhp ? (min(self::bytes((string) ini_get('upload_max_filesize')), self::bytes((string) ini_get('post_max_size'))) ?: PHP_INT_MAX) : PHP_INT_MAX;
+
+        return max(1, (int) min((int) app(Settings::class)->get('courses.video_mb', 500), intdiv($php, 1048576)));
+    }
+
+    private static function bytes(string $v): int
+    {
+        $n = (int) $v;
+
+        return match (strtolower(substr(trim($v), -1))) {
+            'g' => $n * 1073741824, 'm' => $n * 1048576, 'k' => $n * 1024, default => $n,
+        };
+    }
+
     public static function embed(?string $url): ?string
     {
         $url = trim((string) $url);

@@ -2,18 +2,25 @@
 
 namespace Forumwright;
 
+use ArrayObject;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Navigation\NavigationManager;
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\Approvals;
 use Forumwright\Access\AuditLog;
 use Forumwright\Access\HasPermissionScope;
+use Forumwright\Access\LastOwner;
 use Forumwright\Access\PasswordGuesses;
 use Forumwright\Access\PermissionRegistry;
 use Forumwright\Access\RoleEditor;
 use Forumwright\Access\RulesChanged;
+use Forumwright\Access\SecondStepTries;
+use Forumwright\Access\SignedOutElsewhere;
 use Forumwright\Access\StaffOnly;
 use Forumwright\Access\TellLetIn;
 use Forumwright\Access\TrustLevels;
+use Forumwright\Access\TwoFactor;
+use Forumwright\Access\WayIn;
 use Forumwright\Admin\AdminRegistry;
 use Forumwright\Admin\Bands;
 use Forumwright\Admin\ByEmail;
@@ -73,11 +80,13 @@ use Forumwright\Helper\Passage;
 use Forumwright\Helper\Privacy as HelperPrivacy;
 use Forumwright\Helper\Setup as HelperSetup;
 use Forumwright\Here\Hint;
+use Forumwright\Http\Middleware\AnswerOwnAddress;
 use Forumwright\Http\Middleware\IndexingHeader;
 use Forumwright\Http\Middleware\QuietSession;
 use Forumwright\Http\Middleware\SafeHeaders;
 use Forumwright\Http\Middleware\SafeModeCookie;
 use Forumwright\Http\Middleware\TouchLastSeen;
+use Forumwright\Http\Middleware\UploadAllowance;
 use Forumwright\Http\Middleware\WaitForDatabase;
 use Forumwright\Http\Middleware\WholeUploads;
 use Forumwright\Install\Folders;
@@ -147,6 +156,7 @@ use Forumwright\Support\SqliteConnection;
 use Forumwright\Support\WhenMade;
 use Forumwright\Update\FinishController;
 use Forumwright\Update\LastStep;
+use Forumwright\Uploads\Taken;
 use Forumwright\View\Kit;
 use Forumwright\View\Names;
 use Forumwright\View\Slots;
@@ -217,6 +227,10 @@ final class ForumwrightServiceProvider extends ServiceProvider
         config(['auth.passwords.'.Opening::BROKER => ['table' => 'opening_tokens', 'expire' => Opening::DAYS * 1440, 'throttle' => 0] + (array) config('auth.passwords.users', ['provider' => 'users'])]);
 
         Connection::resolverFor('sqlite', fn (mixed $pdo, string $database, string $prefix, array $config): SqliteConnection => new SqliteConnection($pdo, $database, $prefix, $config));
+        // An authenticator's code counts for the half minute it's shown and the one before and after, wherever one is asked for: the
+        // sign-in, the admin's, a change in the settings. Filament's own four minutes each way are seventeen right answers at a time.
+        $this->app->resolving(AppAuthentication::class, fn (AppAuthentication $app) => $app->codeWindow(TwoFactor::CODE_STEPS));
+        $this->app->scoped('forumwright.thread-lessons', fn (): ArrayObject => new ArrayObject); // Courses::lessonForThread()
         $this->app->scoped(LinkPreviews::class);
         $this->app->scoped(ResumeDesigns::class);
         $this->app->scoped(Embeds::class);
@@ -248,6 +262,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
         $this->app->singleton(Tabs::class);
         $this->app->singleton(Bands::class);
         $this->app->singleton(Kinds::class);
+        $this->app->singleton(Taken::class);
         $this->app->singleton(AdminRegistry::class);
         $this->app->singleton(MailSetup::class);
         $this->app->scoped(Faces::class);
@@ -348,7 +363,13 @@ final class ForumwrightServiceProvider extends ServiceProvider
             return;
         }
         // Livewire's own upload limit has no name, so it would share its count with every other unnamed one (an extension's).
-        config(['livewire.temporary_file_upload.middleware' => [...Arr::wrap(config('livewire.temporary_file_upload.middleware') ?: 'throttle:60,1,livewire-upload'), WholeUploads::class]]);
+        config(['livewire.temporary_file_upload.middleware' => [...Arr::wrap(config('livewire.temporary_file_upload.middleware') ?: 'throttle:60,1,livewire-upload'), UploadAllowance::class, WholeUploads::class]]);
+        // A member begins an upload in a component: what an extension said that component takes is theirs for the next minutes.
+        \Livewire\on('call', function (mixed $component, mixed $method): void {
+            if ($method === '_startUpload' && is_object($component)) {
+                $this->app->make(Taken::class)->begun($component, Auth::user());
+            }
+        });
 
         Mail::extend('mailwright', fn (array $config) => new MailwrightTransport((string) ($config['endpoint'] ?? ''), (string) ($config['key'] ?? '')));
 
@@ -422,6 +443,12 @@ final class ForumwrightServiceProvider extends ServiceProvider
             }
         });
 
+        // A community always keeps an owner who can sign in, whoever suspends and whichever way.
+        User::saving(function (User $u): void {
+            if ($u->exists && $u->suspended_at !== null && $u->isDirty('suspended_at')) {
+                $this->app->make(LastOwner::class)->stays($u);
+            }
+        });
         User::updated(TellLetIn::confirmed(...));
 
         // Fewer people can read something now: what the community posted about it on Bluesky may have to come down.
@@ -515,7 +542,11 @@ final class ForumwrightServiceProvider extends ServiceProvider
                 }
             });
         }
+        // When this browser signed in, with "keep me signed in" too: a session from before "Sign out everywhere" is over.
+        Event::listen(Login::class, fn () => $this->app->bound('session') ? session([WayIn::SINCE => now()->getTimestamp()]) : null);
         Event::listen(PasswordReset::class, fn (PasswordReset $e) => $e->user instanceof User ? $this->app->make(Receiver::class)->stopAccepting($e->user) : null);
+        Event::listen(PasswordReset::class, fn (PasswordReset $e) => $e->user instanceof User ? $this->app->make(SecondStepTries::class)->clear($e->user) : null); // whoever had the old one begins at nothing
+        Event::listen(SignedOutElsewhere::class, fn (SignedOutElsewhere $e) => $this->app->make(Receiver::class)->stopAccepting($e->user));
         // Emails and background jobs link to the site's own address, whoever's request they start in.
         $this->app->bind(MailChannel::class, NoticeChannel::class);
         $this->app->make(Bands::class)->listen();
@@ -601,6 +632,10 @@ final class ForumwrightServiceProvider extends ServiceProvider
         // After every address of extensions and of the site itself, so it takes none away.
         $this->app->booted(function (): void {
             if (! $this->app->routesAreCached()) {
+                // Filament's two download addresses are for exports and imports of its own kind. Forumwright has none, and no tables for them: nothing is there.
+                foreach (['exports.download' => 'exports/{export}/download', 'imports.failed-rows.download' => 'imports/{import}/failed-rows/download'] as $name => $path) {
+                    Route::get(config('filament.system_route_prefix', 'filament').'/'.$path, fn () => abort(404))->middleware([Nowhere::class, 'web'])->name('filament.'.$name);
+                }
                 Route::match(Nowhere::METHODS, '/{nowhere}', fn () => abort(404))->where('nowhere', '.*')->middleware([Nowhere::class, 'web'])->fallback()->name(Nowhere::NAME);
             }
         });
@@ -631,6 +666,7 @@ final class ForumwrightServiceProvider extends ServiceProvider
 
         if ($this->app->bound(Kernel::class)) {
             $this->app->make(Kernel::class)->pushMiddleware(IndexingHeader::class);
+            $this->app->make(Kernel::class)->pushMiddleware(AnswerOwnAddress::class);
         }
 
         $extensions = $this->app->make(ExtensionManager::class);

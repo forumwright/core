@@ -64,7 +64,7 @@ final class Updater
      */
     public static function blocker(?array $release): ?string
     {
-        if (Updates::kind() !== 'zip') {
+        if (! Updates::oneClick()) {
             return match (Updates::kind()) {
                 'composer' => 'This site was installed with Composer. In its folder, run: composer update forumwright/core -W',
                 'docker' => 'This copy runs in Docker: update it with docker compose pull, then docker compose up -d.',
@@ -76,7 +76,8 @@ final class Updater
             return 'No newer release.';
         }
         if (version_compare(PHP_VERSION, $release['min_php'], '<')) {
-            return 'This release needs PHP '.$release['min_php'].' or newer; this server has '.PHP_VERSION.'.';
+            return 'This release needs PHP '.$release['min_php'].' or newer; '.(Updates::kind() === 'docker'
+                ? 'this container has '.PHP_VERSION.'. PHP comes with the image: run docker compose pull, then docker compose up -d.' : 'this server has '.PHP_VERSION.'.');
         }
         if (! class_exists(ZipArchive::class)) {
             return 'PHP’s zip extension is needed to unpack updates.';
@@ -130,17 +131,28 @@ final class Updater
         }
         @mkdir($dir, 0775, true);
         $zip = $dir.'/download.zip';
-        Http::timeout(300)->sink($zip)->get($release['zip']['url'])->throw();
+        try {
+            Http::timeout(300)->sink($zip)->get($release['zip']['url'])->throw();
+        } catch (Throwable $e) {
+            @unlink($zip);
+            throw $e;
+        }
         if (($release['zip']['size'] > 0 && filesize($zip) !== $release['zip']['size']) || ! hash_equals($release['zip']['sha256'], (string) hash_file('sha256', $zip))) {
             @unlink($zip);
             throw new RuntimeException('The download doesn’t match the signed release (size or checksum): nothing was changed.');
         }
         $archive = new ZipArchive;
-        if ($archive->open($zip) !== true || ! $archive->extractTo($dir.'/new')) {
-            throw new RuntimeException('The release zip couldn’t be unpacked: nothing was changed.');
+        try {
+            $whole = $archive->open($zip) === true && $archive->extractTo($dir.'/new');
+        } catch (Throwable) {
+            $whole = false; // PHP's own warning about a full disk arrives as an exception
+        }
+        @unlink($zip);
+        if (! $whole) {
+            self::clear($dir.'/new'); // or a full disk stays full, and the site can't write either
+            throw new RuntimeException('The release zip couldn’t be unpacked: nothing was changed. Is the disk full?');
         }
         $archive->close();
-        @unlink($zip);
         $root = $dir.'/new/forumwright';
         if (trim((string) @file_get_contents($root.'/VERSION')) !== $release['version'] || ! is_file($root.'/vendor/autoload.php')) {
             throw new RuntimeException('The release zip isn’t a complete Forumwright '.$release['version'].': nothing was changed.');
@@ -179,7 +191,7 @@ final class Updater
     public static function prepareUndo(): array
     {
         $s = self::state();
-        if (($s['status'] ?? null) !== 'done' || ! is_dir((string) ($s['backup'] ?? ''))) {
+        if (! self::canUndo()) {
             throw new RuntimeException('There’s no update to undo.');
         }
         if (Backups::unfinished() !== null) {
@@ -188,12 +200,21 @@ final class Updater
         self::clear(self::dir().'/failed');
         $token = Str::random(40);
         self::save(['status' => 'undo', 'token' => hash('sha256', $token), 'started_at' => time()] + array_diff_key($s, ['undo_failed' => 1, 'pages_left' => 1]));
+        self::restartWorkers(); // now: after it, the older version is back and doesn't know that there was an undo
         $runner = 'fw-update-'.substr(hash('sha256', $token), 0, 16).'.php';
         self::writeRunner(public_path($runner), self::dir().'/state.json');
         $secret = Str::random(32);
         self::maintenanceReady($secret);
 
         return ['url' => url('/'.$runner).'?token='.$token.'&undo=1', 'cookie' => MaintenanceModeBypassCookie::create($secret)];
+    }
+
+    /** Whether the version before is still here, and what runs is the code it would go back into (Docker can run the image's own). */
+    public static function canUndo(): bool
+    {
+        $s = self::state();
+
+        return ($s['status'] ?? null) === 'done' && is_dir((string) ($s['backup'] ?? '')) && realpath((string) ($s['base'] ?? '')) === realpath(base_path());
     }
 
     /** Whether an update waits for its last step with this token; throws when none does. */
@@ -363,6 +384,7 @@ final class Updater
             } catch (Throwable) {
                 // Already linked, or symlinks aren't allowed here (the README covers it).
             }
+            self::restartWorkers(); // while the site is closed they rest, so none does a job with half of each version
             // Out of maintenance first: during it /up answers 503. If the check fails, the runner rolls back anyway.
             Artisan::call('up');
             self::healthCheck();
@@ -398,7 +420,8 @@ final class Updater
                 Artisan::call('down', ['--retry' => 30]); // stays closed: the runner opens it once the old files are back too
             }
             // Back in use already: what was written since is kept in a backup of its own.
-            app(Backups::class)->restore($name, safetyBackup: ! $swapped, catchUp: false);
+            // Another program's tables in the same database have nothing to do with this: they're left as they are, and nobody is asked.
+            app(Backups::class)->restore($name, safetyBackup: ! $swapped, catchUp: false, strangers: Backups::LEAVE);
             self::save(['db_restored' => $name] + array_diff_key($s, ['db_restore_failed' => 1]));
         } catch (Throwable $e) {
             // The runner reads it: the site stays closed, and the owner is told why and from which backup to try again.
@@ -413,13 +436,26 @@ final class Updater
     /** The site's pages render with the new code (asked over HTTP; a host that blocks that is trusted to this request). */
     private static function healthCheck(): void
     {
+        // Our Docker image has its web server beside PHP, and often no way to its own public address.
+        $docker = Updates::kind() === 'docker';
         try {
-            $response = Http::timeout(15)->withoutRedirecting()->get(url('/up'));
+            $response = Http::timeout(15)->withoutRedirecting()->withHeaders($docker ? ['Host' => (string) parse_url(url('/'), PHP_URL_HOST)] : [])
+                ->get($docker ? 'http://127.0.0.1:8080/up' : url('/up'));
         } catch (Throwable) {
             return;
         }
         if ($response->serverError()) {
             throw new RuntimeException('The site’s health check failed after the update ('.$response->status().').');
+        }
+    }
+
+    /** Workers keep the code in memory from the moment they start. */
+    private static function restartWorkers(): void
+    {
+        try {
+            Artisan::call('queue:restart');
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 

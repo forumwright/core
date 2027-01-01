@@ -7,6 +7,7 @@ use Forumwright\Access\AccessResolver;
 use Forumwright\Access\Approvals;
 use Forumwright\Access\PasswordGuesses;
 use Forumwright\Access\ResetSecondStep;
+use Forumwright\Access\SecondStepTries;
 use Forumwright\Access\TwoFactor;
 use Forumwright\Access\WayIn;
 use Forumwright\Import\LegacyPasswords;
@@ -79,7 +80,7 @@ final class Login extends Component
     {
         $this->validate(['login' => 'required|string|max:255', 'password' => 'required|string|max:1000'], ['required' => __('forumwright::auth.fill_in')]);
         $key = 'login:'.Str::lower($this->login).'|'.request()->ip();
-        if (RateLimiter::tooManyAttempts($key, 5)) {
+        if (RateLimiter::hit($key, 60) > 5) { // counted first, as PasswordGuesses does: many at the same moment are five, too
             event(new Lockout(request()));
             throw ValidationException::withMessages(['login' => __('forumwright::auth.throttle', ['seconds' => RateLimiter::availableIn($key)])]);
         }
@@ -101,7 +102,6 @@ final class Login extends Component
             return ! $door->barred($u) && ! $two->on($u);
         }, $this->remember);
         if (! $user instanceof User) {
-            RateLimiter::hit($key, 60);
             throw ValidationException::withMessages(['login' => __('forumwright::auth.failed')]);
         }
         $back();
@@ -138,13 +138,16 @@ final class Login extends Component
     }
 
     /** The second step: the authenticator app's code, or one of the recovery codes. */
-    public function confirmCode(WayIn $door, TwoFactor $two): mixed
+    public function confirmCode(WayIn $door, TwoFactor $two, SecondStepTries $tries): mixed
     {
         $this->validate(['code' => 'required|string|max:60'], ['required' => __('forumwright::auth.fill_in')], ['code' => __('forumwright::auth.code')]);
         $user = $door->waiting();
         if ($user === null || ! $two->on($user)) {
             $this->startOver($door);
             throw ValidationException::withMessages(['login' => __('forumwright::auth.code_late')]);
+        }
+        if (($wait = $tries->waits($user)) !== null) {
+            throw ValidationException::withMessages(['code' => $wait]);
         }
         $key = 'login-code:'.$user->id;
         if (RateLimiter::tooManyAttempts($key, 5)) {
@@ -160,9 +163,11 @@ final class Login extends Component
         $code = (string) preg_replace('/\s+/', '', $this->code);
         if (! ($this->recovery ? $app->verifyRecoveryCode($code, $user) : $app->verifyCode($code, (string) $user->getAppAuthenticationSecret(), shouldPreventCodeReuse: true))) {
             $this->code = '';
+            $tries->wrong($user);
             throw ValidationException::withMessages(['code' => __($this->recovery ? 'forumwright::auth.recovery_wrong' : 'forumwright::auth.code_wrong')]);
         }
         RateLimiter::clear($key);
+        $tries->clear($user);
         $next = $door->afterWaiting($user);
         if ($this->recovery) {
             // The next page says how many are left; with none, every page says what to do now (two-factor-left).

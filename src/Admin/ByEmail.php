@@ -100,8 +100,8 @@ final class ByEmail extends Component
             $this->source === 'mailwright' && ! preg_match('#^https?://[^/\s]+$#i', $host) => 'Enter your Mailwright’s address, like https://mail.example.com.',
             default => null,
         };
-        // A saved password never goes to another server or another mailbox.
-        $same = $before['source'] === $this->source && $before['host'] === $host && $before['username'] === trim($this->username);
+        // A saved password never goes to another server, another port of it or another mailbox.
+        $same = $before['source'] === $this->source && $before['host'] === $host && $before['port'] === ((int) $this->port ?: 993) && $before['username'] === trim($this->username);
         $secret = $this->secret !== '' ? $this->secret : ($same ? $this->savedSecret() : '');
         if ($problem === null && $secret === '' && $this->source === 'mailwright') {
             $sends = $this->sending();

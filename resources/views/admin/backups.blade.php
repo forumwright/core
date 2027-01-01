@@ -22,6 +22,15 @@
                 </x-filament::section>
             @endif
 
+            @if ($strangers !== [])
+                <x-filament::section>
+                    <x-slot name="heading">{{ trans_choice('{1} A table that isn’t Forumwright’s|[2,*] Tables that aren’t Forumwright’s', count($strangers)) }}</x-slot>
+                    <p class="fwa-note">{{ trans_choice('forumwright::admin.backup_strangers', count($strangers), ['tables' => implode(', ', $strangers)]) }} {{ __('forumwright::admin.backup_strangers_do') }}</p>
+                    <label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" wire:model="oursToo"> {{ __('forumwright::admin.backup_ours_too') }}</label>
+                    <p class="fwa-note" style="margin-top:4px">{{ __('forumwright::admin.backup_ours_too_help') }}</p>
+                </x-filament::section>
+            @endif
+
             <x-filament::section>
                 <x-slot name="heading">Your backups</x-slot>
                 @if ($backups === [])
@@ -53,6 +62,7 @@
                             </li>
                         @endforeach
                     </ul>
+                    <p class="fwa-note" style="margin-top:14px">{{ __('forumwright::admin.restore_own_only') }}</p>
                 @endif
             </x-filament::section>
         </div>

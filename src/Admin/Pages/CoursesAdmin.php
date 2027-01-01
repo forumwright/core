@@ -59,6 +59,7 @@ final class CoursesAdmin extends Page implements HasSchemas
     public function save(Settings $settings): void
     {
         $settings->set('courses.video_mb', max(1, (int) ($this->form->getState()['video_mb'] ?? 500)));
+        $this->wrote('site.courses');
         Notification::make()->title('Saved.')->success()->send();
     }
 

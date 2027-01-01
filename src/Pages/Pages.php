@@ -102,7 +102,7 @@ final class Pages
         $groups = null;
         $menu = [];
         foreach ($this->index()['menu'] as [$name, $slug, $for]) {
-            $shows = $for === 'everyone' || ($viewer !== null && $for === 'members');
+            $shows = $for === 'everyone' || ($for === 'members' && self::member($viewer));
             if ($viewer !== null && str_starts_with($for, 'group:')) {
                 $groups ??= GroupMember::query()->where('user_id', $viewer->id)->where('state', 'active')->pluck('group_id')->map(fn ($id): int => (int) $id)->all();
                 $shows = in_array((int) substr($for, 6), $groups, true);
@@ -115,10 +115,16 @@ final class Pages
         return $menu;
     }
 
+    /** "Members" means members here too: their address is confirmed and they've been let in. Whoever builds the pages reads them. */
+    public static function member(?User $viewer): bool
+    {
+        return $viewer !== null && ($viewer->hasArrived() || $viewer->can('pages.manage'));
+    }
+
     public function mayOpen(Page $page, ?User $viewer): bool
     {
         return match ($page->audience) {
-            'members' => $viewer !== null,
+            'members' => self::member($viewer),
             'group' => $viewer !== null && $page->group_id !== null
                 && (GroupMember::query()->where('group_id', $page->group_id)->where('user_id', $viewer->id)->where('state', 'active')->exists() || $viewer->can('pages.manage')),
             default => true,
@@ -141,6 +147,17 @@ final class Pages
         $page->save();
 
         return $page;
+    }
+
+    /**
+     * The addresses that lead to a block: its own, and the ones it had before.
+     *
+     * @param  array<string, mixed>  $block
+     * @return list<string>
+     */
+    public static function parts(array $block): array
+    {
+        return isset($block['part']) ? [$block['part'], ...($block['also'] ?? [])] : [];
     }
 
     /**
@@ -185,8 +202,16 @@ final class Pages
             $above = Field::text('above', '', 60)->clean($b['above'] ?? null);
             // An address for this part of the page (#groups). Two can't have the same, and some are the site's own.
             $part = Link::part($b['part'] ?? null);
-            $part = preg_match('/^(main$|b-|fw-)/', $part) || in_array($part, array_column($out, 'part'), true) ? '' : $part;
-            $out[$id] = $new + array_filter($extra) + array_filter(['above' => $above, 'part' => $part], fn (string $v): bool => $v !== '');
+            // The names it had before still lead here ("also").
+            $taken = array_merge([], ...array_map(self::parts(...), array_values($out)));
+            $names = [];
+            foreach ([$part, ...array_slice(array_filter((array) ($b['also'] ?? []), is_string(...)), 0, 5)] as $name) {
+                $name = Link::part($name);
+                if ($name !== '' && preg_match('/^(main$|b-|fw-)/', $name) !== 1 && ! in_array($name, [...$names, ...$taken], true)) {
+                    $names[] = $name;
+                }
+            }
+            $out[$id] = $new + array_filter($extra) + array_filter(['above' => $above, 'part' => $names[0] ?? '', 'also' => array_slice($names, 1)], fn (string|array $v): bool => $v !== '' && $v !== []);
         }
 
         // A button to a part that's gone leads nowhere, so it isn't drawn.
@@ -243,6 +268,7 @@ final class Pages
      */
     public function publish(Page $page, User $by, array $with = []): Page
     {
+        $this->guard($page, $by);
         $pro = $this->pro->has(self::PRO);
         // A date is never quietly dropped: without it the page would be up now, not next week.
         if (! $pro && (! $page->isHome() || filled($with['publish_at'] ?? null) || filled($with['unpublish_at'] ?? null))) {
@@ -256,6 +282,9 @@ final class Pages
         $page->updated_by = $by->id;
         // Whoever publishes without a word about the menu leaves it as it is.
         $intoMenu = $page->isHome() || ! array_key_exists('menu_name', $with) ? null : $this->intoMenu($page, $chosen['menu_name'] !== null);
+        if (($chosen['audience'] ?? 'everyone') !== 'everyone' && app(OwnAddress::class)->of($page->id) !== null) {
+            throw ValidationException::withMessages(['audience' => __('forumwright::pages.own_everyone')]);
+        }
         if ($at !== null) {
             if ($intoMenu === true && ! $page->isLive()) {
                 $this->tellMenu($page, true); // its place is kept from now on, and nobody sees it before the page is there
@@ -274,6 +303,14 @@ final class Pages
         $this->log->record($by, 'page.published', 'page', $page->id, ['title' => $page->title]);
 
         return $page;
+    }
+
+    /** The front page of another address is only an owner's to publish or to take down. $by null: a date they set. */
+    private function guard(Page $page, ?User $by): void
+    {
+        if ($by !== null && ($own = app(OwnAddress::class))->of($page->id) !== null && ! $own->may($by)) {
+            throw ValidationException::withMessages(['page' => __('forumwright::pages.own_owner')]);
+        }
     }
 
     /**
@@ -313,6 +350,7 @@ final class Pages
     /** The set date is off, and nothing chosen for it stays. The draft does. */
     public function unschedule(Page $page, User $by): void
     {
+        $this->guard($page, $by);
         $page->forceFill(['publish_at' => null, 'waiting' => null, 'updated_by' => $by->id])->save();
         $this->reindex();
         $this->log->record($by, 'page.unscheduled', 'page', $page->id, ['title' => $page->title]);
@@ -362,6 +400,7 @@ final class Pages
 
     public function unpublish(Page $page, ?User $by): void
     {
+        $this->guard($page, $by);
         // By itself, at its date: a new version that's set for later still comes. By hand: that's off too.
         $page->forceFill(($by === null ? [] : ['publish_at' => null, 'waiting' => null]) + ['published_at' => null, 'unpublish_at' => null, 'live' => null, 'drawn' => null, 'updated_by' => $by->id ?? $page->updated_by, 'pictures' => Pictures::idsIn([$page->blocks])])->save();
         $this->afterGone($page);
@@ -370,6 +409,8 @@ final class Pages
 
     public function delete(Page $page, User $by): void
     {
+        $this->guard($page, $by);
+        app(OwnAddress::class)->forget($page->id);
         $page->delete(); // its versions with it; its pictures go with the daily sweep
         $this->afterGone($page);
         $this->log->record($by, 'page.deleted', 'page', $page->id, ['title' => $page->title]);

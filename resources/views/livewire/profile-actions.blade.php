@@ -14,6 +14,7 @@
             <select id="profile-reason" wire:model="reason" class="fw-input">
                 @foreach (\Forumwright\Models\Report::REASONS as $r)<option value="{{ $r }}">{{ __('forumwright::messages.reason_'.$r) }}</option>@endforeach
             </select>
+            @error('reason')<p class="mt-2 text-sm font-semibold text-fw-danger" role="alert">{{ $message }}</p>@enderror
             <div class="mt-3 flex gap-2">
                 <button type="submit" class="fw-btn fw-btn-primary">{{ __('forumwright::messages.send_report') }}</button>
                 <button type="button" wire:click="$set('reporting', false)" class="fw-btn fw-btn-quiet">{{ __('forumwright::messages.cancel') }}</button>

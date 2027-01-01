@@ -2,6 +2,8 @@
 
 namespace Forumwright\Activity;
 
+use Forumwright\Access\StaffOnly;
+use Forumwright\Forum\TagAccess;
 use Forumwright\Models\Post;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -22,6 +24,8 @@ final class Pulse
 
     /** The sparkline: the last hour in 5-minute steps. */
     public const BUCKETS = 12;
+
+    public function __construct(private readonly TagAccess $tags, private readonly StaffOnly $staff) {}
 
     /**
      * @param  Builder<Post>  $visible  the posts the viewer may see (hidden ones already left out)
@@ -98,15 +102,20 @@ final class Pulse
 
     /**
      * Discussions and threads nobody has answered yet (titled, not pinned or locked), from the last two weeks, the
-     * longest-waiting first.
+     * longest-waiting first. What somebody from the team started never waits. Once a tag is said to be for questions,
+     * only those tags count, and no group threads.
      *
      * @param  Builder<Post>  $visible
      * @return Collection<int, Post>
      */
     public function waiting(Builder $visible, int $limit = 4): Collection
     {
+        $tags = $this->tags->waiting();
+
         return (clone $visible)->reorder()->where('replies_count', 0)->where('created_at', '>=', Carbon::now()->subDays(14))
-            ->whereNotNull('title')->where('title', '<>', '')->whereNull('pinned_at')->whereNull('locked_at')->orderBy('created_at')->limit($limit)->with('group')->get();
+            ->whereNotNull('title')->where('title', '<>', '')->whereNull('pinned_at')->whereNull('locked_at')
+            ->where(fn (Builder $q) => $q->whereNull('user_id')->orWhereNotIn('user_id', $this->staff->people()))
+            ->when($tags !== null, fn (Builder $q) => $q->whereIn('main_tag_id', $tags ?? []))->orderBy('created_at')->limit($limit)->with('group')->get();
     }
 
     /**

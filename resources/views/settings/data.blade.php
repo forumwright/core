@@ -46,7 +46,9 @@
                     <p class="mt-1 text-fw-muted">{{ __('forumwright::members.erase_help') }}</p>
                 </div>
             </div>
-            @if ($lastAdmin)
+            @if ($lastOwner)
+                <p class="mt-5 border-t border-fw-line pt-5 text-fw-muted">{{ __('forumwright::members.erase_last_owner') }} <a href="{{ \Forumwright\Admin\Resources\Members\MembersResource::getUrl() }}" class="font-semibold text-fw-accent underline">{{ __('forumwright::members.erase_last_owner_go') }}</a></p>
+            @elseif ($lastAdmin)
                 <p class="mt-5 border-t border-fw-line pt-5 text-fw-muted">{{ __('forumwright::members.erase_last_admin') }}</p>
             @else
                 @php $shares = app(\Forumwright\Federation\Fed::class)->shares($viewer) || in_array(true, app(\Forumwright\Networks\Answers::class)->of($viewer), true); @endphp

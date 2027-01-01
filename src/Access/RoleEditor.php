@@ -8,6 +8,7 @@ use Forumwright\Models\User;
 use Forumwright\Pages\Renderer;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
@@ -48,6 +49,9 @@ final class RoleEditor
         $frees = in_array($now, [Effect::Never->value, Effect::Block->value], true) && $now !== $effect?->value;
         if (($effect === Effect::Allow || $frees) && ! $this->access->mayGive($actor, $permission, $scope)) {
             throw ValidationException::withMessages(['permission' => __($effect === Effect::Allow ? 'forumwright::access.not_yours_to_give' : 'forumwright::access.not_yours_to_free')]);
+        }
+        if ($effect === Effect::Never && $now !== Effect::Never->value) {
+            $this->notFromEquals($actor, $role);
         }
         $sees = $this->db->transaction(function () use ($where, $effect, $role, $permission, $scope): bool {
             $rule = $this->db->table('role_permissions')->where($where);
@@ -100,6 +104,9 @@ final class RoleEditor
             $role->trust_max = isset($data['trust_max']) ? max($role->trust_min, min(4, (int) $data['trust_max'])) : null;
             if ($role->isDirty(['trust_min', 'trust_max'])) { // some get it, others lose it
                 $this->notBeyond('role_beyond_range', $role, [...$this->access->beyond($actor, $role), ...$this->access->beyond($actor, $role, taking: true)]);
+                if ($this->db->table('role_permissions')->where('role_id', $role->id)->where('effect', Effect::Never->value)->exists()) {
+                    $this->notFromEquals($actor, $role);
+                }
             }
         }
         $role->save();
@@ -147,14 +154,16 @@ final class RoleEditor
         $this->notBeyond('role_beyond', $role, $this->access->beyond($actor, $role));
         $has = $this->db->table('role_user')->where(['role_id' => $role->id, 'user_id' => $member->id])->first(['expires_at']);
         $ends = $has?->expires_at === null ? null : Carbon::parse($has->expires_at);
-        if ($has !== null && ! $ends?->isPast() && $expiresAt !== null && ($ends === null || $expiresAt->lt($ends))) {
-            $this->mayTake($actor, $member, $role); // ending it sooner is taking it, only later
-        }
-        $this->db->table('role_user')->upsert(
-            [['role_id' => $role->id, 'user_id' => $member->id, 'expires_at' => $expiresAt, 'granted_by' => $actor->id, 'created_at' => now()]],
-            ['user_id', 'role_id'],
-            ['expires_at', 'granted_by'],
-        );
+        $this->db->transaction(function () use ($actor, $member, $role, $expiresAt, $has, $ends): void { // asked and done as one step: see LastOwner
+            if ($has !== null && ! $ends?->isPast() && $expiresAt !== null && ($ends === null || $expiresAt->lt($ends))) {
+                $this->mayTake($actor, $member, $role); // ending it sooner is taking it, only later
+            }
+            $this->db->table('role_user')->upsert(
+                [['role_id' => $role->id, 'user_id' => $member->id, 'expires_at' => $expiresAt, 'granted_by' => $actor->id, 'created_at' => now()]],
+                ['user_id', 'role_id'],
+                ['expires_at', 'granted_by'],
+            );
+        });
         $this->log->record($actor, 'member.role_give', 'user', $member->id, ['role' => $role->name, 'expires_at' => $expiresAt?->toIso8601String()]);
         $this->access->flush();
     }
@@ -164,8 +173,10 @@ final class RoleEditor
         if (! $this->access->canManageRole($actor, $role) || (! $this->access->outranks($actor, $member) && ! $this->isOwner($actor))) {
             throw new AuthorizationException(__('forumwright::access.cannot_give'));
         }
-        $this->mayTake($actor, $member, $role);
-        $this->db->table('role_user')->where('role_id', $role->id)->where('user_id', $member->id)->delete();
+        $this->db->transaction(function () use ($actor, $member, $role): void { // asked and done as one step: see LastOwner
+            $this->mayTake($actor, $member, $role);
+            $this->db->table('role_user')->where('role_id', $role->id)->where('user_id', $member->id)->delete();
+        });
         $this->log->record($actor, 'member.role_take', 'user', $member->id, ['role' => $role->name]);
         $this->access->flush();
     }
@@ -176,7 +187,31 @@ final class RoleEditor
         if ($role->grants_all && $this->db->table('role_user')->where('role_id', $role->id)->where('user_id', '!=', $member->id)->whereNull('expires_at')->doesntExist()) {
             throw ValidationException::withMessages(['role' => __('forumwright::access.last_owner')]);
         }
+        if ($role->grants_all) {
+            app(LastOwner::class)->stays($member, 'role'); // another owner who can't sign in isn't enough
+        }
         $this->notBeyond('role_beyond_taking', $role, $this->access->beyond($actor, $role, taking: true));
+    }
+
+    /**
+     * A Never takes something from everybody who has the role, whatever else they have. Like taking a role away (take()), that's
+     * only for an actor to do to people below them: not to somebody at their own rank or above who has this role too. Owners are never hit.
+     */
+    private function notFromEquals(User $actor, Role $role): void
+    {
+        if ($this->isOwner($actor) || ! in_array($role->auto, [null, Role::AUTO_TRUST], true)) {
+            return;
+        }
+        $lasts = fn (Builder $q) => $q->whereNull('role_user.expires_at')->orWhere('role_user.expires_at', '>', now());
+        $has = $role->auto === null
+            ? $this->db->table('role_user')->where('role_id', $role->id)->where($lasts)->select('user_id')
+            : $this->db->table('users')->where('trust_level', '>=', (int) $role->trust_min)->when($role->trust_max !== null, fn (Builder $q) => $q->where('trust_level', '<=', $role->trust_max))->select('id');
+        $hit = $this->db->table('role_user')->join('roles', 'roles.id', '=', 'role_user.role_id')
+            ->where('roles.position', '<=', $this->access->rank($actor))->where('roles.grants_all', false)
+            ->where('role_user.user_id', '!=', $actor->id)->where($lasts)->whereIn('role_user.user_id', $has)->exists();
+        if ($hit) {
+            throw new AuthorizationException(__('forumwright::access.never_from_equals', ['role' => $role->name]));
+        }
     }
 
     /** @param list<string> $beyond */

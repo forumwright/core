@@ -11,6 +11,7 @@
         @endif
     </x-forumwright::admin.hero>
     @if ($blocker)<p class="fwa-alert" role="status">{{ $blocker }}</p>@endif
+    @if ($newImage)<p class="fwa-alert" role="status">{{ __('forumwright::updates.new_image') }} <code>docker compose pull &amp;&amp; docker compose up -d</code></p>@endif
     @if ($extensions)
         @php $icon = fn (string $n) => \Forumwright\View\Icons::svg($n, 16); $n = count($extensions['stop']); @endphp
         <style>@include('forumwright::admin.extension-styles')</style>
@@ -38,6 +39,8 @@
                 <x-slot name="heading">How updates work</x-slot>
                 @if ($kind === 'docker')
                 <p class="fwa-note">This copy runs in Docker. Its updates come with a new image: <code>docker compose pull &amp;&amp; docker compose up -d</code></p>
+                @if (getenv('FW_CODE') === 'image')<p class="fwa-note" style="margin-top:12px">{{ __('forumwright::updates.switched_off') }}</p>
+                @elseif (is_dir('/usr/src/forumwright'))<p class="fwa-note" style="margin-top:12px">{{ __('forumwright::updates.no_room') }} <code>docker compose exec -u root app chown www-data /var/www/app/storage &amp;&amp; docker compose restart</code></p>@endif
                 <ul class="fwa-checks" style="margin-top:12px">
                     <li><span class="fwa-check is-ok">✓</span><span>Your uploads and settings are never touched. An extension that doesn’t fit the new version is turned off; its data stays.</span></li>
                     <li><span class="fwa-check">!</span><span>Nothing is backed up by itself here, and there’s no undo button. <a href="{{ \Forumwright\Admin\Pages\BackupsAdmin::getUrl() }}">Back up</a> first; to go back, start the image you had and restore that backup.</span></li>
@@ -70,7 +73,7 @@
                     @if ($last === 'done')
                         <p class="fwa-note">{{ $state['from'] }} → {{ $state['to'] }}, {{ $when($state['finished_at'] ?? null) }}.</p>
                         @if (! empty($state['undo_failed']))<p class="fwa-note fwa-bad">The undo didn’t work: {{ $state['undo_failed'] }} Nothing was changed.</p>@endif
-                        @if (is_dir((string) ($state['backup'] ?? '')))
+                        @if (\Forumwright\Update\Updater::canUndo())
                             <div class="fwa-actions" style="margin-top:10px"><x-filament::button color="gray" outlined wire:click="undo" data-fw-confirm="Put {{ $state['from'] }} back? Database changes the update made stay (they’re made to work with older versions)." data-fw-confirm-ok="Undo the update">Undo this update</x-filament::button></div>
                         @endif
                     @elseif ($last === 'undone')

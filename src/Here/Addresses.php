@@ -2,10 +2,11 @@
 
 namespace Forumwright\Here;
 
+use Forumwright\Pages\OwnAddress;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\SiteAddress;
 
-/** The other addresses that show a page of this community, connected by the owner. Only they may ask who is there. */
+/** The other addresses that show a page of this community, connected by the owner: with a page of their own there, or by name. Only they may ask who is there. */
 final class Addresses
 {
     /** @var string a setting: list<string> of whole origins, https://example.com */
@@ -16,7 +17,7 @@ final class Addresses
     /** @return list<string> */
     public function all(): array
     {
-        return array_values(array_unique(array_filter(array_map(self::origin(...), (array) $this->settings->get(self::KEY, [])))));
+        return array_values(array_unique(array_filter(array_map(self::origin(...), [...(array) $this->settings->get(self::KEY, []), ...array_map(OwnAddress::origin(...), array_map(strval(...), array_keys((array) $this->settings->get(OwnAddress::KEY, []))))]))));
     }
 
     /** As a browser writes it: scheme, host and a port that isn't the usual one. Null when it isn't one, or not https. */

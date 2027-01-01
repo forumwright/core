@@ -24,7 +24,7 @@ final class Renderer
     private const VERSION = 1;
 
     /** Any of these in a drawing: the page needs the second stylesheet, too. */
-    private const STYLES = '/class="[^"]*\b(?:pb-lit|pb-sign|pb-frame|pb-serp|pb-seg|pb-pill|pb-enter-lines|is-screens|is-tint)\b/';
+    private const STYLES = '/class="[^"]*\b(?:pb-lit|pb-sign|pb-frame|pb-serp|pb-seg|pb-pill|pb-enter-lines|is-screens|is-tint|pb-list|pb-sum|pb-notes|pb-per|pb-under)\b/';
 
     /** What the owner should know: {page id: {block id: its kind, or "page"}} for what can't be drawn. */
     public const TROUBLE = 'pages.trouble';
@@ -34,6 +34,9 @@ final class Renderer
 
     /** How long a visitor waits for another one who's drawing the same: longer than any drawing takes. */
     private const WAIT_MS = 3000;
+
+    /** @var list<array<string, mixed>> what the blocks that fill themselves say to search engines, on the page drawn last */
+    private array $said = [];
 
     /** @var list<string>|null the paths of the places behind the door of a closed community */
     private ?array $inside = null;
@@ -58,6 +61,16 @@ final class Renderer
         $filled = $this->fill($page, $parts, $who);
 
         return self::leading(implode('', array_map(fn (array $p): string => $this->within($p['html'] ?? $filled[$p['id']] ?? '', $p['type'], $who), $parts)));
+    }
+
+    /**
+     * What the page drawn last tells search engines: what was written down when it was published, and what the blocks that fill themselves show now.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function facts(Page $page): array
+    {
+        return [...($page->drawn['facts'] ?? []), ...$this->said];
     }
 
     /**
@@ -94,11 +107,7 @@ final class Renderer
         $facts = [];
         foreach ($live['blocks'] as $b) {
             $type = empty($b['hidden']) && empty($b['who']) ? $this->registry->get($b['type']) : null;
-            try {
-                $facts[] = $type?->facts(Field::cleanAll($type->fields(), $b['c']));
-            } catch (\Throwable $e) {
-                report($e); // search engines do without
-            }
+            $facts[] = $type === null || $this->fills($type, $b) ? null : $this->told($type, $b['c']); // the others' go with each drawing
         }
 
         // Only with fine tuning: its blocks' rules and fonts.
@@ -171,8 +180,8 @@ final class Renderer
             $part = ['id' => $b['id'], 'type' => $b['type'], 'v' => $this->version($type), 'who' => $b['who'] ?? null];
             if ($type === null) {
                 $part['html'] = $had[$b['id']]['html'] ?? '';
-            } elseif ($this->keeps($type, $b) !== null) {
-                $part += ['block' => $b, 'at' => $at];
+            } elseif ($this->perVisitor($type, $clean = ['c' => $this->cleaned($type, $b)] + $b) || $this->keeps($type, $b) !== null) {
+                $part += ['block' => $clean, 'at' => $at]; // cleaned, so nobody has to ask for its fields again at a visit
             } else {
                 $html = $this->attempt($b, null, $at);
                 $part += $html !== null ? ['html' => $html] : ['html' => $had[$b['id']]['html'] ?? '', 'retry' => now()->getTimestamp() + self::RETRY];
@@ -204,7 +213,7 @@ final class Renderer
      * @param  array<string, mixed>  $b
      * @param  array{main: bool, first: bool, under: string}  $at
      */
-    private function attempt(array $b, ?Audience $who, array $at, bool $editing = false): ?string
+    private function attempt(array $b, ?Audience $who, array $at, bool $editing = false, bool $cleaned = false): ?string
     {
         $type = $this->registry->get($b['type']);
         if ($type === null) {
@@ -212,12 +221,13 @@ final class Renderer
         }
         try {
             // A block added since its last change may have fields this one doesn't know: each gets its empty value.
-            $c = Field::cleanAll($type->fields(), $b['c']);
+            $c = $cleaned ? $b['c'] : Field::cleanAll($type->fields(), $b['c']);
             if ($who !== null && ! $type->isFor($who, $c)) {
                 return '';
             }
             $layout = isset($type->layouts()[$b['layout'] ?? '']) ? $b['layout'] : (string) array_key_first($type->layouts());
-            $data = $type->data($c, $who ?? new Audience);
+            $who ??= new Audience;
+            $data = $type->data($c, $this->perVisitor($type, ['c' => $c] + $b) ? $who->alone() : $who);
             $inner = $this->views->make($type->view(), $data + ['c' => $c, 'layout' => $layout, 'd' => new Draw($b['id'], $this->pictures, $editing, $at['main'], $at['first'], '', $b['above'] ?? '')])->render();
         } catch (\Throwable $e) {
             report($e);
@@ -259,7 +269,7 @@ final class Renderer
         $design = $b['design'] ?? [];
         $class = 'pb-s pb-'.$b['type'].($b['layout'] ? ' is-'.$b['layout'] : '').' on-'.($b['tone'] ?? 'page').Design::classes($design);
 
-        return '<section id="b-'.e($b['id']).'" class="'.e($class).'">'.(isset($b['part']) ? '<i class="pb-part" id="'.e($b['part']).'"></i>' : '').Design::back($design, $this->pictures, $at['first']).self::portable($inner).Design::edge($design, $at['under']).'</section>';
+        return '<section id="b-'.e($b['id']).'" class="'.e($class).'">'.implode('', array_map(fn (string $name): string => '<i class="pb-part" id="'.e($name).'"></i>', Pages::parts($b))).Design::back($design, $this->pictures, $at['first']).self::portable($inner).Design::edge($design, $at['under']).'</section>';
     }
 
     /**
@@ -268,20 +278,25 @@ final class Renderer
      */
     private function fill(Page $page, array $parts, Audience $who): array
     {
-        $live = [];
+        $this->said = [];
+        $live = $own = [];
         foreach ($parts as $p) {
             $type = isset($p['block']) ? $this->registry->get($p['type']) : null;
-            if ($type !== null) {
+            if ($type !== null && $this->perVisitor($type, $p['block'])) { // for this visitor alone: drawn now, and never kept
+                $own[$p['id']] = $this->attempt($p['block'], $who, $p['at'], cleaned: true);
+                $this->trouble($page->id, $p['id'], $own[$p['id']] === null ? $p['type'] : null);
+            } elseif ($type !== null) {
                 $live[] = ['v' => $this->version($type)] + $p;
             }
         }
+        $own = array_map(strval(...), $own);
         if ($live === []) {
-            return [];
+            return $own;
         }
         $base = 'fw:page:'.$this->epoch->now().':'.$page->id.'.'.$page->version.':'.app()->getLocale().':'.$who->key().':';
         $keys = [];
         foreach ($live as $p) {
-            $keys[$p['id']] = $base.$p['id']; // not its version: the last drawing stays good when a newer one can't be made
+            $keys[$p['id']] = $base.$p['id'].$this->varies($this->registry->get($p['type']), $p['block'], $who); // not its version: the last drawing stays good when a newer one can't be made
         }
         $kept = Cache::many(array_values($keys));
         // By reference, both: they're asked again after waiting.
@@ -309,13 +324,43 @@ final class Renderer
                 $for = max(10, (int) $this->keeps($this->registry->get($p['type']), $p['block']));
                 $html = $this->attempt($p['block'], $who, $p['at']);
                 $this->trouble($page->id, $p['id'], $html === null ? $p['type'] : null);
-                $kept[$key] = $html !== null ? ['html' => $html, 'until' => $now + $for, 'v' => $p['v']] : ['html' => $kept[$key]['html'] ?? '', 'until' => $now + 60, 'v' => $p['v']];
+                $facts = $html !== null && $html !== '' && empty($p['who']) ? $this->told($this->registry->get($p['type']), $p['block']['c']) : null; // what isn't shown isn't told either
+                $kept[$key] = $html !== null ? ['html' => $html, 'until' => $now + $for, 'v' => $p['v'], 'facts' => $facts] : ['html' => $kept[$key]['html'] ?? '', 'until' => $now + 60, 'v' => $p['v'], 'facts' => $kept[$key]['facts'] ?? null];
                 Cache::put($key, $kept[$key], $html !== null ? $for * 3 : 3600);
             }
             $mine && Cache::forget($base.'busy');
         }
 
-        return array_map(fn (string $key): string => (string) ($kept[$key]['html'] ?? ''), $keys);
+        $this->said = array_values(array_filter(array_map(fn (string $key): ?array => $kept[$key]['facts'] ?? null, $keys)));
+
+        return $own + array_map(fn (string $key): string => (string) ($kept[$key]['html'] ?? ''), $keys);
+    }
+
+    /**
+     * What a block tells search engines, or null: they do without rather than the page.
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>|null
+     */
+    private function told(?Block $type, array $content): ?array
+    {
+        try {
+            return $type?->facts(Field::cleanAll($type->fields(), $content));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    /**
+     * Whether it shows what's happening now, the same for everybody who sees the same.
+     *
+     * @param  array<string, mixed>  $b
+     */
+    private function fills(Block $type, array $b): bool
+    {
+        return $this->keeps($type, $b) !== null && ! $this->perVisitor($type, ['c' => $this->cleaned($type, $b)] + $b);
     }
 
     /**
@@ -388,6 +433,55 @@ final class Renderer
             report($e);
 
             return null;
+        }
+    }
+
+    /**
+     * Done once, when the page is published or drawn again: a list to pick from can be a question to the database, and nobody wants that at each visit.
+     *
+     * @param  array<string, mixed>  $b
+     * @return array<string, mixed>
+     */
+    private function cleaned(Block $type, array $b): array
+    {
+        try {
+            return Field::cleanAll($type->fields(), $b['c']);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $b['c'];
+        }
+    }
+
+    /**
+     * One that can't say it is never kept. It's asked with its content cleaned: a part nobody has filled in yet has none at all.
+     *
+     * @param  array<string, mixed>  $b
+     */
+    private function perVisitor(Block $type, array $b): bool
+    {
+        try {
+            return $type->perVisitor($b['c']);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return true;
+        }
+    }
+
+    /**
+     * What a block's drawing depends on besides who sees the same posts and groups. One that can't say gets a drawing nobody else is given.
+     *
+     * @param  array<string, mixed>  $b
+     */
+    private function varies(?Block $type, array $b, Audience $who): string
+    {
+        try {
+            return (string) $type?->varies(Field::cleanAll($type->fields(), $b['c']), $who);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ':'.bin2hex(random_bytes(8));
         }
     }
 

@@ -21,12 +21,14 @@ use Forumwright\Federation\BlueskyStatus;
 use Forumwright\Federation\Fed;
 use Forumwright\Federation\Keys;
 use Forumwright\Forum\TagAccess;
+use Forumwright\Forum\Visible;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
 use Forumwright\Models\Tag;
 use Forumwright\Models\User;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\Pro;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
@@ -89,10 +91,15 @@ final class Federation extends Page implements HasSchemas
     public function save(Settings $settings): void
     {
         $d = $this->form->getState();
+        $was = [(bool) $settings->get('federation.enabled', false), $settings->get('federation.mode', 'block'), trim((string) $settings->get('federation.domains', ''))];
         $settings->set('federation.enabled', (bool) $d['enabled']);
         $settings->set('federation.community_handle', strtolower((string) ($d['community_handle'] ?? '')));
         $settings->set('federation.mode', $d['mode'] === 'allow' ? 'allow' : 'block');
         $settings->set('federation.domains', (string) ($d['domains'] ?? ''));
+        if ($was[0] !== (bool) $d['enabled']) {
+            $this->wrote($d['enabled'] ? 'site.federation_on' : 'site.federation_off');
+        }
+        $this->wrote([$was[1], $was[2]] === [$settings->get('federation.mode'), trim((string) ($d['domains'] ?? ''))] ? 'site.federation' : 'site.servers');
         Notification::make()->title('Saved.')->success()->send();
     }
 
@@ -100,6 +107,7 @@ final class Federation extends Page implements HasSchemas
     {
         try {
             app(Bluesky::class)->set(null, $on);
+            $this->wrote('site.federation');
             Notification::make()->title($on ? 'Asked Bridgy Fed to bridge the community to Bluesky.' : 'Asked Bridgy Fed to stop bridging the community.')->success()->send();
         } catch (ValidationException $e) {
             Notification::make()->title((string) collect($e->errors())->flatten()->first())->danger()->send();
@@ -110,12 +118,14 @@ final class Federation extends Page implements HasSchemas
     public function mentions(int $tag, Settings $settings): void
     {
         $settings->set('federation.mention_tag', isset($this->tags()[$tag]) ? $tag : 0);
+        $this->wrote('site.federation');
         Notification::make()->title($tag === 0 ? 'Mentions no longer start discussions.' : 'Mentioning the community starts a discussion under '.($this->tags()[$tag] ?? '?').'.')->success()->send();
     }
 
     public function holdFirst(bool $on, Settings $settings): void
     {
         $settings->set('federation.mention_hold', $on);
+        $this->wrote('site.federation');
         Notification::make()->title($on ? 'First messages wait for a moderator.' : 'First messages show up at once.')->success()->send();
     }
 
@@ -131,6 +141,7 @@ final class Federation extends Page implements HasSchemas
     public function postAsCommunity(bool $on, Settings $settings): void
     {
         $settings->set('federation.bluesky_posts', $on);
+        $this->wrote('site.federation');
         Notification::make()->title($on ? 'New public discussions will be posted to Bluesky by the community.' : 'The community no longer posts to Bluesky itself.')->success()->send();
     }
 
@@ -138,6 +149,7 @@ final class Federation extends Page implements HasSchemas
     public function answerAsCommunity(bool $on, Settings $settings): void
     {
         $settings->set('federation.bluesky_answers', $on);
+        $this->wrote('site.federation');
         Notification::make()->title($on ? 'Members are asked whether their answers may go to Bluesky.' : 'No more answers go to Bluesky through the community.')->success()->send();
     }
 
@@ -159,9 +171,10 @@ final class Federation extends Page implements HasSchemas
      * What goes out to the fediverse and what comes back, for the panel at the top. The Bluesky bridge and the people
      * who come through it follow and reply like anyone else, but aren't on the fediverse: counted apart.
      *
+     * @param  Builder<Post>  $mine  what whoever looks may read: a place can be closed after its posts went out
      * @return array<string, mixed>
      */
-    private function fediverse(): array
+    private function fediverse(Builder $mine): array
     {
         $all = fn () => DB::table('fed_followers')->join('fed_remote_actors', 'fed_remote_actors.id', '=', 'fed_followers.remote_actor_id');
         $people = fn () => $all()->where('fed_remote_actors.domain', '!=', Bluesky::DOMAIN);
@@ -169,8 +182,8 @@ final class Federation extends Page implements HasSchemas
         $answers = fn () => Reply::query()->whereNotNull('fed_object_hash')->whereNull('hidden_at')->where(fn ($q) => $q->whereNull('via')->orWhereIn('via', ['fediverse', 'bluesky']));
         $replies = fn () => $answers()->whereNotIn('user_id', $onBluesky);
         $who = DB::connection()->getQueryGrammar()->wrap('fed_followers.remote_actor_id');
-        $shared = Post::query()->with('group')->whereNotNull('fed_reach')->whereNull('hidden_at')->latest('id')->limit(5)->get();
-        $back = $replies()->with(['author', 'post.group'])->latest('id')->limit(5)->get();
+        $shared = (clone $mine)->with('group')->whereNotNull('fed_reach')->whereNull('hidden_at')->latest('id')->limit(5)->get();
+        $back = $replies()->whereIn('post_id', (clone $mine)->select('posts.id'))->with(['author', 'post.group'])->latest('id')->limit(5)->get();
 
         return [
             'sent' => Post::query()->whereNotNull('fed_reach')->count(),
@@ -199,7 +212,9 @@ final class Federation extends Page implements HasSchemas
         $there = $status->account(null);
 
         $handle = '@'.$fed->communityName().'@'.$fed->host();
-        $fedi = $this->fediverse();
+        $me = auth()->user();
+        $mine = app(Visible::class)->for($me instanceof User ? $me : null, mutes: false)['posts'];
+        $fedi = $this->fediverse($mine);
         $counts = $status->counts();
         $bridged = $bsky->bridged(null);
 
@@ -209,7 +224,7 @@ final class Federation extends Page implements HasSchemas
             'handle' => $handle,
             'bridged' => $bridged, 'bskyHandle' => $bsky->handleFor(null),
             'pictures' => $there === null ? [] : $this->pictures($there->posts),
-            'there' => $there, 'counts' => $counts, 'missing' => $there ? $status->missing() : collect(),
+            'there' => $there, 'counts' => $counts, 'missing' => $there ? $status->missing(mine: $mine) : collect(),
             'posting' => (bool) app(Settings::class)->get('federation.bluesky_posts', false),
             'answering' => (bool) app(Settings::class)->get('federation.bluesky_answers', false),
             'membersThere' => DB::table('fed_bluesky_accounts')->where('owner_id', '!=', 0)->whereNotNull('confirmed_at')->count(),

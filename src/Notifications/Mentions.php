@@ -8,6 +8,7 @@ use DOMXPath;
 use Forumwright\Members\Handle;
 use Forumwright\Models\Post;
 use Forumwright\Models\User;
+use Forumwright\Support\SiteAddress;
 
 /**
  * @mentions. A mention picked in the editor is saved as a link to the profile (<a href="/@handle">@handle</a>);
@@ -31,12 +32,14 @@ final class Mentions
         if (! str_contains($text, '@')) {
             return $html;
         }
-        preg_match_all('~(?<![\w/@])@('.self::HANDLE.')~u', $text, $m);
-        $wanted = array_values(array_unique(array_map(fn ($h) => Handle::normalize($h), $m[1])));
+        $typed = self::typed();
+        preg_match_all($typed, $text, $m);
+        $wanted = array_values(array_unique(array_map(fn ($h) => Handle::normalize(substr($h, 1)), $m[1])));
         if ($wanted === []) {
             return $html;
         }
-        $real = User::query()->whereIn('handle', array_slice($wanted, 0, 50))->whereNull('anonymized_at')->whereNull('awaiting_approval_at')->pluck('handle')->all();
+        // Only where the link leads to a profile that opens: not for somebody erased, suspended, waiting, or whose address was never confirmed.
+        $real = User::query()->whereIn('handle', array_slice($wanted, 0, 50))->active()->arrived()->pluck('handle')->all();
         if ($real === []) {
             return $html;
         }
@@ -51,7 +54,7 @@ final class Mentions
             if (! $node instanceof DOMText || ! str_contains($node->data, '@')) {
                 continue;
             }
-            $parts = preg_split('~(?<![\w/@])(@'.self::HANDLE.')~u', $node->data, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+            $parts = preg_split($typed, $node->data, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
             if (count($parts) < 2) {
                 continue;
             }
@@ -80,13 +83,24 @@ final class Mentions
     /**
      * Not the names in a quote: those stay links, but whoever wrote the words told them already.
      *
+     * Nor a profile on another site: youtube.com/@sam isn't our Sam.
+     *
      * @return list<string> the handles a body mentions (links to /@handle), in order, once each
      */
     public function handles(string $html): array
     {
-        preg_match_all('~href="(?:https?://[^"/]+)?/(?:@|&#64;)('.self::HANDLE.')"~', self::unquoted($html), $m);
+        preg_match_all('~href="(https?://[^"/]+)?/(?:@|&#64;)('.self::HANDLE.')"~', self::unquoted($html), $m, PREG_SET_ORDER);
+        $ours = array_filter($m, fn (array $link): bool => $link[1] === '' || SiteAddress::isOwn(html_entity_decode($link[1], ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 
-        return array_values(array_unique(array_map(fn ($h) => Handle::normalize($h), $m[1])));
+        return array_values(array_unique(array_map(fn (array $link) => Handle::normalize($link[2]), $ours)));
+    }
+
+    /** "@sam" as somebody types it. Not the start of "@sam@elsewhere.example", an account on another server; with our own address behind it, it's ours. */
+    private static function typed(): string
+    {
+        $here = preg_quote((string) parse_url(SiteAddress::root(), PHP_URL_HOST), '~');
+
+        return '~(?<![\w/@])(@'.self::HANDLE.'+)(?!@(?!'.$here.'(?![\w.-]*\w))\w)~ui';
     }
 
     /**

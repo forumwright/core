@@ -42,6 +42,12 @@ final class SafeHeaders
         if (str_starts_with(strtolower((string) $headers->get('Content-Type')), 'text/html') && ! $headers->hasCacheControlDirective('no-store') && Auth::guard('web')->hasUser()) {
             $headers->set('Cache-Control', 'no-store, private');
         }
+        // What anybody may keep is nobody's: a proxy that kept it with its cookies would hand one visitor's session to the next.
+        if ($headers->hasCacheControlDirective('public')) {
+            foreach ($headers->getCookies() as $cookie) {
+                $headers->removeCookie($cookie->getName(), $cookie->getPath(), $cookie->getDomain());
+            }
+        }
         // Whoever says more about frames says it all: two different answers would close the page to everybody.
         if (str_contains(strtolower(implode(';', $headers->all('Content-Security-Policy'))), 'frame-ancestors') || $headers->has('X-Frame-Options')) {
             return $response;

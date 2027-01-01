@@ -3,6 +3,7 @@
 namespace Forumwright\Http\Controllers;
 
 use Filament\Facades\Filament;
+use Forumwright\Access\SecondStepTries;
 use Forumwright\Access\WayIn;
 use Forumwright\Models\User;
 use Forumwright\Passkeys\Passkeys;
@@ -60,6 +61,10 @@ final class PasskeyController extends Controller
         if ($user === null) {
             return self::no(__('forumwright::auth.code_late'));
         }
+        $tries = app(SecondStepTries::class);
+        if (($wait = $tries->waits($user)) !== null) {
+            return self::no($wait);
+        }
         $key = 'login-code:'.$user->id;
         if (RateLimiter::tooManyAttempts($key, 5)) {
             event(new Lockout(request()));
@@ -70,9 +75,12 @@ final class PasskeyController extends Controller
         try {
             $this->passkeys->check($answer, Passkeys::STEP, $user);
         } catch (Refused $e) {
+            $tries->wrong($user);
+
             return self::no($e->getMessage());
         }
         RateLimiter::clear($key);
+        $tries->clear($user);
 
         return self::answer(['url' => $this->door->afterWaiting($user)]);
     }

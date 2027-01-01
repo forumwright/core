@@ -80,14 +80,14 @@ final class PostComposer extends Component
         abort_unless($me instanceof User, 403);
         $group = Group::query()->findOrFail($this->groupId);
         try {
-            $post = $posting->post($me, $group, $this->kind, $this->kind === 'thread' ? $this->title : null, $this->body, $this->flair ?: null, array_values($this->photos));
+            $post = $posting->post($me, $group, $this->kind, $this->kind === 'thread' ? $this->title : null, $this->body, $this->flair ?: null, array_values($this->photos), $this->pollWords());
         } catch (AuthorizationException $e) {
             $this->addError('body', $e->getMessage() ?: __('forumwright::groups.cannot_post'));
 
             return null;
         } catch (ValidationException $e) {
             foreach ($e->errors() as $field => $messages) {
-                $this->addError(in_array($field, ['title', 'photos'], true) ? $field : 'body', $messages[0]);
+                $this->addError(in_array($field, ['title', 'photos', 'pollQuestion'], true) ? $field : 'body', $messages[0]);
             }
 
             return null;

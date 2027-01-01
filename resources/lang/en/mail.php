@@ -60,6 +60,7 @@ return [
     'money_address' => 'Please check your billing address',
     'money_canceled' => 'You canceled your membership',
     'money_gone' => 'Your membership has ended',
+    'money_moved' => 'Your purchases follow your new email address',
     'money_paid_gone' => 'You paid for a group that’s gone',
     'course' => 'About your course',
     'course_refunded' => 'Your payment was refunded',

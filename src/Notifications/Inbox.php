@@ -3,6 +3,7 @@
 namespace Forumwright\Notifications;
 
 use Forumwright\Forum\PostAccess;
+use Forumwright\Groups\GroupAccess;
 use Forumwright\Groups\GroupNews;
 use Forumwright\Groups\Invites;
 use Forumwright\Knowledge\Sources;
@@ -26,7 +27,7 @@ use Illuminate\Support\Str;
  */
 final class Inbox
 {
-    public function __construct(private readonly PostAccess $access, private readonly FromExtensions $extensions) {}
+    public function __construct(private readonly PostAccess $access, private readonly FromExtensions $extensions, private readonly GroupAccess $groups) {}
 
     /**
      * One member's notifications, as they read them now: a post that has closed to them since is just "a post".
@@ -52,7 +53,8 @@ final class Inbox
         $asking = $this->asking($rows->where('kind', GroupNews::KIND)->filter(fn (MemberNotification $n) => str_ends_with((string) $n->detail, ':ask'))->map(fn (MemberNotification $n) => (int) $n->detail)->all());
 
         $invites = $this->invites($user, $rows->where('kind', Invites::KIND));
-        $groups = $groups->union($invites->pluck('group')->filter()->keyBy('id'));
+        // A group that isn't there for them anymore is "a group" in what's left about it, and leads nowhere.
+        $groups = $groups->union($invites->pluck('group')->filter()->keyBy('id'))->filter(fn (Group $g): bool => $this->groups->mayRead($user, $g));
 
         $roleIds = $rows->filter(fn (MemberNotification $n) => self::given($n, 'role'))->map(fn (MemberNotification $n) => (int) $n->detail)->all();
         $roles = $roleIds === [] ? collect() : Role::query()->whereIn('id', $roleIds)->pluck('name', 'id');
@@ -75,12 +77,15 @@ final class Inbox
                 continue; // answered a moment ago: the line is on its way out
             }
             $invite = $n->kind === Invites::KIND ? $invites->get((int) $n->detail) : null;
-            if ($n->kind === Invites::KIND && $invite === null) {
+            if ($n->kind === Invites::KIND && ($invite === null || ! $groups->has((int) $n->detail))) {
                 continue; // answered, taken back or over: the line goes with the next tidying
             }
             $who = $ask !== null ? collect([$ask['newest']]) : self::who($n, $people);
             $names = self::names($n, $who);
             $post = $n->post_id === null ? null : $posts->get($n->post_id);
+            if ($n->post_id !== null && $post === null) {
+                continue; // about something that's no longer for them: the whole line goes, with who did it
+            }
             $title = $post?->title ?: Str::limit(strip_tags((string) $post?->body), 60) ?: __('forumwright::notifications.untitled');
             $big = str_ends_with((string) $n->detail, '!');
             $reaction = Reactions::known(rtrim((string) $n->detail, '!'));

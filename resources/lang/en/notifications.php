@@ -86,6 +86,7 @@ return [
     'course_teach_no' => 'You’re not an instructor of the course :course anymore.',
     'a_course' => '(deleted)', // its title was removed too
     'mail_course' => 'About your course at :site',
+    'mail_purchase' => 'About what you bought at :site',
     'mail_group_payment' => 'About your paid membership at :site',
     'mail_hello' => 'Hi :name,',
     'mail_cancel' => 'Or cancel your membership, without signing in',

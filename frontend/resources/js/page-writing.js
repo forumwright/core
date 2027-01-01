@@ -17,6 +17,10 @@ function show(box) {
         if (!e.isIntersecting && !gone) { gone = true; demo.stop(); } else if (e.intersectionRatio >= .4 && gone) { gone = false; start(); }
     }, { threshold: [0, .4] }).observe(place);
 }
-const all = () => document.querySelectorAll('[data-pb-writing=""]').forEach(show);
+const all = () => {
+    document.querySelectorAll('[data-pb-writing=""]').forEach(show);
+    const replies = document.querySelectorAll('[data-pb-writing-reply=""]');
+    if (replies.length && !calm.matches && !document.querySelector('.pb.is-editing')) import('./reply-demo').then(({ reply }) => replies.forEach(reply)).catch(() => {}); // finished as it stands
+};
 all();
 if (document.querySelector('.pb.is-editing')) new MutationObserver(all).observe(document.querySelector('.pb'), { childList: true, subtree: true });

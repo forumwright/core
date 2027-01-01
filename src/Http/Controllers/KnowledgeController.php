@@ -123,6 +123,7 @@ final class KnowledgeController
         $by = $request->user();
         abort_unless($by instanceof User, 403);
         $a = KbArticle::query()->findOrFail($article);
+        abort_unless(app(Articles::class)->canRead($by, $a) || app(Articles::class)->canEdit($by, $a), 404); // one they can't read answers like one that isn't there
         $writing->confirm($by, $a);
 
         return redirect()->to($a->url());

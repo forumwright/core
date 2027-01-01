@@ -145,6 +145,23 @@ final class HeaderNav
         return app(Door::class)->outside() ? null : self::drawn('footer');
     }
 
+    /**
+     * What the owner put beside the footer's links: the logo, a few words, the last line. Somebody outside a closed community
+     * gets it only around a page that's open to everybody.
+     *
+     * @return array{logo?: true, words?: string, last?: string}
+     */
+    public static function besideFoot(bool $open = false): array
+    {
+        try {
+            return $open || ! app(Door::class)->outside() ? app(Menus::class)->beside() : [];
+        } catch (Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
     /** @return list<array<string, mixed>>|null */
     private static function drawn(string $which): ?array
     {
@@ -207,7 +224,7 @@ final class HeaderNav
     {
         $slots = app(Slots::class);
 
-        return Room::beside($site, app(Theme::class)->hasOwnLogo(), $member, __('forumwright::auth.sign_in'), $join, ($bare ? 0 : (int) $slots->has('layout.header.start') + (int) $slots->has('layout.header.end')) + (int) $lock, $short);
+        return Room::beside($site, app(Theme::class)->logoWidth(), $member, __('forumwright::auth.sign_in'), $join, ($bare ? 0 : (int) $slots->has('layout.header.start') + (int) $slots->has('layout.header.end')) + (int) $lock, $short);
     }
 
     /** Closed to visitors for good: whoever runs the site sees a small lock beside the name. */

@@ -16,6 +16,8 @@
     @if ($themeCss = $theme->css())<style id="fw-theme">{!! $themeCss !!}</style>@endif
     <style>
         body { overflow: hidden; }
+        /* what isn't live yet */
+        .fwm-fresh.fwm-fresh { border-radius: 8px; background: var(--fw-accent-soft); color: var(--fw-accent); font-weight: 700; box-shadow: 0 0 0 3px var(--fw-accent-soft); }
         .fwm-page { min-height: 900px; background: var(--fw-bg); }
         .fwm-page > div { padding: 34px max(24px, calc((100% - 1152px) / 2)) 60px; background: radial-gradient(70% 160% at 8% 0, #3554a4 0, transparent 60%), radial-gradient(50% 150% at 92% 20%, #57483d 0, transparent 60%), linear-gradient(120deg, #131c30, #241d33); color: #fff; }
         .fwm-page b { display: block; font-size: 32px; font-weight: 750; letter-spacing: -.02em; }

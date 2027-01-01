@@ -4,6 +4,7 @@ namespace Forumwright\Privacy;
 
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\TwoFactor;
+use Forumwright\Access\WayIn;
 use Forumwright\Content\RichText;
 use Forumwright\Federation\BlueskyAnswers;
 use Forumwright\Forum\TagAccess;
@@ -42,7 +43,7 @@ final class CoreDownload
         $d->inDownload('profile.json', 'mail_senders', 'role_user', 'import_invites', 'opening_emails', 'joining_answers', 'passkeys', 'fed_bluesky_accounts', 'fed_reached',
             'users.handle', 'users.display_name', 'users.email', 'users.email_verified_at', 'users.pending_email', 'users.email_problem', 'users.email_problem_said', 'users.email_problem_at',
             'users.avatar_path', 'users.banner_path', 'users.banner_focus', 'users.cover_color', 'users.bio', 'users.pronouns', 'users.location', 'users.website', 'users.locale', 'users.time_zone', 'users.time_zone_fixed',
-            'users.followers_count', 'users.following_count', 'users.trust_level', 'users.trust_locked', 'users.awaiting_approval_at', 'users.early_in_at', 'users.suspended_at', 'users.suspended_reason',
+            'users.followers_count', 'users.following_count', 'users.trust_level', 'users.trust_locked', 'users.awaiting_approval_at', 'users.early_in_at', 'users.suspended_at', 'users.suspended_reason', 'users.signed_out_at',
             'users.messages_from', 'users.share_read_receipts', 'users.share_typing', 'users.show_online', 'users.online_to', 'users.last_seen_at',
             'users.notify_message_email', 'users.notify_digest', 'users.notify_prefs', 'users.last_digest_at', 'users.fed_share', 'users.first_looks', 'users.created_at')
             ->inDownload('professional_profile.json', 'dossiers', 'dossier_entries', 'dossier_skills')
@@ -84,7 +85,7 @@ final class CoreDownload
         $id = (int) $user->id;
         self::profile($zip, $user);
         self::professional($zip, $id);
-        $zip->rows('sign_ins.json', DB::table('sessions')->where('user_id', $id)->orderByDesc('last_activity')->get(['ip_address', 'user_agent', 'last_activity'])
+        $zip->rows('sign_ins.json', WayIn::sessions()->where('user_id', $id)->orderByDesc('last_activity')->get(['ip_address', 'user_agent', 'last_activity'])
             ->map(fn (object $s) => ['ip' => $s->ip_address, 'browser' => $s->user_agent, 'last_active' => date('c', (int) $s->last_activity)]));
         self::words($zip, $user);
         self::messages($zip, $id);
@@ -129,6 +130,7 @@ final class CoreDownload
             'told_that_it_opened' => DB::table('opening_emails')->where('user_id', $id)->value('sent_at'),
             'answered_when_joining' => $joining === null ? null : ['on' => $joining->created_at, 'deletes_itself' => $joining->delete_at, 'not_asked_because' => $joining->spared, 'answers' => array_map(fn (array $a) => ['question' => $a['q'], 'answer' => $a['a']], Answers::decode($joining->answers))],
             'suspended' => $user->suspended_at === null ? null : ['since' => $at('suspended_at'), 'reason' => $user->suspended_reason],
+            'signed_out_everywhere' => $at('signed_out_at'),
             'privacy' => [
                 'messages_from' => $user->messages_from, 'shows_when_read' => $user->share_read_receipts, 'shows_when_typing' => $user->share_typing,
                 'shows_online' => $user->show_online, 'online_to' => $user->online_to, 'last_seen' => $at('last_seen_at'),

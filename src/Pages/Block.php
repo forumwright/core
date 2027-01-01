@@ -97,6 +97,28 @@ abstract class Block
     }
 
     /**
+     * Whether it's different for each visitor: it depends on who's connected with whom, or who has blocked whom. Then it's drawn anew for each
+     * one and never kept, data() may ask Audience::viewer(), and has to be quick. Whatever keeps() says doesn't matter then.
+     *
+     * @param  array<string, mixed>  $content  as it's stored
+     */
+    public function perVisitor(array $content): bool
+    {
+        return false;
+    }
+
+    /**
+     * A drawing is kept for everybody who sees the same posts and groups. A block that shows something else that isn't
+     * the same for all of them says here what it depends on, in a few letters: each answer has a drawing of its own.
+     *
+     * @param  array<string, mixed>  $content
+     */
+    public function varies(array $content, Audience $who): string
+    {
+        return '';
+    }
+
+    /**
      * One that fills itself (keeps() isn't null) shows what's inside the community, so strangers don't get it while that's
      * closed. True only for one that shows nothing but what is meant for them anyway.
      */
@@ -121,7 +143,7 @@ abstract class Block
      */
     final public function isFor(Audience $who, array $content): bool
     {
-        return ! $who->outside() || $this->keeps($content) === null || $this->forStrangers();
+        return ! $who->outside() || ($this->keeps($content) === null && ! $this->perVisitor($content)) || $this->forStrangers();
     }
 
     /**
@@ -137,7 +159,8 @@ abstract class Block
     }
 
     /**
-     * What it tells search engines (schema.org), or null: an event's date, questions and answers.
+     * What it tells search engines (schema.org), or null: an event's date, questions and answers. Asked for at publishing. One that fills
+     * itself (keeps() isn't null) is asked again with each drawing, so it can tell what it shows right then.
      *
      * @param  array<string, mixed>  $content
      * @return array<string, mixed>|null

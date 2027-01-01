@@ -27,11 +27,14 @@ return [
 
     'not_yours_to_give' => 'You can only allow what you’re allowed to do yourself.',
     'not_yours_to_free' => 'This would take away a limit on something you can’t do yourself. Someone who can do it has to change this.',
+    'never_from_equals' => 'People who aren’t below your own role have the :role role too, and a Never would take this from them as well. An owner has to set it.',
     'role_beyond' => 'The :role role also allows what you can’t do yourself: :list. Someone who can has to give it.',
     'role_beyond_taking' => 'Without the :role role, people could do what you can’t do yourself: :list. Someone who can has to take it away.',
     'role_beyond_range' => 'Changing who gets the :role role by itself also changes who can do what you can’t do yourself: :list. Someone who can has to do this.',
     'tag_beyond' => 'You can only change who can do something in a tag if you can do it there yourself: :list.',
     'tag_unseen' => 'You can’t see this tag yourself, so who can use it and where it is aren’t yours to change. Someone who sees it can.',
+    'tag_waits' => 'Questions here wait for an answer',
+    'tag_waits_help' => 'Until somebody replies, they’re listed under “Waiting for an answer”. Tags inside this one count too. While no tag has this on, every tag counts. What your team starts is never listed.',
     'tag_delete_inside' => 'Are you sure? The tags inside it move to the top level and keep who can see them, start discussions and reply.',
     'tag_delete_sure' => 'Are you sure? This can’t be undone.',
     'tag_extras' => '{1} 1 discussion has this as an extra tag. It loses the tag and stays where it is.|[2,*] :count discussions have this as an extra tag. They lose the tag and stay where they are.',
@@ -59,7 +62,7 @@ return [
     'core_role' => 'Built-in roles can be renamed but not deleted.',
     'cannot_edit_role' => 'You can only change roles below your own highest role.',
     'cannot_give' => 'You can only give or take roles below your own, from members below you.',
-    'last_owner' => 'The site needs at least one Owner.',
+    'last_owner' => 'A community always keeps an owner who can sign in. Make somebody else an owner first, under Members in the admin.',
 
     'summary_owner' => ':role can do everything, everywhere. This can’t be changed.',
     'summary_nothing' => ':role doesn’t allow anything by itself.',
@@ -69,4 +72,16 @@ return [
     'not_allowed' => 'Not allowed',
     'trust_confirm_email' => 'Confirm their email',
     'trust_wait' => 'Wait :hours hours after joining',
+
+    // What new members read when something isn't open to them yet: one of the first five, then one of the last three.
+    'not_yet' => [
+        'messages' => 'You can’t send messages yet.',
+        'links' => 'You can’t post links yet.',
+        'pictures' => 'You can’t add pictures yet.',
+        'connections' => 'You can’t connect with members yet.',
+        'groups' => 'You can’t start groups yet.',
+        'hours' => '{1} This opens by itself for new members, for you within the hour.|[2,*] This opens by itself for new members, for you in about :count hours.',
+        'days' => '{1} This opens by itself for new members, for you in about a day.|[2,*] This opens by itself for new members, for you in about :count days.',
+        'confirm' => 'Confirm your email address first.',
+    ],
 ];

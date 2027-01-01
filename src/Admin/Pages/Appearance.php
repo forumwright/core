@@ -229,6 +229,7 @@ final class Appearance extends Page implements HasSchemas
             $this->data['icon_upload'] = null;
         }
         Cache::forget(Theme::previewKey($this->me()));
+        $this->wrote('site.look');
         Notification::make()->title('Saved. Everyone sees the new look now.')->success()->send();
         $this->dispatch('fw-theme-preview');
         $this->dispatch('fw-share-picture');
@@ -239,6 +240,7 @@ final class Appearance extends Page implements HasSchemas
         $old = $settings->get('theme.icon');
         $settings->set('theme.icon', null);
         $icons->forget(is_string($old) ? $old : null);
+        $this->wrote('site.look');
         Notification::make()->title('Back to the Forumwright icon.')->success()->send();
         $this->dispatch('fw-share-picture');
     }

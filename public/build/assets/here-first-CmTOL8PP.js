@@ -1,0 +1,1 @@
+/(?:^|; )fw_here=/.test(document.cookie)&&(document.documentElement.classList.add(`fw-asking`),setTimeout(()=>document.documentElement.classList.remove(`fw-asking`),5e3));

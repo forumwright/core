@@ -20,6 +20,9 @@ final class Theme
 {
     public const DEFAULT_ACCENT = '#2b59c3';
 
+    /** @var string a setting: array<string, float>, a logo's file and how wide it stands in the header */
+    private const LOGO_WIDTHS = 'theme.logo_widths';
+
     /** The built-in accent in dark mode, picked by hand. */
     private const DEFAULT_DARK_ACCENT = '#7aa2ff';
 
@@ -277,6 +280,38 @@ final class Theme
     public function hasOwnLogo(): bool
     {
         return $this->values()['logo'] !== null;
+    }
+
+    /**
+     * How wide the logo stands in the header, in pixels, or null without one: the menu beside it is worked out before anything loads. Its file is
+     * looked at once, when it's new; the setting goes by its name, and each upload has a new one.
+     */
+    public function logoWidth(): ?float
+    {
+        $v = $this->values();
+        $paths = array_values(array_unique(array_filter([$v['logo'], $v['logo'] === null ? null : $v['logo_dark']])));
+        if ($paths === []) {
+            return null;
+        }
+        $known = array_intersect_key(array_filter((array) $this->settings->get(self::LOGO_WIDTHS, []), is_numeric(...)), array_flip($paths));
+        if (count($known) < count($paths)) {
+            try {
+                foreach (array_diff($paths, array_keys($known)) as $path) {
+                    $file = Storage::disk('public')->get($path);
+                    if ($file === null) {
+                        return LogoShape::MOST; // it isn't there now; nothing to remember
+                    }
+                    $known[$path] = LogoShape::width($file);
+                }
+                $this->settings->set(self::LOGO_WIDTHS, $known);
+            } catch (\Throwable $e) {
+                report($e);
+
+                return LogoShape::MOST; // as wide as the header lets one be: the menu may be shorter than it has to be, never too long
+            }
+        }
+
+        return (float) max($known);
     }
 
     /** The site's icon at a size (32, 180, 192, 512, or 'maskable'), or Forumwright's. */

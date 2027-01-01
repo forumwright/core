@@ -2,6 +2,7 @@
 
 namespace Forumwright\Livewire;
 
+use Forumwright\Access\NotYet;
 use Forumwright\Embeds\Embeds;
 use Forumwright\Members\Connections;
 use Forumwright\Messaging\Messenger;
@@ -222,7 +223,7 @@ final class ChatDock extends Component
                 unset($this->drafts[$key]);
             }
         } catch (AuthorizationException $e) {
-            $this->problems[$key] = $e->getMessage() ?: __('forumwright::messages.not_allowed');
+            $this->problems[$key] = $e->getMessage();
         } catch (ValidationException $e) {
             $this->problems[$key] = (string) collect($e->errors())->flatten()->first();
         }
@@ -338,7 +339,8 @@ final class ChatDock extends Component
             'title' => $c->title ?: $people->pluck('display_name')->join(', '), 'thread' => $thread, 'typing' => $typing, 'seen' => $seen, 'unread' => $unread,
             'online' => $first instanceof User && $connections->seesOnline($me, $first) && $first->last_seen_at?->gt(now()->subMinutes(5)),
             'label' => $link?->isAccepted() ? $labels->get($link->label_id)?->nameFor($link->subject_id, (int) $first->id) : null,
-            'replying' => ($id = $this->replyTo[$w['key']] ?? null) ? $thread->firstWhere('id', $id) : null, 'why' => null];
+            'replying' => ($id = $this->replyTo[$w['key']] ?? null) ? $thread->firstWhere('id', $id) : null,
+            'why' => $me->can('message.send') ? null : app(NotYet::class)->say($me, 'message.send')];
     }
 
     /**

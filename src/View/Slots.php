@@ -24,7 +24,7 @@ final class Slots
         'article.after', 'article.tools', 'chat.actions', 'course.access', 'course.band', 'course.builder.tabs', 'course.buy', 'course.finished',
         'course.stats', 'courses.after', 'discussion.card.badges', 'group.locked', 'group.manage', 'home.after_intro',
         'knowledge.home.after', 'layout.footer', 'layout.head', 'layout.header.end', 'layout.header.start', 'layout.menu',
-        'legal.privacy.after', 'lesson.aside', 'lesson.bar', 'lesson.outline.top', 'profile.after', 'profile.certificates',
+        'legal.privacy.after', 'lesson.aside', 'lesson.bar', 'lesson.outline.top', 'own.footer', 'own.footer.line', 'own.head', 'profile.after', 'profile.certificates',
         'profile.tabs', 'profile.under_head', 'resume.read', 'search.box', 'search.top', 'settings.erase.goes', 'settings.erase.stays',
         'settings.notifications.top', 'settings.tabs', 'thread.tools', 'thread.top', 'words.menu',
     ];

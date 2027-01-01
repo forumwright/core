@@ -23,7 +23,8 @@ use Illuminate\Validation\ValidationException;
  * @phpstan-import-type Fact from Things
  *
  * @phpstan-type Entry array{to: string, name?: string, first?: string, about?: string, icon?: string, who?: string, hidden?: bool, tab?: bool, button?: bool, room?: string, panel?: string, url?: string, fact?: Fact, kids?: list<array<string, mixed>>}
- * @phpstan-type Menu array{list: list<Entry>, out: list<string>}
+ * @phpstan-type Beside array{logo?: true, words?: string, last?: string}
+ * @phpstan-type Menu array{list: list<Entry>, out: list<string>, beside?: Beside}
  * @phpstan-type Item array{label: string, url: string|null, active: bool, icon: string|null, on?: bool, kids?: list<array<string, mixed>>, line?: bool, wide?: bool, button?: bool, tab?: bool, room?: string, about?: string, at?: int}
  */
 final class Menus
@@ -34,6 +35,11 @@ final class Menus
 
     /** More than anybody reads, and small enough to be read on every page. */
     private const MOST = 60;
+
+    /** Letters of what stands beside the footer's links: a few words, and one line. The screen's fields end there, too. */
+    public const WORDS = 300;
+
+    public const LAST = 200;
 
     private const LINK = '/^(?:(?:page|tag|group|course|section):[1-9]\d{0,17}|ext:[a-z0-9][a-z0-9.\/_-]{0,99}\|[\w.-]{1,100}(?:\|\d{1,2})?)$/iD';
 
@@ -46,7 +52,20 @@ final class Menus
     {
         $menu = ((array) $this->settings->get(self::KEY, []))[$which] ?? null;
 
-        return is_array($menu) && is_array($menu['list'] ?? null) ? ['list' => $menu['list'], 'out' => (array) ($menu['out'] ?? [])] : null;
+        return is_array($menu) ? self::whole($menu) : null;
+    }
+
+    /**
+     * A menu as it was kept, or null when it isn't one.
+     *
+     * @param  array<array-key, mixed>  $menu
+     * @return Menu|null
+     */
+    public static function whole(array $menu): ?array
+    {
+        $beside = is_array($menu['beside'] ?? null) ? self::besides($menu['beside']) : [];
+
+        return is_array($menu['list'] ?? null) ? ['list' => $menu['list'], 'out' => (array) ($menu['out'] ?? [])] + ($beside === [] ? [] : ['beside' => $beside]) : null;
     }
 
     /**
@@ -76,11 +95,12 @@ final class Menus
      *
      * @param  array<array-key, mixed>  $entries  as the screen sends them
      * @param  array<array-key, mixed>  $out  extensions' links the owner took out: any other that isn't in the menu joins at its end
+     * @param  array<array-key, mixed>  $beside  what stands beside the footer's links
      */
-    public function save(string $which, array $entries, array $out = []): void
+    public function save(string $which, array $entries, array $out = [], array $beside = []): void
     {
-        ['list' => $list, 'out' => $out] = $this->checked($which, $entries, $out);
-        $this->change(fn (array $menus): array => [$which => ['list' => $this->told($list, $this->things->look(self::links($list)), self::facts($menus)), 'out' => $out]] + $menus);
+        $menu = $this->checked($which, $entries, $out, $beside);
+        $this->change(fn (array $menus): array => [$which => ['list' => $this->told($menu['list'], $this->things->look(self::links($menu['list'])), self::facts($menus))] + $menu] + $menus);
     }
 
     /**
@@ -88,15 +108,43 @@ final class Menus
      *
      * @param  array<array-key, mixed>  $entries
      * @param  array<array-key, mixed>  $out
+     * @param  array<array-key, mixed>  $beside
      * @return Menu
      */
-    public function checked(string $which, array $entries, array $out = []): array
+    public function checked(string $which, array $entries, array $out = [], array $beside = []): array
     {
         /** @var list<Entry> $list */
         $list = $this->clean($which, $entries);
         $links = self::links($list);
+        $beside = $which === 'footer' ? self::besides($beside) : [];
 
-        return ['list' => $list, 'out' => array_values(array_unique(array_filter($out, fn (mixed $l): bool => is_string($l) && str_starts_with($l, 'ext:') && preg_match(self::LINK, $l) === 1 && ! in_array($l, $links, true))))];
+        return ['list' => $list, 'out' => array_values(array_unique(array_filter($out, fn (mixed $l): bool => is_string($l) && str_starts_with($l, 'ext:') && preg_match(self::LINK, $l) === 1 && ! in_array($l, $links, true))))]
+            + ($beside === [] ? [] : ['beside' => $beside]);
+    }
+
+    /**
+     * What stands beside the footer's links: the logo, a few words, and a last line. Only what's there is kept.
+     *
+     * @param  array<array-key, mixed>  $given
+     * @return Beside
+     */
+    private static function besides(array $given): array
+    {
+        $lines = array_values(array_filter(array_map(fn (string $line): string => self::plainWords($line, self::WORDS), preg_split('/\R/u', is_string($given['words'] ?? null) ? mb_scrub($given['words']) : '') ?: []), fn (string $l): bool => $l !== ''));
+
+        return array_filter(['logo' => ($given['logo'] ?? false) === true, 'words' => trim(mb_substr(implode("\n", array_slice($lines, 0, 6)), 0, self::WORDS)), 'last' => self::plainWords($given['last'] ?? null, self::LAST)], fn (bool|string $v): bool => $v !== '' && $v !== false);
+    }
+
+    /** One line of plain words: no control characters, and none that turn the direction of what follows. */
+    private static function plainWords(mixed $v, int $most): string
+    {
+        return is_string($v) ? mb_substr(Str::squish((string) preg_replace('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', ' ', mb_scrub($v))), 0, $most) : '';
+    }
+
+    /** @return Beside of the footer that's live */
+    public function beside(): array
+    {
+        return $this->own('footer')['beside'] ?? [];
     }
 
     /**
@@ -118,7 +166,7 @@ final class Menus
                 return '';
             }
             if (in_array($link, array_column($entry['kids'] ?? [], 'to'), true)) {
-                $unnamed = ($entry['fact']['private'] ?? false) && ($for === null || ! app(GroupNames::class)->may($for, (int) substr($entry['to'], 6)));
+                $unnamed = app(GroupNames::class)->unnamed($entry, $for);
 
                 return ($entry['name'] ?? '') !== '' ? $entry['name'] : ($unnamed ? GroupNames::NONE : $this->lastName($entry));
             }
@@ -520,7 +568,7 @@ final class Menus
             throw new \InvalidArgumentException("There is no menu called {$which}.");
         }
         $no = fn (string $why) => throw ValidationException::withMessages(['menu' => $why]);
-        $words = fn (mixed $v, int $most): string => is_string($v) ? mb_substr(Str::squish((string) preg_replace('/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', ' ', mb_scrub($v))), 0, $most) : '';
+        $words = self::plainWords(...);
         $out = [];
         $button = false;
         foreach ($entries as $e) {

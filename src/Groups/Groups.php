@@ -4,6 +4,7 @@ namespace Forumwright\Groups;
 
 use Forumwright\Access\AccessResolver;
 use Forumwright\Access\AuditLog;
+use Forumwright\Access\NotYet;
 use Forumwright\Members\RetiredHandles;
 use Forumwright\Models\Group;
 use Forumwright\Models\GroupInvite;
@@ -29,7 +30,7 @@ final class Groups
     public function create(User $owner, array $data): Group
     {
         if (! $this->access->can($owner, 'group.create')) {
-            throw new AuthorizationException(__('forumwright::groups.cannot_create'));
+            throw new AuthorizationException(app(NotYet::class)->say($owner, 'group.create'));
         }
         $base = Str::slug(Str::limit($data['name'], 50, '')) ?: 'group';
         $slug = $base;
@@ -93,7 +94,10 @@ final class Groups
             }
             throw new JoinRedirect($url); // e.g. a paid group: the checkout first
         }
-        if ($link !== null || ($m === null && $invites->open($user, $group) !== null)) {
+        $asked = $link === null && $m === null ? $invites->open($user, $group) : null;
+        // Whoever invited them may no longer invite: a private group gets a request to join instead of a new member.
+        $late = $asked !== null && ! $invites->senderStillMay($asked, $group);
+        if ($link !== null || ($asked !== null && ! $late)) {
             if ($this->letIn($user, $group, $link)) {
                 return 'active';
             }
@@ -102,7 +106,7 @@ final class Groups
             }
         }
         $state = $group->isPrivate() ? 'pending' : 'active';
-        if ($group->isPrivate() && $group->join_question && trim((string) $answer) === '') {
+        if ($group->isPrivate() && $group->join_question && trim((string) $answer) === '' && ! $late) { // the invitation's page has no place for an answer
             throw ValidationException::withMessages(['answer' => __('forumwright::groups.answer_needed')]);
         }
         $added = $this->locked($group, function () use ($user, $group, $answer, $state): int {

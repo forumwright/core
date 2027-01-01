@@ -18,11 +18,13 @@ use Forumwright\Models\GroupInvite;
 use Forumwright\Models\Message;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
+use Forumwright\Models\Report;
 use Forumwright\Models\Tag;
 use Forumwright\Models\User;
 use Forumwright\Networks\Outsiders;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -126,7 +128,7 @@ final class ModQueue
     {
         $tags = $this->tags->all()->reject(fn (Tag $t) => $this->tags->canModerate($viewer, $t))->keys()->all();
         // Someone who moderates the whole site is only kept out of a group by a rule for that group.
-        $ids = $this->access->blockedIn($viewer, 'moderate.posts', 'group');
+        $ids = array_values(array_unique([...$this->access->blockedIn($viewer, 'moderate.posts', 'group'), ...$this->access->blockedIn($viewer, 'forum.view', 'group')])); // or out of the group altogether
         $ruled = $ids === [] ? new Collection : Group::query()->whereIn('id', $ids)->get();
         $this->groups->preload($viewer, $ruled);
         $groups = $ruled->reject(fn (Group $g) => $this->groups->canModerate($viewer, $g))->pluck('id')->all();
@@ -237,6 +239,8 @@ final class ModQueue
             'invite' => GroupInvite::query()->whereIn('id', $ids['invite'])->whereNotNull('note')->with(['by:id,handle,display_name,avatar_path,trust_level,created_at', 'group:id,slug,name'])->get()->keyBy('id'),
             'profile' => User::query()->whereIn('id', $ids['profile'])->get()->keyBy('id'),
         ];
+        // What somebody wrote in an invitation is theirs to judge; which group it was for only if it's there for them.
+        $subjects['invite']->each(fn (GroupInvite $i) => $i->group === null || $this->groups->mayRead($viewer, $i->group) ? null : $i->setRelation('group', null));
         $reporters = User::query()->whereIn('id', $reports->pluck('reporter_id')->filter()->unique()->all())->get(['id', 'handle', 'display_name'])->keyBy('id');
 
         $items = [];
@@ -303,6 +307,12 @@ final class ModQueue
         $note = $note !== null && trim($note) !== '' ? mb_substr(trim($note), 0, 500) : null;
 
         DB::transaction(function () use ($mod, $type, $id, $action, $reason, $note) {
+            // A message or an invitation comes to a moderator by a report only. Without one that's still open (never sent, or
+            // decided a moment ago by somebody else) there's nothing to decide: like a number that was never used.
+            if (in_array($type, ['message', 'invite'], true)
+                && DB::table('reports')->where('status', 'open')->where('subject_type', self::stored($type))->where('subject_id', $id)->lockForUpdate()->value('id') === null) {
+                throw (new ModelNotFoundException)->setModel(Report::class, [$id]);
+            }
             match ($type) {
                 'post', 'reply' => $this->decidePost($mod, $type, $id, $action, $reason),
                 'message' => $action === 'keep' ? null : $this->messenger->moderatorDelete($mod, Message::query()->findOrFail($id), __('forumwright::moderation.reason_'.$reason).($note ? ': '.$note : '')),

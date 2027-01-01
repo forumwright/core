@@ -4,6 +4,7 @@ namespace Forumwright\Reactions;
 
 use Forumwright\Access\AccessResolver;
 use Forumwright\Content\RichText;
+use Forumwright\Courses\Courses;
 use Forumwright\Forum\PostAccess;
 use Forumwright\Models\Post;
 use Forumwright\Models\Reply;
@@ -355,7 +356,7 @@ final class Reactions
     private function open(?User $viewer, Post|Reply $subject): array
     {
         $post = $subject instanceof Post ? $subject : $subject->post()->firstOrFail();
-        if (! $this->on() || $subject->hidden_at !== null || ! $this->posts->canRead($viewer, $post)) {
+        if (! $this->on() || $subject->hidden_at !== null || ! $this->posts->canRead($viewer, $post) || ! app(Courses::class)->threadOpens($viewer, $post)) { // under a lesson: for whoever may open it now
             throw new AuthorizationException;
         }
 

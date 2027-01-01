@@ -13,8 +13,10 @@ use Forumwright\Access\Approvals;
 use Forumwright\Access\AuditLog;
 use Forumwright\Access\ResetSecondStep;
 use Forumwright\Access\RoleEditor;
+use Forumwright\Access\SignedOutElsewhere;
 use Forumwright\Access\TrustLevels;
 use Forumwright\Access\TwoFactor;
+use Forumwright\Access\WayIn;
 use Forumwright\Admin\Hero;
 use Forumwright\Admin\Pages\BackupsAdmin;
 use Forumwright\Admin\Pages\WhoDidWhat;
@@ -200,10 +202,21 @@ final class MemberConsole extends Page
 
             return;
         }
-        $this->act(function () use ($c, $label, $other) {
-            $c->adminSet($this->record, $other, $label, $this->linkSubject === 'me' ? $this->record : $other);
-            app(AuditLog::class)->record($this->me(), 'member.connection_set', 'user', $this->record->id, ['label' => $label->name, 'with' => $other->id]);
-        }, "Connected with {$other->display_name} as {$label->name}.");
+        if (! MembersResource::mayActOn($other)) { // it's theirs as much: on their profile, and it lets the two write to each other
+            $this->addError('linkHandle', 'You can only connect members below your own role.');
+
+            return;
+        }
+        try {
+            $this->act(function () use ($c, $label, $other) {
+                $c->adminSet($this->record, $other, $label, $this->linkSubject === 'me' ? $this->record : $other);
+                app(AuditLog::class)->record($this->me(), 'member.connection_set', 'user', $this->record->id, ['label' => $label->name, 'with' => $other->id]);
+            }, "Connected with {$other->display_name} as {$label->name}.");
+        } catch (\DomainException $e) {
+            $this->addError('linkHandle', $e->getMessage());
+
+            return;
+        }
         $this->linkHandle = '';
         $this->linkLabelId = '';
         $this->linkSubject = 'other';
@@ -213,6 +226,11 @@ final class MemberConsole extends Page
     {
         $other = User::query()->find($otherId);
         if ($other === null) {
+            return;
+        }
+        if (! MembersResource::mayActOn($other)) {
+            Notification::make()->title('Not allowed')->body('You can only act on members below your own role.')->danger()->send();
+
             return;
         }
         $this->act(function () use ($other) {
@@ -348,8 +366,9 @@ final class MemberConsole extends Page
     public function signOutEverywhere(): void
     {
         $this->act(function () {
-            DB::table('sessions')->where('user_id', $this->record->id)->delete();
+            app(WayIn::class)->signOutEverywhere($this->record);
             $this->record->forceFill(['remember_token' => null])->save();
+            event(new SignedOutElsewhere($this->record));
             app(AuditLog::class)->record($this->me(), 'member.sign_out', 'user', $this->record->id);
         }, 'Signed out everywhere.');
     }
@@ -363,6 +382,7 @@ final class MemberConsole extends Page
         $this->act(function () use ($body) {
             DB::table('member_notes')->insert(['user_id' => $this->record->id, 'author_id' => $this->me()->id, 'body' => mb_substr($body, 0, 2000), 'created_at' => now()]);
             $this->note = '';
+            app(AuditLog::class)->record($this->me(), 'member.note', 'user', $this->record->id);
         }, 'Note saved.');
     }
 
@@ -387,9 +407,11 @@ final class MemberConsole extends Page
         $roles = $access->rolesFor($u);
         $assigned = DB::table('role_user')->where('user_id', $u->id)->pluck('expires_at', 'role_id');
 
-        $sessions = DB::table('sessions')->where('user_id', $u->id)->orderByDesc('last_activity')->limit(5)->get(['ip_address', 'user_agent', 'last_activity']);
+        // Somebody at or above one's own rank: no address, sign-ins, IP addresses, notes or reports.
+        $open = MembersResource::maySeeRecord($u);
+        $sessions = WayIn::sessions()->where('user_id', $open ? $u->id : 0)->orderByDesc('last_activity')->limit(5)->get(['ip_address', 'user_agent', 'last_activity']);
         $ips = $sessions->pluck('ip_address')->filter()->unique()->values();
-        $sameIp = $ips->isEmpty() ? 0 : (int) DB::table('sessions')->whereIn('ip_address', $ips->all())->where('user_id', '!=', $u->id)->whereNotNull('user_id')->distinct()->count('user_id');
+        $sameIp = $ips->isEmpty() ? 0 : (int) WayIn::sessions()->whereIn('ip_address', $ips->all())->where('user_id', '!=', $u->id)->whereNotNull('user_id')->distinct()->count('user_id');
 
         $timeline = collect();
         foreach (app(Trail::class)->lines($this->me(), DB::table('audit_log')->where('about_id', $u->id)->orderByDesc('id')->limit(15)->get()) as $line) {
@@ -402,9 +424,9 @@ final class MemberConsole extends Page
             $timeline->push(['key' => 'joined', 'at' => $u->created_at, 'tone' => 'plain', 'say' => ['Joined'], 'more' => null]);
         }
 
-        $reports = DB::table('reports')->where('subject_user_id', $u->id)->orderByDesc('id')->limit(5)->get(['reason', 'status', 'created_at']);
-        $openReports = (int) DB::table('reports')->where('subject_user_id', $u->id)->where('status', 'open')->count();
-        $notes = DB::table('member_notes')->where('member_notes.user_id', $u->id)
+        $reports = DB::table('reports')->where('subject_user_id', $open ? $u->id : 0)->orderByDesc('id')->limit(5)->get(['reason', 'status', 'created_at']);
+        $openReports = (int) DB::table('reports')->where('subject_user_id', $open ? $u->id : 0)->where('status', 'open')->count();
+        $notes = DB::table('member_notes')->where('member_notes.user_id', $open ? $u->id : 0)
             ->leftJoin('users as authors', 'authors.id', '=', 'member_notes.author_id')
             ->orderByDesc('member_notes.id')->limit(20)->get(['member_notes.body', 'member_notes.created_at', 'authors.display_name as author']);
 
@@ -414,7 +436,8 @@ final class MemberConsole extends Page
         $online = $sessions->isNotEmpty() && (int) $sessions->first()->last_activity > now()->subMinutes(5)->getTimestamp();
 
         return [
-            'hero' => $this->hero($u, $online, $openReports, $sameIp),
+            'hero' => $this->hero($u, $online, $openReports, $sameIp, $open),
+            'closed' => ! $open,
             'elsewhere' => app(SentNotes::class)->count($this->record),
             'u' => $u,
             'joining' => app(Answers::class)->of($this->me(), $u),
@@ -476,7 +499,7 @@ final class MemberConsole extends Page
         return $me;
     }
 
-    private function hero(User $u, bool $online, int $openReports, int $sameIp): Hero
+    private function hero(User $u, bool $online, int $openReports, int $sameIp, bool $open): Hero
     {
         $face = $u->avatar_path ? '<img src="'.e($u->avatarUrl()).'" alt="">' : e($u->initials());
         $rings = [['v' => $u->trust_level, 't' => $u->trust_locked ? 'trust level, locked' : 'trust level']];
@@ -491,7 +514,7 @@ final class MemberConsole extends Page
         }
 
         return new Hero('people', new HtmlString('<span class="fh-face">'.$face.'</span>'), $u->display_name,
-            new HtmlString('<bdi dir="ltr">'.e('@'.$u->handle).'</bdi> · joined '.e($u->created_at?->diffForHumans()).' · <bdi dir="ltr">'.e($u->email).'</bdi>'),
+            new HtmlString('<bdi dir="ltr">'.e('@'.$u->handle).'</bdi> · joined '.e($u->created_at?->diffForHumans()).($open ? ' · <bdi dir="ltr">'.e($u->email).'</bdi>' : '')),
             match (true) {
                 $u->suspended_at !== null => ['off', 'Suspended'],
                 $u->awaiting_approval_at !== null => ['wait', 'Needs approval'],

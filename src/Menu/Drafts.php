@@ -59,7 +59,7 @@ final class Drafts
     {
         $clean = [];
         foreach (Menus::WHICH as $which) {
-            $clean[$which] = is_array($menus[$which] ?? null) ? $this->menus->checked($which, (array) ($menus[$which]['list'] ?? []), (array) ($menus[$which]['out'] ?? [])) : null;
+            $clean[$which] = is_array($menus[$which] ?? null) ? $this->menus->checked($which, (array) ($menus[$which]['list'] ?? []), (array) ($menus[$which]['out'] ?? []), (array) ($menus[$which]['beside'] ?? [])) : null;
         }
 
         return $this->change($turn, fn (): array => ['menus' => $clean, 'by' => $by->id]);
@@ -84,7 +84,7 @@ final class Drafts
             $row !== null || throw new DraftMoved(0, null); // there's nothing to put live
             $menus = self::both($row->menus);
             foreach ($menus as $which => $menu) {
-                $menu === null ? $this->menus->reset($which) : $this->menus->save($which, $menu['list'], $menu['out']);
+                $menu === null ? $this->menus->reset($which) : $this->menus->save($which, $menu['list'], $menu['out'], $menu['beside'] ?? []);
             }
             $this->db->table('menu_versions')->where('id', $row->id)->update(['draft' => null, 'live_at' => now(), 'by_id' => $by->id, 'updated_at' => now()]);
             $old = $this->db->table('menu_versions')->whereNull('draft')->orderByDesc('id')->offset(self::EARLIER)->limit(100)->pluck('id');
@@ -179,7 +179,7 @@ final class Drafts
     private static function both(string $json): array
     {
         $menus = (array) json_decode($json, true);
-        $one = fn (string $which): ?array => is_array($menus[$which]['list'] ?? null) ? ['list' => $menus[$which]['list'], 'out' => (array) ($menus[$which]['out'] ?? [])] : null;
+        $one = fn (string $which): ?array => is_array($menus[$which] ?? null) ? Menus::whole($menus[$which]) : null;
 
         /** @var Both */
         return ['header' => $one('header'), 'footer' => $one('footer')];

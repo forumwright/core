@@ -54,6 +54,12 @@ final class Settings
         }
     }
 
+    /** @return list<string> the keys that were set and begin with this, like "hello." */
+    public function under(string $start): array
+    {
+        return array_values(array_filter($this->db->table('settings')->pluck('key')->map(strval(...))->all(), fn (string $key): bool => str_starts_with($key, $start)));
+    }
+
     /** Whether they could be read at all. With the database away, get() answers with defaults. */
     public function wereRead(): bool
     {

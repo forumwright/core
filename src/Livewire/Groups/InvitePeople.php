@@ -86,7 +86,7 @@ final class InvitePeople extends Component
     public function add(int $id): void
     {
         $this->done = '';
-        if (count($this->picked) < Invites::PICKED && ! in_array($id, $this->picked, true) && in_array($this->stateOf($id), ['add', 'asked'], true)) {
+        if (count($this->picked) < Invites::PICKED && ! in_array($id, $this->picked, true) && $this->invites()->finds($this->me(), $id) && in_array($this->stateOf($id), ['add', 'asked'], true)) {
             $this->picked[] = $id;
         }
         $this->term = '';

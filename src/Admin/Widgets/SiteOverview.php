@@ -5,6 +5,7 @@ namespace Forumwright\Admin\Widgets;
 use Filament\Notifications\Notification;
 use Filament\Widgets\Widget;
 use Forumwright\Access\AccessResolver;
+use Forumwright\Access\AuditLog;
 use Forumwright\Federation\Fed;
 use Forumwright\Live\Live;
 use Forumwright\Mail\Delivery;
@@ -150,6 +151,7 @@ final class SiteOverview extends Widget
             }
             $this->ran[] = ['step' => $step, 'ok' => $ok, 'ms' => (int) ((hrtime(true) - $t) / 1e6)];
         }
+        app(AuditLog::class)->record($me, 'site.cache');
         $bad = collect($this->ran)->where('ok', false)->count();
         Notification::make()->title($bad ? 'Some steps failed: see storage/logs.' : 'Cache cleared, assets published, database up to date.')
             ->{$bad ? 'danger' : 'success'}()->send();

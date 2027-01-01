@@ -192,7 +192,7 @@ final class Helper
         $said = $this->client->ask(new Ask('write', $this->setup->model(), $rules, Prompts::material([
             'discussion' => ['title' => $now->thread->title, 'posts' => $now->thread->material()],
             'new' => ['by' => $now->thread->by($now->author?->id), 'text' => mb_substr($now->said(), -3000), 'says_an_answer_did_not_help' => $again],
-            'tried' => $now->own->where('kind', 'answer')->map(fn (object $r): string => $now->thread->text($r->reply_id))->filter()->values()->all(),
+            'tried' => $now->own->where('kind', 'answer')->map(fn (object $r): string => $now->thread->text($r->reply_id))->reject(fn (string $t): bool => in_array($t, ['', Thread::NOT_IN], true))->values()->all(),
             'sources' => array_map(fn (int $n, array $o): array => ['number' => $n, 'title' => $o['title'], 'heading' => $o['source']['heading'], 'text' => $o['text'], 'commands' => $o['commands']], array_keys($offered), $offered),
         ]), Prompts::writeForm(), 3000, 25, $now->author?->id, $look->id));
         $sources = array_map(fn (array $o): array => $o['source'], $offered);

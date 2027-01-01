@@ -92,6 +92,12 @@ final class Invites
             ->orderBy('display_name')->orderBy('id')->limit(8)->get(['id', 'handle', 'display_name', 'avatar_path']);
     }
 
+    /** Whether this number is somebody the search above could have found for them: nobody else is picked, by whatever way the number came. */
+    public function finds(User $me, int $id): bool
+    {
+        return $this->findable($me)->whereKey($id)->exists();
+    }
+
     /** @return Builder<User> as for messages: who's here, and neither of the two blocked the other */
     private function findable(User $me): Builder
     {
@@ -240,7 +246,7 @@ final class Invites
     {
         $invite = GroupInvite::query()->where('group_id', $group->id)->where('user_id', $user->id)->whereNull('answer')->where('ends_at', '>', now())->with('by:id,handle,display_name,avatar_path')->first();
 
-        return $invite !== null && $this->holds($invite) ? $invite->setRelation('group', $group) : null;
+        return $invite !== null && $this->holds($invite) && $this->groups->mayRead($user, $group) ? $invite->setRelation('group', $group) : null;
     }
 
     /** Somebody who just confirmed their address: the group they came for. */
@@ -248,7 +254,21 @@ final class Invites
     {
         $invite = GroupInvite::query()->where('user_id', $user->id)->whereNull('answer')->where('ends_at', '>', now())->with('group')->orderByDesc('id')->first();
 
-        return $invite !== null && $this->holds($invite) ? $invite->group : null;
+        return $invite !== null && $invite->group !== null && $this->holds($invite) && $this->groups->mayRead($user, $invite->group) ? $invite->group : null;
+    }
+
+    /**
+     * Asked again when somebody says yes: may whoever invited them by name still invite? The right may have gone since
+     * (members no longer invite, or they're no moderator anymore). The link is the group's own.
+     */
+    public function senderStillMay(GroupInvite $invite, Group $group): bool
+    {
+        if ($invite->link_id !== null || $invite->invited_by === null) {
+            return true;
+        }
+        $sender = User::query()->find($invite->invited_by);
+
+        return $sender !== null && $this->mayInvite($sender, $group);
     }
 
     /** One that came with a link lives as long as that link: switched off, changed or used up, it's over. Its date alone isn't: approving a new account can take a while. */

@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $description
  * @property int $position
  * @property bool $own_permissions
+ * @property bool $waits_for_answer what's asked here is listed under "Waiting for an answer" (TagAccess::waiting)
  * @property int $discussions_count
  * @property int|null $moving_to being deleted: where its discussions are going (Forum\TagMoves)
  * @property Carbon|null $last_posted_at
@@ -32,14 +33,14 @@ use Illuminate\Support\Facades\DB;
  */
 class Tag extends Model implements HasPermissionScope
 {
-    protected $fillable = ['parent_id', 'name', 'slug', 'color', 'description', 'position', 'own_permissions'];
+    protected $fillable = ['parent_id', 'name', 'slug', 'color', 'description', 'position', 'own_permissions', 'waits_for_answer'];
 
     /** @var array<string, mixed> */
-    protected $attributes = ['color' => '#2b59c3', 'position' => 0, 'discussions_count' => 0, 'own_permissions' => false];
+    protected $attributes = ['color' => '#2b59c3', 'position' => 0, 'discussions_count' => 0, 'own_permissions' => false, 'waits_for_answer' => false];
 
     protected function casts(): array
     {
-        return ['last_posted_at' => 'datetime', 'own_permissions' => 'boolean', 'moving_to' => 'integer'];
+        return ['last_posted_at' => 'datetime', 'own_permissions' => 'boolean', 'waits_for_answer' => 'boolean', 'moving_to' => 'integer'];
     }
 
     /** However it's deleted: the tags inside that went by its rules keep them as their own, or a closed one would open. */

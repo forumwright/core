@@ -3,12 +3,15 @@
 namespace Forumwright\Menu;
 
 use Forumwright\Extensions\ExtensionManager;
+use Forumwright\Knowledge\Articles;
 use Forumwright\Models\Course;
 use Forumwright\Models\Group;
+use Forumwright\Models\KbArticle;
 use Forumwright\Models\KbSection;
 use Forumwright\Models\Page;
 use Forumwright\Models\Tag;
 use Forumwright\Models\User;
+use Forumwright\Pages\OwnAddress;
 use Forumwright\Pages\Pages;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\HeaderNav;
@@ -23,14 +26,14 @@ use Throwable;
  *
  * @phpstan-import-type Entry from Menus
  *
- * @phpstan-type Card array{kind: string, name: string, first?: string, line?: string, at?: string, icon: string, by?: string, state?: array{0: string, 1: string, 2: string}, only?: string}
+ * @phpstan-type Card array{kind: string, name: string, first?: string, line?: string, at?: string, icon: string, by?: string, state?: array{0: string, 1: string, 2: string}, only?: string, website?: true, url?: string}
  */
 final class Catalog
 {
     /** So many of each kind: whoever has more types a word. */
     private const SOME = 8;
 
-    public function __construct(private readonly Settings $settings, private readonly GroupNames $names, private readonly Things $things, private readonly ExtensionManager $extensions) {}
+    public function __construct(private readonly Settings $settings, private readonly GroupNames $names, private readonly Things $things, private readonly ExtensionManager $extensions, private readonly OwnAddress $own, private readonly Articles $articles) {}
 
     /**
      * @param  list<array<string, mixed>>  $list  entries with what's known about them (Menus::known)
@@ -72,7 +75,7 @@ final class Catalog
             return $q->limit(self::SOME + 1)->pluck('id')->all();
         };
         $fits = fn (string $name): bool => $words === '' || mb_stripos($name, $words) !== false;
-        $places = array_filter(Places::ALL, fn (string $p): bool => $fits(Places::label($p)) && (! in_array($p, ['features', 'roadmap', 'founding'], true) || (string) config('forumwright.site_url') !== ''));
+        $places = array_filter(Places::ALL, fn (string $p): bool => $fits(Places::label($p)) && (! in_array($p, Places::ON_WEBSITE, true) || (string) config('forumwright.site_url') !== ''));
         $added = array_filter(HeaderNav::extensionLinks(named: true), fn (string $label): bool => $fits(trim((string) __($label))));
         $found = $groups ? [] : [
             'place' => array_map(fn (string $p): string => 'place:'.$p, $places),
@@ -90,7 +93,25 @@ final class Catalog
             $links[$kind] = array_map(fn (int|string $id): string => is_int($id) ? $kind.':'.$id : $id, array_values($more[$kind] ? array_slice($ids, 0, self::SOME) : $ids));
         }
 
-        return ['own' => false, 'kinds' => $this->byKind($links, $more)];
+        return ['own' => false, 'kinds' => [...$this->byKind($links, $more), ...($groups || $words === '' ? [] : $this->articles($like))]];
+    }
+
+    /**
+     * Articles everybody may read, only for whoever looks for one. In a menu they're an address: its number stays when an article is
+     * renamed. One that isn't for everybody isn't offered, because the menu couldn't leave it out for the others.
+     *
+     * @return list<array{kind: string, more: bool, links: array<string, Card>}>
+     */
+    private function articles(string $like): array
+    {
+        $found = $this->settings->get('kb.readers', '') === '' ? [] : $this->articles->readable(null)->whereLike('title', $like)->orderBy('title')->limit(self::SOME + 1)->get(['id', 'title', 'section_id'])->all();
+        $links = [];
+        foreach (array_slice($found, 0, self::SOME) as $a) {
+            /** @var KbArticle $a */
+            $links['article:'.$a->id] = ['kind' => 'article', 'name' => $a->title, 'icon' => 'handbook', 'at' => self::short($a->url()), 'url' => (string) parse_url($a->url(), PHP_URL_PATH)];
+        }
+
+        return $links === [] ? [] : [['kind' => 'article', 'more' => count($found) > self::SOME, 'links' => $links]];
     }
 
     /**
@@ -121,7 +142,7 @@ final class Catalog
         return match (true) {
             $kind === 'place' => $this->place($name),
             $kind === 'ext' => $this->extension($link, $fact),
-            isset(Things::KINDS[$kind]) => $this->thing($kind, $fact),
+            isset(Things::KINDS[$kind]) => $this->thing($kind, $fact, $kind === 'page' ? $this->own->of((int) $name) : null),
             default => null,
         };
     }
@@ -129,7 +150,7 @@ final class Catalog
     /** @return Card */
     private function place(string $name): array
     {
-        $card = ['kind' => 'place', 'name' => Places::label($name), 'first' => Places::first($name), 'line' => Places::about($name), 'icon' => Places::ICONS[$name] ?? 'link'];
+        $card = ['kind' => 'place', 'name' => Places::label($name), 'first' => Places::first($name), 'line' => Places::about($name), 'icon' => Places::ICONS[$name] ?? 'link'] + (in_array($name, Places::ON_WEBSITE, true) ? ['website' => true] : []);
         $found = Places::find($name, null);
         if ($found !== null) {
             return $card + ['at' => self::short($found['url'])];
@@ -166,9 +187,10 @@ final class Catalog
 
     /**
      * @param  array<string, mixed>  $fact
+     * @param  string|null  $own  where a built page is that has an address of its own
      * @return Card
      */
-    private function thing(string $kind, array $fact): array
+    private function thing(string $kind, array $fact, ?string $own = null): array
     {
         [$route, , $icon] = Things::KINDS[$kind];
         $gone = $fact['gone'] ?? (isset($fact['slug']) ? null : 'deleted');
@@ -182,8 +204,8 @@ final class Catalog
             default => 'Not for visitors',
         };
 
-        return array_filter(['kind' => $kind, 'name' => (string) ($fact['name'] ?? '…'), 'line' => (string) ($fact['about'] ?? ''), 'icon' => $icon, 'only' => $only,
-            'at' => $slug === null || ($fact['unnamed'] ?? false) ? null : self::short($route === null ? url('/'.$slug) : route($route, $slug)),
+        return array_filter(['kind' => $kind, 'name' => (string) ($fact['name'] ?? '…'), 'line' => (string) ($fact['about'] ?? ''), 'icon' => $icon, 'only' => $only, 'website' => $own === null ? null : true,
+            'at' => $slug === null || ($fact['unnamed'] ?? false) ? null : self::short($own ?? ($route === null ? url('/'.$slug) : route($route, $slug))),
             'state' => match ($gone) {
                 null => null, 'deleted' => ['bad', 'Deleted. Nobody sees it', 'It’s gone for good. Take it out, or leave it: nobody but you sees that it was here.'], default => $off[$kind] ?? ['wait', 'Not there right now', 'It keeps its place here and shows up by itself.'],
             }], fn (mixed $v): bool => $v !== null);

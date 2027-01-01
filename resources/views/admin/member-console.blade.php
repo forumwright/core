@@ -8,7 +8,7 @@
             @endif
         </x-forumwright::admin.hero>
 
-        @if ($u->email_problem || $canChangeEmail)
+        @if (! $closed && ($u->email_problem || $canChangeEmail))
             <section class="fwa-card fwa-pad fwa-mail" x-data="{ open: {{ $errors->has('newEmail') ? 'true' : 'false' }} }" @unless ($u->email_problem) x-show="open" x-cloak x-on:fw-change-address.window="open = true; $nextTick(() => $el.scrollIntoView({ block: 'center' }))" @endunless>
                 @if ($u->email_problem)
                     <div class="fwa-mail-record" style="margin-top: 0; font-size: 14.5px"><b>{{ $u->email_problem === 'gone' ? 'No email since' : 'No digests or notifications since' }} {{ \Forumwright\Members\Zones::atSite($u->email_problem_at)?->isoFormat('MMMM D') }}.</b>
@@ -76,11 +76,13 @@
 
                 <section class="fwa-card fwa-pad">
                     <h3 class="fwa-h">Moderator notes <span class="fwa-muted" style="font-weight: 500">· only staff see these</span></h3>
+                    @if ($closed)<p class="fwa-muted" style="margin: 8px 0 0">Notes about somebody at or above your own rank aren’t shown.</p>@else
                     @forelse ($notes as $n)
                         <div class="fwa-remark"><p style="margin: 0; white-space: pre-line">{{ $n->body }}</p><p class="fwa-muted" style="margin: 4px 0 0">{{ $n->author ?? 'Deleted member' }} · {{ \Illuminate\Support\Carbon::parse($n->created_at)->diffForHumans() }}</p></div>
                     @empty
                         <p class="fwa-muted" style="margin: 8px 0 0">No notes yet.</p>
                     @endforelse
+                    @endif
                     @if ($canAct)
                     <form wire:submit="addNote" class="fwa-field" style="margin-top: 12px">
                         <label for="note">Add a note</label>
@@ -194,6 +196,7 @@
 
                 <section class="fwa-card fwa-pad">
                     <h3 class="fwa-h">Account</h3>
+                    @if ($closed)<p class="fwa-muted" style="margin: 10px 0 0">The email address, sign-ins, IP addresses and reports of somebody at or above your own rank aren’t shown.</p>@else
                     <dl style="margin: 10px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; font-size: 14px">
                         <dt class="fwa-muted">Last active</dt><dd style="margin: 0">{{ $sessions->isNotEmpty() ? \Illuminate\Support\Carbon::createFromTimestamp($sessions->first()->last_activity)->diffForHumans() : 'Not signed in recently' }}</dd>
                         <dt class="fwa-muted">Signed in on</dt><dd style="margin: 0">{{ trans_choice('{0} no devices|{1} 1 device|[2,*] :count devices', $sessions->count(), ['count' => $sessions->count()]) }}</dd>
@@ -202,6 +205,7 @@
                         @if ($twoFactor !== null)<dt class="fwa-muted">Two-factor</dt><dd style="margin: 0">{{ $twoFactor ? 'On' : 'Off' }}@if ($twoFactor && $u->email_problem === 'gone') · <span>to reset it, change their address first</span>@endif</dd>@endif
                         <dt class="fwa-muted">Reports</dt><dd style="margin: 0">{{ $reports->count() === 0 ? 'None' : $openReports.' open, '.($reports->count() - $openReports).' closed (recent)' }}</dd>
                     </dl>
+                    @endif
                     @if ($canAct)
                         <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px">
                             @if (! $u->email_verified_at)<x-filament::button size="sm" color="gray" wire:click="confirmEmail">Mark email confirmed</x-filament::button>@endif

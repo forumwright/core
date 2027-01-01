@@ -2,6 +2,7 @@
 
 namespace Forumwright\Profiles;
 
+use Forumwright\Access\AccessResolver;
 use Forumwright\Members\Connections;
 use Forumwright\Members\Pictures;
 use Forumwright\Models\Dossier;
@@ -110,14 +111,17 @@ final class Dossiers
         return $out;
     }
 
-    /** Who may change a dossier: its member (when they may edit their profile) or staff who look after members. */
+    /** Who may change a dossier: its member (when they may edit their profile) or staff who look after members, for members below them as with everything else they do to one. */
     public function canEdit(?User $actor, User $owner): bool
     {
         if (! $actor instanceof User) {
             return false;
         }
+        if ($actor->is($owner)) {
+            return $actor->can('profile.edit') || $actor->can('moderate.members');
+        }
 
-        return ($actor->is($owner) && $actor->can('profile.edit')) || $actor->can('moderate.members');
+        return $actor->can('moderate.members') && app(AccessResolver::class)->outranks($actor, $owner);
     }
 
     /** Reading in a resume and making one: only for one's own profile, and only for who may change it. */

@@ -2,6 +2,7 @@
 
 namespace Forumwright\Http\Controllers;
 
+use Forumwright\Access\LastOwner;
 use Forumwright\Joining\Answers;
 use Forumwright\Members\AccountExport;
 use Forumwright\Members\Anonymizer;
@@ -25,7 +26,7 @@ final class AccountDataController extends Controller
         /** @var User $me */
         $me = $request->user();
 
-        return view('forumwright::settings.data', ['export' => $exports->latest($me), 'viewer' => $me, 'lastAdmin' => $this->lastAdmin($me), 'joining' => $answers->of($me, $me)]);
+        return view('forumwright::settings.data', ['export' => $exports->latest($me), 'viewer' => $me, 'lastAdmin' => $this->lastAdmin($me), 'lastOwner' => app(LastOwner::class)->is($me), 'joining' => $answers->of($me, $me)]);
     }
 
     public function export(Request $request, AccountExport $exports): RedirectResponse
@@ -55,6 +56,7 @@ final class AccountDataController extends Controller
         if (! Hash::check($data['password'], $me->getAuthPassword())) {
             throw ValidationException::withMessages(['password' => __('forumwright::members.erase_wrong_password')]);
         }
+        app(LastOwner::class)->stays($me, 'password');
         if ($this->lastAdmin($me)) {
             throw ValidationException::withMessages(['password' => __('forumwright::members.erase_last_admin')]);
         }

@@ -65,13 +65,14 @@ final class Thread
         }
         $in = $out = [];
         $lost = false;
+        $borrowed = $this->borrowed();
         foreach ([$post, ...$this->replies->all()] as $words) {
             $lines = Scrub::lines((string) $words->body);
             if ($setup->is($words->author)) {
                 $lines = (string) preg_replace('/\s\x{2060}?\[\d{1,2}\]/u', '', $lines); // the numbers of its sources
             }
             $lost = $lost || ($lines === '' && trim(strip_tags((string) $words->body)) !== ''); // it couldn't be read, so nothing can be compared with it
-            if (self::takesPart($words->author, $words, $setup)) {
+            if (self::takesPart($words->author, $words, $setup) && ! isset($borrowed[$words instanceof Post ? 0 : $words->id])) {
                 $in[$words instanceof Post ? 0 : $words->id] = self::clip($lines);
             } else {
                 $out[] = ($words instanceof Post ? $post->title.' ' : '').$lines;
@@ -81,10 +82,26 @@ final class Thread
         if ($this->tooLong) {
             $in = [];
         }
+        // Nobody can say where a quote comes from: from another discussion, or from words that were changed or deleted since. So
+        // it stays only when somebody who takes part said it here.
         $scrub = new Scrub($named, $post->title.' '.implode(' ', $in));
-        $this->texts = array_map($scrub->text(...), Scrub::without($in, $out, all: $post->replies_count <= $this->replies->count()))
+        $this->texts = array_map($scrub->text(...), Scrub::without($in, $out, all: false))
             + array_fill_keys([0, ...$this->replies->pluck('id')->all()], self::NOT_IN);
         $this->title = isset($in[0]) ? $scrub->text((string) $post->title) : '';
+    }
+
+    /**
+     * The helper's own answers here that were made from a reply by somebody who doesn't take part anymore: their words are in it.
+     *
+     * @return array<int, true>
+     */
+    private function borrowed(): array
+    {
+        $own = $this->replies->filter(fn (Reply $r): bool => $this->setup->is($r->user_id))->pluck('id')->all();
+        $sources = $own === [] ? collect() : DB::table('helper_sources')->whereIn('reply_id', $own)->where('source_type', Passage::REPLY)->get(['reply_id', 'source_id']);
+        $from = $sources->isEmpty() ? collect() : Reply::query()->whereIn('id', $sources->pluck('source_id')->unique()->all())->with('author')->get()->keyBy('id');
+
+        return array_fill_keys($sources->reject(fn (object $s): bool => ($r = $from->get($s->source_id)) !== null && self::takesPart($r->author, $r, $this->setup))->map(fn (object $s): int => (int) $s->reply_id)->all(), true);
     }
 
     private static function clip(string $text): string

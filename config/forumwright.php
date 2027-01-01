@@ -69,9 +69,9 @@ return [
     ],
 
     // Forumwright Pro: 'all' licenses every Pro feature on this install (the community site); otherwise the license
-    // key pasted in Admin → Pro, checked against Forumwright's public signing key.
+    // key pasted in Admin → Pro, checked against this: the public half of Forumwright's signing key. The secret half is on one computer only.
     'pro' => env('FW_PRO', ''),
-    'pro_public_key' => env('FW_PRO_PUBLIC_KEY', ''),
+    'pro_public_key' => env('FW_PRO_PUBLIC_KEY') ?: 'XqInnxfua8cMXPfBvHIabn/dwPEJ5liV5VbjO7IsvxU=',
     // The admin dashboard's news: Forumwright's announcements (a JSON Feed). Empty turns it off.
     'news_url' => env('FW_NEWS_URL', 'https://community.forumwright.com/t/announcements/feed'),
     // Posts that stop being public are taken back from other servers at this pace (requests a minute, all servers together).

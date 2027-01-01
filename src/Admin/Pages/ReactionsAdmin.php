@@ -82,6 +82,7 @@ final class ReactionsAdmin extends Page implements HasSchemas
             $settings->set('reactions.big', (bool) $data['big']);
             $settings->set('reactions.words', (bool) $data['words']);
         }
+        $this->wrote('site.reactions');
         Notification::make()->title('Saved.')->success()->send();
     }
 

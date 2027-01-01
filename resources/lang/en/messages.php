@@ -46,6 +46,7 @@ return [
     'reaction' => ':emoji, :count',
     'react_with' => 'React with :emoji',
     'reply' => 'Reply',
+    'react_or_reply' => 'React or reply to this message',
     'delete' => 'Delete',
     'delete_confirm' => 'Delete this message for everyone?',
     'report' => 'Report',
@@ -72,7 +73,7 @@ return [
     'send' => 'Send',
 
     'not_self' => 'You can’t message yourself.',
-    'not_allowed' => 'Your roles don’t allow sending messages yet.',
+    'not_allowed' => 'Your roles don’t allow sending messages.',
     'not_available' => 'You can’t message this person.',
     'closed' => ':name isn’t taking messages.',
     'following_only' => ':name only takes messages from people they follow.',
@@ -82,8 +83,8 @@ return [
     'accept_first' => 'Accept the request first.',
     'empty' => 'Write something, or add a picture.',
     'too_long' => 'Keep it under :max characters.',
-    'no_links' => 'Your roles don’t allow links yet.',
-    'no_pictures' => 'Your roles don’t allow pictures yet.',
+    'no_links' => 'Your roles don’t allow links.',
+    'no_pictures' => 'Your roles don’t allow pictures.',
     'slow_down' => 'You’re sending a lot. Try again in :seconds seconds.',
     'picture_invalid' => 'That file is not a picture we can use. Try a JPEG, PNG, GIF or WebP.',
 

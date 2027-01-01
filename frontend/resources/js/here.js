@@ -34,6 +34,7 @@ export async function here() {
         if (!header || !old) return;
         mark(header);
         old.replaceWith(header);
+        root.classList.add('fw-member'); // what speaks to newcomers steps back for whoever is one of us (pages/elsewhere)
         document.dispatchEvent(new CustomEvent('fw:header'));
     } catch {
         // away or too slow: the visitor's header is a good one

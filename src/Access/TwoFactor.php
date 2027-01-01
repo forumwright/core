@@ -50,6 +50,9 @@ final class TwoFactor
     /** What takes one second step away while another stays: the password is enough. */
     private const PASSWORD_ONLY = [self::APP_OFF, self::PASSKEY_OFF];
 
+    /** How many half minutes before and after now an authenticator's code still counts: for a clock that's a little off. */
+    public const CODE_STEPS = 1;
+
     /** How long a new phone's key waits for its first code, and how long new recovery codes stay on the screen. */
     public const MINUTES = 10;
 

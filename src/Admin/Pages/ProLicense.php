@@ -15,6 +15,7 @@ use Forumwright\Admin\Hero;
 use Forumwright\Members\Zones;
 use Forumwright\Settings\Settings;
 use Forumwright\Support\Pro;
+use Forumwright\Update\Updates;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -59,10 +60,17 @@ final class ProLicense extends Page implements HasSchemas
     public function save(Settings $settings): void
     {
         $key = trim((string) ($this->form->getState()['key'] ?? ''));
-        if ($key !== '' && Pro::verify($key, (string) config('forumwright.pro_public_key'), (string) parse_url((string) config('app.url'), PHP_URL_HOST)) === null) {
+        $pro = app(Pro::class);
+        $said = Updates::latest()['keys'] ?? null; // what the last look for updates brought, or nothing when that's a while ago
+        if ($key !== '' && (Pro::verify($key, (string) config('forumwright.pro_public_key'), (string) parse_url((string) config('app.url'), PHP_URL_HOST)) === null
+            || ($said[Pro::fingerprint($key)] ?? $pro->heard($key) ?? PHP_INT_MAX) < now()->getTimestamp())) {
             throw ValidationException::withMessages(['data.key' => 'That key isn’t valid for this site, or it has run out.']);
         }
         $settings->set('pro.license', $key);
+        if ($said !== null) {
+            $pro->hear($said);
+        }
+        $this->wrote($key === '' ? 'site.license_removed' : 'site.license');
         $this->form->fill(['key' => '']);
         app()->forgetScopedInstances();
         Notification::make()->title($key === '' ? 'License removed.' : 'Pro is on.')->success()->send();
@@ -82,6 +90,11 @@ final class ProLicense extends Page implements HasSchemas
         ];
     }
 
+    private static function day(int $at): string
+    {
+        return (string) Zones::atSite($at)?->toFormattedDateString();
+    }
+
     private function hero(Pro $pro): Hero
     {
         $license = $pro->license();
@@ -92,20 +105,23 @@ final class ProLicense extends Page implements HasSchemas
                 ['off', 'Free'], [['v' => '$0', 'c' => 'ok', 't' => 'for good'], $cut]);
         }
         if ($license === null) {
-            return new Hero('money', 'sparkles', 'You’re on Forumwright Free', 'Everything you need to run a community is free, for good. Pro adds more.',
+            $ended = $pro->ended();
+
+            return new Hero('money', 'sparkles', 'You’re on Forumwright Free', $ended === null ? 'Everything you need to run a community is free, for good. Pro adds more.' : __('forumwright::admin.pro_ended', ['day' => self::day($ended)]),
                 ['off', 'Free'], [['v' => '$0', 'c' => 'ok', 't' => 'for good'], $cut, ['v' => '+'.$all, 't' => 'features with Pro']]);
         }
         $on = count(array_filter(Pro::FEATURES, fn (string $f) => $pro->has($f)));
-        $days = $license['expires'] ? max(0, (int) ceil(($license['expires'] - time()) / 86400)) : null;
+        $days = $license['expires'] ? max(0, (int) ceil(($license['expires'] - now()->getTimestamp()) / 86400)) : null;
         $plan = ucfirst($license['plan']).' plan'.($license['site'] ? ' for '.$license['site'] : '').'.';
 
         return new Hero('money', 'sparkles', 'Pro is on',
             match (true) {
                 config('forumwright.pro') === 'all' => 'Every Pro feature is licensed on this site by its server settings.',
                 $days === null => $plan,
-                default => $plan.' This key is valid until '.Zones::atSite((int) $license['expires'])?->toFormattedDateString().'.',
+                $license['early'] => __('forumwright::admin.pro_ends_early', ['day' => self::day((int) $license['expires'])]),
+                default => $plan.' This key is valid until '.self::day((int) $license['expires']).'.',
             },
-            ['ok', 'Active'], [
+            $license['early'] ? ['wait', __('forumwright::admin.pro_ends', ['day' => self::day((int) $license['expires'])])] : ['ok', 'Active'], [
                 ['v' => $on.'/'.$all, 'p' => intdiv(100 * $on, $all), 'c' => $on === $all ? 'ok' : '', 't' => 'Pro features on'],
                 $cut,
                 $days === null ? ['v' => '∞', 't' => 'no end date'] : ['v' => $days, 't' => $days === 1 ? 'day left on this key' : 'days left on this key'],

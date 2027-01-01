@@ -120,12 +120,13 @@ final class DiscussionController extends Controller
         $onFront = $tag === null && $request->routeIs('forumwright.home');
         $front = $tag === null && HomeController::front($settings) === 'discussions';
 
-        // Where the discussions are the front page, a member is greeted there, as the feed does it.
-        $welcome = $viewer !== null && ($onFront || $front);
+        // Where the discussions are the front page, everybody reads the owner's words there, and a member is greeted, as the feed does it.
+        $greets = $onFront || $front;
+        $welcome = $viewer !== null && $greets;
 
         return view('forumwright::discussions.index', [
             'siteName' => (string) $settings->get('site.name', config('app.name')),
-            'welcome' => $welcome, 'tagline' => $welcome ? (string) $settings->get('site.tagline', '') : '',
+            'greets' => $greets, 'welcome' => $welcome,
             'numbers' => $welcome ? app(Numbers::class)->for($viewer) : null,
             'base' => $tag ? $tag->url() : route($onFront ? 'forumwright.home' : 'forumwright.discussions'),
             'canonical' => $tag ? $tag->url() : route($front ? 'forumwright.home' : 'forumwright.discussions'),

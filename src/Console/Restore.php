@@ -10,7 +10,7 @@ use Throwable;
 /** Restore a backup: the database and its uploads as they were. Takes a backup of what's there first. */
 final class Restore extends Command
 {
-    protected $signature = 'forumwright:restore {backup? : the backup file name (see forumwright:backup --list), or a path to one} {--force : don’t ask} {--unfinished : finish a restore that stopped halfway, from the same backup}';
+    protected $signature = 'forumwright:restore {backup? : the backup file name (see forumwright:backup --list), or a path to one} {--force : don’t ask} {--unfinished : finish a restore that stopped halfway, from the same backup} {--ours-too : tables in this database that Forumwright didn’t make belong to it, too: the restore deletes them}';
 
     protected $description = 'Restore the community from a backup (a backup of the current data is taken first).';
 
@@ -36,9 +36,9 @@ final class Restore extends Command
             return self::FAILURE;
         }
         try {
-            $r = $backups->restore($name);
+            $r = $backups->restore($name, strangers: $this->option('ours-too') ? Backups::OURS : Backups::STOP);
         } catch (Throwable $e) {
-            $this->error('Restore stopped: '.Backups::plainly($e));
+            $this->error('Restore stopped: '.Backups::plainly($e).($backups->strangers() === [] || $this->option('ours-too') ? '' : ' On the command line, that tick is --ours-too.'));
             if (Backups::unfinished() !== null) {
                 $this->line('The site stays closed, because only part of its data is back. Nothing in the backup is lost. If the disk is full, make some room, then run: php artisan forumwright:restore --unfinished');
             }
@@ -83,7 +83,7 @@ final class Restore extends Command
 
                 return self::SUCCESS;
             }
-            $r = $backups->restore($open['backup']);
+            $r = $backups->restore($open['backup'], strangers: $this->option('ours-too') ? Backups::OURS : Backups::STOP);
             $this->info("Finished: {$r['rows']} rows in {$r['tables']} tables and {$r['files']} files are back from {$open['backup']}.");
             $this->aboutKey($r['key']);
 

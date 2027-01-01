@@ -190,6 +190,7 @@ final class CoreData
             'early_in_at' => [null],
             'suspended_at' => [null],
             'suspended_reason' => [null],
+            'signed_out_at' => [null],
             'messages_from' => ['nobody'],
             'share_read_receipts' => [false],
             'share_typing' => [false],

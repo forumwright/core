@@ -23,14 +23,7 @@
         {{-- A logo keeps its size. A name takes the room there is, and gets shorter before the menu does. --}}
         @php [$theme, $logo] = [$t = app(\Forumwright\Settings\Theme::class), $t->hasOwnLogo()]; @endphp
         <a href="{{ $abroad === null ? route('forumwright.home') : $abroad.'/' }}" class="flex min-w-0 items-center text-fw-text no-underline {{ $logo ? 'sm:shrink-0' : '' }}">
-            @if ($logo)
-                <img src="{{ $theme->logo() }}" alt="" class="fw-logo-light h-6 w-auto max-w-[min(11rem,100%)] object-contain sm:h-7 sm:max-w-[14rem] dark:hidden">
-                <img src="{{ $theme->logo(true) }}" alt="" class="fw-logo-dark hidden h-6 w-auto max-w-[min(11rem,100%)] object-contain sm:h-7 sm:max-w-[14rem] dark:block">
-                <span class="sr-only">{{ $siteName }}</span>
-            @else
-                {{-- Until there's a logo, the community goes by its own name. --}}
-                <span class="fw-site-name" title="{{ $siteName }}"><span aria-hidden="true" class="fw-site-mark">{{ mb_strtoupper(grapheme_substr($siteName, 0, 1) ?: '') }}</span><bdi class="fw-head">{{ $siteName }}</bdi></span>
-            @endif
+            @include('forumwright::partials.logo')
         </a>
         @includeWhen($lock, 'forumwright::door.lock', ['bare' => $own !== null || count($nav) > 4])
 @if ($own !== null)
@@ -118,7 +111,7 @@
                     @endforeach
 @endif
                     @guest
-                        <x-fw::menu-link icon="install" hidden data-fw-install>{{ __('forumwright::ui.install_app') }}</x-fw::menu-link>
+                        @if ($abroad === null)<x-fw::menu-link icon="install" hidden data-fw-install>{{ __('forumwright::ui.install_app') }}</x-fw::menu-link>@endif
                         <div class="mt-1 flex flex-wrap gap-2 border-t border-fw-line p-1.5 pt-2.5">
                             <a href="{{ route('login') }}" class="flex-auto whitespace-nowrap rounded-full border border-fw-line px-3 py-2.5 text-center font-semibold text-fw-text no-underline">{{ __('forumwright::auth.sign_in') }}</a>
                             @if ($signUps)

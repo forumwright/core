@@ -2,6 +2,7 @@
 
 namespace Forumwright\Livewire;
 
+use Forumwright\Access\NotYet;
 use Forumwright\Embeds\Embeds;
 use Forumwright\Members\Blocks;
 use Forumwright\Members\Handle;
@@ -55,6 +56,8 @@ final class Messages extends Component
     /** @var TemporaryUploadedFile|null */
     public $picture = null;
 
+    /** How many of the open conversation's messages are loaded: only "Older messages" raises it. */
+    #[Locked]
     public int $show = 50;
 
     public ?int $reporting = null;
@@ -154,7 +157,7 @@ final class Messages extends Component
             }
             $this->resetComposer();
         } catch (AuthorizationException $e) {
-            $this->addError('draft', $e->getMessage() ?: __('forumwright::messages.not_allowed'));
+            $this->addError('draft', $e->getMessage());
         } catch (ValidationException $e) {
             foreach ($e->errors() as $field => $messages) {
                 $this->addError(in_array($field, ['to', 'picture'], true) ? $field : 'draft', $messages[0]);
@@ -162,6 +165,7 @@ final class Messages extends Component
         }
     }
 
+    // @phpstan-ignore doors.asksNobody (only a message of the open conversation, whose number is locked)
     public function replyToMessage(int $id): void
     {
         $this->replyTo = Message::query()->whereKey($id)->where('conversation_id', $this->conversationId)->exists() ? $id : null;
@@ -309,7 +313,7 @@ final class Messages extends Component
             'me' => $me, 'inbox' => $inbox, 'requests' => $requests, 'current' => $current, 'thread' => $thread,
             'others' => $others, 'typing' => $typing, 'seen' => $seen, 'state' => $state, 'muted' => $muted,
             'replying' => $replying, 'recipients' => $recipients, 'found' => $found,
-            'canSend' => $me->can('message.send'), 'reactions' => Messenger::REACTIONS,
+            'canSend' => $me->can('message.send'), 'whyNot' => $me->can('message.send') ? null : app(NotYet::class)->say($me, 'message.send'), 'reactions' => Messenger::REACTIONS,
         ]);
     }
 
@@ -332,7 +336,7 @@ final class Messages extends Component
         try {
             $do();
         } catch (AuthorizationException $e) {
-            $this->addError('draft', $e->getMessage() ?: __('forumwright::messages.not_allowed'));
+            $this->addError('draft', $e->getMessage());
         }
     }
 
